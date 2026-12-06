@@ -1,0 +1,243 @@
+# Plugin SDK
+
+The contract between the core and a plugin. This is the document a plugin author (person or model) works from. The machine-readable versions live in `wit/` and `schemas/` and are authoritative once written.
+
+## 1. What a plugin is
+
+- One WebAssembly component (`plugin.wasm`), built from a Rust crate in `plugins/<plugin-id>/`.
+- One `manifest.toml`.
+- Optional `assets/`: decision tables and data packs.
+
+A plugin keeps no state between calls, has no direct access to files, network, clock or database, and never checks consent. It receives a context, does its work through host services, and returns JSON.
+
+## 2. Manifest
+
+```toml
+id          = "car-care"
+contract    = "0.1"               # contract version this plugin was built against
+name        = "Car Care"
+version     = "0.1.0"
+family      = "vehicles"
+archetypes  = ["scheduler", "tracker"]
+audience    = "adults"            # "everyone" | "adults" | "guardian-managed"
+scope       = "household"         # "member" | "household" | "both": who owns this plugin's data
+description = "Keeps each vehicle's maintenance on schedule."
+
+[permissions]
+services  = ["store", "tasks", "notify", "bus", "decide"]
+web_hosts = []                    # allow-list for the web service
+# web_credentials = [{ host = "api.example.com", secret = "example_key" }]   # the host attaches the stored key
+data_class_max = "personal"       # highest class this plugin stores: public | personal | sensitive
+decide    = ["rules", "classify"] # any of: rules, classify, generate, research
+peers     = []                    # plugins whose summary this one may read
+
+[events]
+publishes  = ["vehicle.service.due", "vehicle.service.done", "purchase.planned"]
+subscribes = ["schedule.car-care.daily"]
+
+[[schedules]]
+name = "daily"
+every = "1d"
+at    = "07:00"
+
+[[intents]]                       # used by intake routing
+examples = ["rotate the tires", "oil change at 45000 miles", "car battery replaced"]
+keywords = ["tire", "oil change", "battery", "mileage", "car", "vehicle"]
+
+[[views]]
+id    = "home"
+title = "Vehicles"
+
+[[views]]
+id    = "vehicle"
+title = "Vehicle detail"
+
+[summary]
+safe_fields = ["status", "next_due_label"]   # what Summary-level sharing may show
+```
+
+The manifest is validated against `schemas/manifest.schema.json`. Anything in `[permissions]` that is new compared with the installed version needs admin approval.
+
+`scope` decides what `ctx.subject` is: a member id for `member`, a household id for `household`. A plugin with `both` receives whichever the member chose when creating the item. `contract` must be a version the host supports, or the plugin is refused at install.
+
+## 3. What a plugin exports
+
+Sketch of the contract (the final form is `wit/family-assistant.wit`). Structured values cross the boundary as JSON strings to keep the contract small and stable.
+
+```wit
+package family:assistant@0.1.0;
+
+interface types {
+  record ctx {
+    viewer: string,        // member id of who is acting; "system" for events and schedules
+    subject: string,       // member id or household id whose data this call concerns
+    role: string,          // admin | adult | child
+    mode: string,          // standard | kid | senior | hub
+    now: string,           // ISO 8601, from the host
+    timezone: string,
+  }
+  record event {
+    id: string,
+    topic: string,
+    owner: string,
+    data-class: string,
+    payload: string,       // JSON
+    at: string,
+  }
+  variant error { invalid(string), denied(string), unavailable(string), failed(string) }
+}
+
+world plugin {
+  import store;  import bus;  import tasks;  import notify;
+  import decide; import peer; import web;    import log;
+  import files;
+
+  export render:       func(c: ctx, view: string, params: string) -> result<string, error>;
+  export action:       func(c: ctx, name: string, payload: string) -> result<string, error>;
+  export handle-event: func(c: ctx, e: event) -> result<_, error>;
+  export intake:       func(c: ctx, text: string) -> result<string, error>;
+  export summary:      func(c: ctx) -> result<string, error>;
+  export report:       func(c: ctx, period: string) -> result<string, error>;
+  export migrate:      func(from-version: string) -> result<_, error>;
+}
+```
+
+| Export | Called when | Returns |
+|---|---|---|
+| `render` | A member with Full access opens a view | A screen description (section 5) |
+| `action` | A member submits a form or presses a button | A screen description, or `{"ok": true, "message": "..."}` |
+| `handle-event` | A subscribed event or schedule fires, an asynchronous result arrives, or feedback is left on one of its screens | Nothing |
+| `intake` | Intake routed text to this plugin | A confirmation card containing the action to run on confirm; or `{"ask": "...", "options": [...]}` for one follow-up question; or `{"claim": false}` |
+| `summary` | Home and Family cards, Summary-level sharing, `peer` calls, Hub mode | `{"status": "ok|attention|urgent", "headline": "...", "metrics": [...]}` using only `safe_fields` |
+| `report` | The reviewer builds a monthly, quarterly or annual review | A report section: highlights, numbers, suggested next steps |
+| `migrate` | A new version is installed over an older one | Nothing; fails safe |
+
+The SDK provides defaults for `intake` (does not claim), `report` (empty section) and `migrate` (no-op), so the smallest plugin implements `render`, `action` and `summary`.
+
+## 4. Host services
+
+| Service | Functions | Notes |
+|---|---|---|
+| `store` | `get(collection, id)`, `put(collection, id, json, opts)`, `delete(collection, id)`, `query(collection, filter)` | Always scoped to this plugin and `ctx.subject`. `opts` sets data class and the private flag. Filters are simple field comparisons and ordering. |
+| `bus` | `publish(topic, json, data_class)` | Topic must be listed under `publishes`. |
+| `tasks` | `upsert(task)`, `complete(id)`, `remove(id)`, `list(filter)` | Tasks appear on Home, sync to Google Calendar/Tasks if the member enabled it, and drive reminders. Each task has a data class; give sensitive tasks a `public_title` or the host uses a generic one off the server. A task may name an `approver`. Tasks for people outside the subject's household arrive as requests. |
+| `notify` | `send(severity, title, body, link)` | The host picks channels from the member's preferences. |
+| `decide` | `rules(table, input)`, `classify(question, options, state, data_class)`, `generate(prompt, data_class, opts)`, `research(question, opts)` | See ARCHITECTURE section 7. `rules` and `classify` answer in the call. `generate` and `research` return a request id and answer later (below). Any of them may be `unavailable` when budget or privacy rules prevent the call; the plugin must handle that. |
+| `peer` | `summary(plugin_id)` | Another plugin's summary for the same subject. Plugin must be listed under `[permissions] peers`. |
+| `web` | `fetch(url, opts)` | Allow-listed hosts only; requests must carry no personal or sensitive data. Credentials named in the manifest are attached by the host. |
+| `log` | `info(msg)`, `warn(msg)` | No sensitive data. |
+| `files` | `info(id)`, `text(id)`, `delete(id)` | Attachments arrive through an `upload` field; the action receives the file id. `text` returns extracted text where the host can produce it locally. |
+
+### Asynchronous results
+
+`generate` and `research` take an optional `tag` (any short string the plugin chooses) and return a request id immediately. The plugin should save a pending marker and show a `pending` component. Later the host calls `handle-event` with topic `decide.result`:
+
+```json
+{ "request": "req_01J...", "tag": "gift-ideas:b_42", "ok": true,
+  "text": "...", "sources": [ { "title": "...", "url": "https://..." } ] }
+```
+
+When `ok` is false the payload carries `"reason": "unavailable"` and the plugin applies its fallback. Never wait for a result inside a call.
+
+## 5. Screen descriptions
+
+A screen is a JSON tree built from a fixed component set, validated against `schemas/view.schema.json`.
+
+| Component | Purpose |
+|---|---|
+| `page` | Root: title, optional subtitle, children |
+| `section` | Titled group |
+| `card` | Boxed content with optional status colour |
+| `stat` | One number with a label and optional trend |
+| `list`, `table` | Rows of items; rows may carry actions |
+| `checklist` | Tickable items bound to an action |
+| `timeline` | Dated items, past and upcoming |
+| `progress` | Progress toward a goal |
+| `chart` | `line`, `bar` or `donut` from supplied series |
+| `form` | Fields: `text`, `number`, `money`, `date`, `select`, `toggle`, `slider`, `longtext`, `upload`; submits to an action |
+| `button` | Runs an action or opens a view |
+| `callout` | Info, tip, warning or disclaimer text |
+| `interview` | A multi-step question flow that saves progress and submits to an action |
+| `confirm` | Intake confirmation card: what will be saved, confirm and edit buttons |
+| `empty` | Friendly empty state with a first action |
+| `file` | A stored attachment: name, type, open and delete |
+| `pending` | "Working on it" placeholder for an asynchronous result |
+| `sources` | A list of links backing a research answer |
+
+Every component accepts `hide_in` (list of modes) and `simple_text` (wording for Kid and Senior modes).
+
+Screens reload themselves when the plugin writes a record for the subject being shown, so a `pending` card becomes its result without any plugin work. The core also adds a feedback strip (comments and cheers) under screens shown to someone other than the owner; a plugin that wants to react subscribes to `feedback.received`.
+
+```json
+{
+  "type": "page",
+  "title": "Vehicles",
+  "children": [
+    { "type": "card", "status": "attention", "title": "Family car",
+      "children": [
+        { "type": "stat", "label": "Next service", "value": "Tire rotation", "note": "due 3 March" },
+        { "type": "button", "label": "Mark done", "action": "service_done", "payload": { "vehicle": "v1", "service": "tire_rotation" } }
+      ] },
+    { "type": "button", "label": "Add a vehicle", "view": "add_vehicle" }
+  ]
+}
+```
+
+## 6. Archetypes
+
+An archetype is a pattern, not a base class: it tells an author which exports matter and which services to use. The SDK ships a helper module for each.
+
+| Archetype | Core job | Leans on |
+|---|---|---|
+| Tracker | Record things over time and show trends | `store`, `chart`, `summary` |
+| Scheduler | Recurring tasks from intervals or seasons | `[[schedules]]`, `tasks`, decision tables |
+| Reminder | One-off dated nudges | `tasks`, `notify` |
+| Planner | Goal, timeline, steps, budget | `interview`, `timeline`, `progress`, `tasks` |
+| Coach | Small regular goals with feedback | `store`, `decide.classify`, local-model `generate` |
+| Advisor | Assess a situation and recommend | summary files, `decide.rules`, `callout` disclaimers |
+| Shopper | Find and compare options for a need | `web`, public `generate`, `purchase.planned` |
+| Recommender | Suggest from preferences | `store`, public `generate` |
+| Monitor | Watch a value and alert on a threshold | `[[schedules]]`, `web`, `notify` |
+| Reporter | Roll data up for a period | `report`, `peer` |
+
+## 7. Rules for plugin authors
+
+1. **Label every piece of data.** `public`, `personal` or `sensitive` on every `put`, `publish` and `decide` call. When unsure, choose the stricter one.
+2. **Work without AI.** Handle `unavailable` from `decide` with a rule-based or plain fallback.
+3. **Try rules first.** Use `decide.generate` only for wording or general research, never for arithmetic, dates or thresholds.
+4. **Never put sensitive values in events.** Publish a fact ("retirement plan updated") not the figures.
+5. **Summaries are for other people.** Only `safe_fields`, no amounts in money plugins, no clinical detail in health plugins.
+6. **Confirm before saving intake.** `intake` returns a `confirm` card; the save happens in `action`.
+7. **Use shared topics** from the event catalogue ([PLUGIN_CATALOG.md](PLUGIN_CATALOG.md) section 4) before inventing new ones.
+8. **Version data.** Each record carries a `schema` number; `migrate` upgrades old records.
+9. **Stay small.** One plugin, one job. If two jobs share no records, they are two plugins.
+10. **Slow work is asynchronous.** `generate` and `research` answer later; show a `pending` component and finish in `handle-event`.
+11. **Research answers show their sources.** Render the `sources` list, and never present a researched price or date as certain.
+12. **Yearly figures come from a data pack.** Limits, brackets, intervals and similar figures live in `assets/` with a header naming the official source and the reviewer ([DATA_FORMATS.md](DATA_FORMATS.md) section 7). If the pack for the needed year is missing or unreviewed, say so instead of estimating.
+13. **Sensitive tasks need a safe public title.** Anything health or money related must not reveal detail in the title that leaves the server.
+
+## 8. Building and testing
+
+Planned commands (to be confirmed when the tooling lands in milestone M1):
+
+```
+cp -r plugins/_template plugins/my-plugin
+cargo build -p my-plugin --target wasm32-wasip2 --release
+fa-cli plugin validate plugins/my-plugin        # manifest, exports, view samples against schemas
+fa-cli plugin test plugins/my-plugin            # runs the plugin's scenario files against an in-memory host
+fa-cli plugin install plugins/my-plugin         # copies into plugins/installed/, triggers hot-swap
+```
+
+**Scenario tests** are JSON files in `plugins/<id>/tests/`: a starting set of records, a sequence of calls (`action`, `handle-event`, `render`), and the expected records, tasks, events and view fragments. They run without a server, which keeps plugin work cheap to verify.
+
+## 9. Template contents
+
+```
+plugins/_template/
+├── Cargo.toml
+├── manifest.toml
+├── src/lib.rs          render, action, summary implemented for a tiny example
+├── assets/             an example decision table
+├── tests/basic.json    one scenario
+└── README.md           checklist for a new plugin
+```

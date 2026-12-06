@@ -1,0 +1,44 @@
+I want to create a web-based family assistant that support a common plugin-based, extensible and versetile framework developed in Rust for backend and modern creative pleasing frontends using secure Google login.  Family can be made up of different age groups kids, parents, or aging grandparents.  It will assist with cross assessment, allow inter-communication and discovery, allow assessment of each others plugin data and interplay between plugins, provide a unified uniform input, output, monitoring and reporting. Plugins will include broad family of functionalities such as Planners, Coaches, Advisors, Trackers, Schedulers, Reminders, Shoppers, Reporters, Recommender, and Monitoring capabilities. Plugins may use Claude, OpenAI, or Gemini APIs if necessary configured at one place. I would like basic project documentation with project organization, a design spec and extensible architecture developed using Fable but appropriate lower frontier Claude Code can implement it efficiently and easily using subagents as appropriate. Continue to question me until we reach to a common understanding before generating anything.
+Below is random list of individual capabilities I could think (not in any specific order of importance).  Idea is to categorize them and create well distributed family of each kind of plugins and add new or extend/swap improved plugin in their capabilities overtime.  The related ideas can be consolidated if it makes sense or easier to maintain/manage as a single plugin.  Please feel free to suggest additional family helpful ideas/capabilities for plugins.  
+1. Electric + Water usage/consumption Tracker
+2. Stock Portfolio Advisors
+3. Credit Card/Expense Traker
+4. Retirement Planner
+5. School progress Advisor (Middle/High School)
+6. Bargain Gift Shopper
+7. Birthday Planner
+8. Vacation Planner
+11. College Scholarship Advisor
+12. Skill Maker Coach
+13. Exercise / Sports Improvement Coach
+14. Big Item Saving Planner
+15. Financial Planner
+16. Health Improvement Coach
+17. Hobbies Creator
+18. Meetup Finders
+19. Carpet Clearner Scheduler
+20. Home Improvement Planner
+21. Warranty Tracker
+22. Car/Home/Life Insurance Advisor & Shopper
+23. School Guidance Counsolers
+24. Product Shopper
+25. AC/Heater Maintenance Tracker & Advisor
+26. Current & Cancel Subscription Tracker
+27. FSA/Wellness Recipt tracker
+28. Refrigerator cleanup scheduler
+29. Grass, Tree, Flower & Vegetable Fetilizer and Seed germenator by Zone 9 Scheduler
+30. Car battery maintainer
+31. Ski / Snowboard Season Pass tracker
+32. Drainage Clearner Schedular
+33. AC/Heater Filter Change Schedular
+34. Streaming Movie Recommender
+35. Electric, Water, Garbage, and Sewer Bill Tracker
+36. Monthly, Quarterly, Annual reviewer
+37. Scouting Advisor
+38. Annual Physical, Dental & Eye checkup scheduler
+39. Tire Rotation Scheduler
+40. Financial Planner (managing investment)
+41. Tax Planner
+42. Down Market Monitor Alarm (help with investing)
+43. Career Advisor and Planner
+44. Fun Toys Recommender (well-regarded and meaningful developing new skill)

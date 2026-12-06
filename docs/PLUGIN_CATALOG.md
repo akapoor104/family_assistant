@@ -1,0 +1,124 @@
+# Plugin Catalogue
+
+All planned plugins, grouped by family. Every plugin is optional and off by default. Numbers in brackets refer to the original idea list in `prompt`.
+
+## 1. Families
+
+| Family | Plugin id | Archetypes | Covers | Wave |
+|---|---|---|---|---|
+| **Money** | `retirement-tax-planner` | Planner, Advisor | Retirement projection, tax planning [4, 41] | **1** |
+| | `spend-bills` | Tracker | Cards and expenses, subscriptions, FSA receipts, utility bills [3, 26, 27, 35] | 2 |
+| | `investing` | Advisor, Monitor | Portfolio review, down-market alert [2, 40, 42] | 2 |
+| | `savings-goals` | Planner | Big-item saving, general financial plan [14, 15] | 3 |
+| | `insurance` | Advisor, Shopper | Car, home, life insurance review and shopping [22] | 3 |
+| **Home** | `home-maintenance` | Scheduler | Carpet, fridge, drains, AC filters and service [19, 25, 28, 32, 33] | **1** |
+| | `utility-usage` | Tracker | Electricity and water consumption [1] | 2 |
+| | `warranty` | Tracker, Reminder | Warranties and expiry [21] | 2 |
+| | `garden` | Scheduler | Lawn, trees, flowers, vegetables by climate zone [29] | 3 |
+| | `home-improvement` | Planner | Projects, budget, steps [20] | 3 |
+| **Vehicles** | `car-care` | Scheduler, Tracker | Battery, tires, services [30, 39] | **1** |
+| **Health** | `health-coach` | Coach | Habits, activity, sleep, goals [16] | **1** |
+| | `checkups` | Scheduler | Physical, dental, eye appointments [38] | 2 |
+| | `fitness-coach` | Coach | Exercise and sports improvement [13] | 2 |
+| | `elder-care` | Reminder, Monitor | Medication reminders, refills, daily check-in, doctor contacts (added) | 2 |
+| **Growth & Education** | `career-skill-coach` | Coach, Advisor | Career planning for adults, skill building for adults and child [12, 43] | **1** |
+| | `school-advisor` | Advisor, Tracker | School progress, guidance [5, 23] | 2 |
+| | `college-scholarship` | Advisor | College and scholarship search [11] | 3 |
+| | `scouting` | Advisor, Tracker | Rank and badge progress [37] | 3 |
+| | `hobbies` | Recommender | Finding and starting hobbies [17] | 3 |
+| **Lifestyle** | `event-planner` | Planner | Birthdays, vacations [7, 8] | **1** |
+| | `season-pass` | Tracker | Ski and snowboard pass use and value [31] | 3 |
+| | `meetups` | Recommender | Local groups and events [18] | 3 |
+| | `recommender` | Recommender | Streaming picks, skill-building toys [34, 44] | 3 |
+| **Shopping** | `shopper` | Shopper | Product search, gift and bargain modes [6, 24] | **1** |
+| **Family life** (added) | `chores-allowance` | Tracker | Chores and allowance for the child | 2 |
+| | `meals-grocery` | Planner | Meal plan and grocery list | 3 |
+| | `family-calendar` | Scheduler | Shared calendar, carpool | 3 |
+| | `document-vault` | Tracker, Reminder | Passport, licence and document expiry | 3 |
+| | `emergency-info` | Tracker | Contacts, allergies, key facts | 2 |
+| | `digital-wellbeing` | Coach | Screen-time check-ins | 3 |
+| | `pet-care` | Scheduler | Vet, food, medication | 3 |
+| **Core** (built in, not a plugin) | reviewer | Reporter | Monthly, quarterly, annual reviews [36] | **1** |
+| | family feed | — | Milestones, cheers, notes, ask-to-see requests, plugin discovery | **1** |
+| | feedback and approval | — | Comments and cheers on shared screens; approver on tasks | **1** |
+
+Wave 1 is the agreed first set: one plugin per family. Waves 2 and 3 are suggested orderings, not commitments.
+
+## 2. Wave 1 plugins
+
+### `home-maintenance` (Home)
+- **For:** adults. **Scope:** household. **Data class:** personal.
+- **Does:** a list of home items (HVAC, fridge, carpets, drains), each with tasks on an interval or season. Ships a data pack of default intervals. Generates tasks, tracks completion history, publishes `home.task.due` and `home.task.done`.
+- **AI use:** none needed. Intake routing only.
+- **Why first:** simplest full path through store, schedules, tasks, notifications and summary. It is the reference plugin.
+
+### `car-care` (Vehicles)
+- **For:** adults. **Scope:** household. **Data class:** personal.
+- **Does:** vehicles with mileage and dates; service rules by time or distance (tire rotation, oil, battery age, registration). Publishes `vehicle.service.due`, and `purchase.planned` when a part is due.
+- **AI use:** none needed.
+
+### `event-planner` (Lifestyle)
+- **For:** everyone; child via guardian. **Scope:** member or household, chosen per plan. **Data class:** personal.
+- **Does:** birthdays and trips as plans with a date, people, budget and checklist. Publishes `event.birthday.upcoming` (lead time configurable) and `event.trip.planned`. Syncs to calendar via tasks.
+- **AI use:** public research for ideas and itineraries (no names sent).
+
+### `shopper` (Shopping)
+- **For:** adults; child may keep a wish list. **Scope:** member. **Data class:** personal.
+- **Does:** a need ("gift for a 10-year-old who likes robotics, under $50") becomes a shortlist with reasons. Gift mode reacts to `event.birthday.upcoming`; bargain mode tracks a target price. Publishes `purchase.planned` and `purchase.made`.
+- **AI use:** live web research with sources, answered asynchronously; classification of options by Jev or the local model. Ages and interests are sent, never names. Prices are shown as found on a date, not as guaranteed.
+
+### `health-coach` (Health)
+- **For:** each member individually; child via guardian with kid-suitable goals. **Scope:** member. **Data class:** sensitive.
+- **Does:** a health interview builds the health summary file; the member picks a few habits (walking, sleep, water, strength); daily or weekly check-ins by intake or tap; encouragement and adjustment. No single wearable is assumed, so entry is manual or by voice, with an import hook for later.
+- **AI use:** local model only for coaching wording. General topic research ("benefits of balance exercises for older adults") may go out as public questions with no personal detail.
+- **Sharing default:** private; grandparents are offered Summary to parents.
+
+### `career-skill-coach` (Growth & Education)
+- **For:** parents (career and skills), child (skills only, Kid mode). **Scope:** member. **Data class:** personal. The child's practice tasks can name a guardian as approver.
+- **Does:** an interview captures current role, strengths, interests and a target; produces a skill plan with small weekly practice tasks and milestones; tracks streaks. For the child: age-suitable skills (typing, coding, an instrument, a sport) with guardian-visible progress.
+- **AI use:** public research for learning paths and resources; local model for feedback wording.
+
+### `retirement-tax-planner` (Money)
+- **For:** adults only. **Scope:** household (each household has its own plan). **Data class:** sensitive.
+- **Does:** reads the financial summary file (built by interview or imported), then runs local calculations: retirement projection under a few scenarios, contribution room, withdrawal order, a tax-year estimate and a checklist of dated tax tasks. Yearly limits and brackets come from a data pack that is updated by swapping the pack, not the code. Each pack names its official source and the person who reviewed it; the plugin will not estimate a tax year without a reviewed pack, and an admin task each January prompts the review. This is a meta-analysis of supplied aggregates, not first-hand account analysis.
+- **AI use:** rules and arithmetic locally. Public research for general questions about rules and limits. No figures leave the server.
+- **Sharing default:** private; Summary shows status words only.
+
+### Reviewer (core)
+- Collects each enabled plugin's `report` section and assembles monthly, quarterly and annual reviews per member and for the family, honouring consent. Wording is tidied by the local model when available.
+
+### Family feed, feedback and approval (core)
+- The feed shows milestones (from `goal.milestone.reached`), reactions, short notes between members, and requests to see more. It honours each plugin's sharing level. See DESIGN_SPEC section 7.
+- Feedback left on a shared screen is delivered to the plugin as `feedback.received`. Task approval is handled by the core's Tasks service.
+
+## 3. Coverage of plugin kinds in wave 1
+
+Scheduler (home, car), Tracker (car), Planner (events, retirement), Advisor (retirement, career), Coach (health, career), Shopper (shopper), Reporter (reviewer). Recommender and Monitor first appear in wave 2 (`investing` down-market alert) and wave 3.
+
+## 4. Shared event catalogue
+
+Plugins interoperate by publishing and subscribing to these topics. Payloads carry facts, not sensitive figures. New topics are added here first.
+
+| Topic | Published by | Typical subscribers | Payload (personal class unless noted) |
+|---|---|---|---|
+| `event.birthday.upcoming` | event-planner | shopper | person ref, date, age turning, days ahead |
+| `event.trip.planned` | event-planner | shopper, savings-goals, car-care | dates, destination, travel mode |
+| `purchase.planned` | shopper, car-care, home-maintenance | spend-bills, savings-goals | item, category, estimate band, needed by |
+| `purchase.made` | shopper | spend-bills, warranty | item, category, date |
+| `home.task.due` / `home.task.done` | home-maintenance | reviewer | item, task |
+| `vehicle.service.due` / `vehicle.service.done` | car-care | reviewer | vehicle ref, service |
+| `health.checkin.missed` | health-coach, elder-care | (notifies per consent) | none beyond the fact |
+| `goal.milestone.reached` | any coach or planner | reviewer, family feed | plugin, goal title |
+| `finance.plan.updated` | retirement-tax-planner | reviewer | none beyond the fact (sensitive figures stay in records) |
+| `market.drawdown.alert` | investing | savings-goals | index, threshold band (public) |
+| `schedule.<plugin>.<name>` | core scheduler | the owning plugin | none |
+| `member.plugin.enabled` / `.disabled` | core | the plugin itself | member ref |
+| `decide.result` | core gateway | the requesting plugin | request id, tag, ok, text, sources |
+| `feedback.received` | core | the plugin whose screen it was left on | from, view, kind (comment or cheer), text |
+| `task.approved` / `task.declined` | core tasks | the task's source plugin | task ref, approver |
+
+## 5. Adding or replacing a plugin
+
+1. Add or update its row in section 1 and any new topics in section 4.
+2. Copy `plugins/_template`, follow [PLUGIN_SDK.md](PLUGIN_SDK.md).
+3. A replacement keeps the same `id` and raises the version; `migrate` carries data forward. A competing implementation uses a new `id`, and the admin chooses which one is available to the family.

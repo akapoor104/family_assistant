@@ -1,0 +1,32 @@
+# Family Assistant — rules for implementers
+
+Design-stage repository. Read `README.md` first, then only the documents your work package lists in `docs/IMPLEMENTATION_GUIDE.md`.
+
+## Hard rules
+
+1. **Contract files are frozen.** Do not edit `wit/`, `schemas/` or `docs/DATA_FORMATS.md` as part of other work. If a change is needed, stop and report it; it is recorded in `docs/DECISIONS.md` and made as its own change.
+2. **Stay in your package.** Edit only the crate, plugin folder or web routes your work package owns.
+3. **Plugins use host services only.** No direct file, network, clock or database access from a plugin. No plugin-to-plugin calls except `peer.summary`.
+4. **Consent is decided in `fa-server` only.** Never add consent checks inside plugins, and never add a path that reaches plugin data around the server's check.
+5. **Label data.** Every stored record, published event and `decide` call carries `public`, `personal` or `sensitive`. Financial and health data are `sensitive`.
+6. **Sensitive data stays local.** It never goes to Jev or a cloud LLM, into an event payload, a log line, a summary card or a test fixture copied from real life. Sensitive tasks and notifications leave the server only under a generic title. Speech is transcribed locally, never by the browser's recognition service.
+7. **All AI calls go through `fa-gateway`.** No provider SDK or HTTP call to a model anywhere else. Every plugin must work when `decide` returns `unavailable`.
+8. **Everything is opt-in.** A disabled plugin shows nothing, runs nothing and receives nothing.
+9. **No new infrastructure.** One process, one SQLite file. Do not add services, brokers or caches without a decision entry.
+10. **Figures come from data packs, not from memory.** Tax limits, brackets and similar yearly figures live in a data pack that names its official source and its human reviewer. Never write such a figure from model knowledge.
+
+## Conventions
+
+- Rust: stable toolchain, `cargo fmt`, `cargo clippy -- -D warnings`, errors with `thiserror` in libraries and `anyhow` only in binaries.
+- Ids are prefixed strings (`m_` member, `h_` household, `evt_`, `tsk_`, `fil_`). Times are ISO 8601 with offset; plugins get time from `ctx.now`.
+- Web: SvelteKit with TypeScript; plugin screens only through the shared renderer; mode differences only through design tokens.
+- Tests: unit tests beside the code; plugin scenario tests in `plugins/<id>/tests/`; fake external services, never live ones.
+- A new plugin starts as a copy of `plugins/_template` and follows the checklist in `docs/IMPLEMENTATION_GUIDE.md` section 5.
+
+## Commands
+
+None exist yet. Work package WP-0.1 creates the workspace; record the real build, test and lint commands here when it lands.
+
+## When unsure
+
+Prefer the simpler design, the stricter data class and the smaller change. Record anything that deviates from the documents in `docs/DECISIONS.md`.

@@ -1,0 +1,78 @@
+# Decisions
+
+Agreed during design on 2026-12-06. Add new entries at the bottom with a date; do not rewrite old ones.
+
+## Agreed
+
+| # | Decision | Reason |
+|---|---|---|
+| 1 | Single family per installation | Simplest secure model for now |
+| 2 | Rust backend, SvelteKit frontend (installable web app), Google sign-in | Requested |
+| 3 | Plugins are hot-swappable from day one, as sandboxed WebAssembly components with a manifest | Hot-swap was required; this is the safe way to do it in Rust and gives a security boundary |
+| 4 | Plugin screens are descriptions rendered by one shared renderer | Lets plugins swap without a frontend rebuild; gives every plugin the age-adaptive modes |
+| 5 | Every plugin is opt-in, per family then per member | No family is forced to use features it does not need |
+| 6 | Consent is per plugin with three levels (Private, Summary, Full) per audience, plus a per-item private flag | Limits disclosure without burying kids and grandparents in switches |
+| 7 | Child under 13 uses a guardian-created profile with PIN on enrolled devices | No Google account needed; the child is 10 and turns 13 in January 2029 |
+| 8 | Decision ladder: rules → local model → Jev → cloud LLM (Claude, OpenAI, Gemini) | Keeps cost and reliance on hosted AI low |
+| 9 | Financial and health data never go to hosted AI; general research may | Privacy requirement |
+| 10 | One runtime budget for all hosted AI: $20 per month or less, hard cap. The Claude Code build budget is separate. | Cost requirement |
+| 11 | No bank connections. Financial input is an aggregates-only summary file built by interview or imported | The app does meta-analysis; first-hand analysis happens elsewhere |
+| 12 | Health input is by interview and manual or voice check-in; no single wearable is assumed | Family has no common device |
+| 13 | Event bus for plugin interplay; shared intake box with voice | Agreed |
+| 14 | Notifications: inbox, email, web push, Google Calendar and Tasks; hub dashboard later; SMS optional later | A mix was requested; Calendar sync is how items reach Nest Hub |
+| 15 | No Nest Hub voice app | Google ended third-party voice apps in 2023 |
+| 16 | Hosting order: Framework Desktop at home (with local models), optional Raspberry Pi variant, then cloud | Easiest first |
+| 17 | SQLite; encrypted nightly backup to local disk, then Google Drive | Simple, portable; Drive was chosen over Cloudflare R2 |
+| 18 | Remote access through Cloudflare Tunnel; the web app is served by the home server (Vercel not used in the first phase) | No open ports; one deployable |
+| 19 | English only | Family need |
+| 20 | Wave 1 plugins: retirement-tax-planner, home-maintenance, car-care, health-coach, career-skill-coach, event-planner, shopper, plus the built-in reviewer | One per family; Money, Health and Growth picks were swapped at the family's request |
+| 21 | Career coaching is for the parents; skill coaching is for the parents and the child | Agreed |
+| 22 | Design by the highest model tier; implementation by lower tiers with subagents | Requested |
+
+## Added 2026-12-06, after the design gap review
+
+| # | Decision | Reason |
+|---|---|---|
+| 23 | The family has two households (parents and child; grandparents). Data can belong to a member or to a household; each plugin declares its scope | Homes, vehicles and joint finances are not one person's, and the two homes are separate |
+| 24 | Guardians act for their child; an adult can grant another adult a per-plugin delegate permission | Lets a parent help a grandparent without sharing everything |
+| 25 | Tasks and notifications carry a data class; sensitive ones leave the server only under a generic title | Calendar, email and push would otherwise expose health or money detail |
+| 26 | Voice is transcribed by a speech model on the home server; the browser's recognition service is never used | Speech can contain health detail |
+| 27 | Text generation and research are asynchronous; results arrive as an event. Rules and classification stay in-call | A local model can take longer than a plugin call may run |
+| 28 | Attachments are a host service, stored encrypted on the home server | Needed for warranties, receipts and documents |
+| 29 | Live research uses a cloud LLM with web search, public questions only, with sources shown and its own share of the budget (default $8 of $20) | Shopping, events and similar need current information |
+| 30 | Manifests state a contract version; the web-to-server API is specified and frozen with the rest of the contract | Parallel work depends on both |
+| 31 | The host attaches stored credentials to allow-listed web requests; plugins never see keys | Some data sources need a key |
+| 32 | A family feed in the core: milestones, cheers, notes, ask-to-see requests, opt-in discovery of plugin use | "Inter-communication and discovery" from the original brief |
+| 33 | Feedback on shared screens and approvers on tasks, both in the core | "Cross assessment" from the original brief |
+| 34 | Master key outside the database and backups; backups encrypted to a public key whose private half is only on the recovery sheet; two admins recommended, console recovery | Key and lockout safety |
+| 35 | Repeatedly failing plugins are suspended automatically; failed events go to a dead-letter list; admins get a System screen | One bad plugin must not take the rest down |
+| 36 | Yearly figures (tax and similar) live in data packs with a named official source and a human reviewer; never from model memory | Correctness of money advice |
+| 37 | Intake may ask one follow-up question and always acts as the signed-in member | Keeps intake simple and attributable |
+| 38 | Shared devices keep no offline cache | Privacy on the family tablet |
+| 39 | GitHub Actions for CI; a browser end-to-end suite for the acceptance scenarios; the repository is private | Verification; the documents contain family details |
+| 40 | Home server runs Ubuntu; model servers run in containers if the GPU is usable there, otherwise directly on the host | Avoids blocking on container GPU support |
+
+## Open items
+
+| Item | Needed by |
+|---|---|
+| Google Cloud project user type: "Personal" if offered at creation, otherwise External published to production | M0 |
+| Domain name, email sending method, backup disk | M0 |
+| WebAssembly tool versions to pin (Wasmtime, `wit-bindgen`) | M1 |
+| TypeSafe (Jev) API key from console.typesafe.ai; the homepage still says "early access" | M4 |
+| Default cloud LLM, its API key, and its web search pricing against the $8 research share | M4 |
+| Local language model and speech model; whether the GPU is usable from containers on Ubuntu | M4 |
+| Confirm the GoRules ZEN engine fits the decision-table need | M4 |
+| Whether Google Calendar and Tasks scopes are classed as sensitive (not stated on the pages read; assumed yes) | M3 |
+| The original idea list has no items 9 and 10; nothing was added for them | — |
+
+## What has and has not been checked
+
+Checked against the vendors' own pages on 2026-12-06:
+
+- **Jev:** endpoint `POST https://api.typesafe.ai/v1/systemone`, bearer key; $0.042 per million input tokens, output free; self-serve pay as you go; no training on customer inputs; zero data retention only on a custom plan; hosted in the United States. Rate limits are per account and were not read.
+- **Google sign-in:** External apps in Testing status lose non-sign-in authorisations after seven days; `drive.file` is non-sensitive.
+- **GoRules ZEN engine:** MIT licence, Rust crate `zen-engine` (version 2), decisions stored as JSON.
+- **WebAssembly from Rust:** `cargo build --target wasm32-wasip2` with `wit-bindgen`; `cargo-component` is being deprecated.
+
+Not checked: no tool or library named in these documents has been installed or run. Local model and speech performance on the Framework Desktop is unmeasured.
