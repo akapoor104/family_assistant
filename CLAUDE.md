@@ -25,7 +25,15 @@ Design-stage repository. Read `README.md` first, then only the documents your wo
 
 ## Commands
 
-None exist yet. Work package WP-0.1 creates the workspace; record the real build, test and lint commands here when it lands.
+Rust toolchain is pinned in `rust-toolchain.toml` (rustup installs it automatically).
+
+- Build: `cargo build --workspace`
+- Test: `cargo test --workspace`
+- Format: `cargo fmt --all` (check with `-- --check`)
+- Lint: `cargo clippy --workspace --all-targets -- -D warnings`
+- All of the above as CI runs them: `scripts/check.sh`
+
+Web, plugin and deploy commands are added by the packages that create them.
 
 ## When unsure
 

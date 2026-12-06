@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/fa-core",
+    "crates/fa-store",
+    "crates/fa-host",
+    "crates/fa-bus",
+    "crates/fa-gateway",
+    "crates/fa-notify",
+    "crates/fa-intake",
+    "crates/fa-server",
+    "crates/fa-plugin-sdk",
+    "crates/fa-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "UNLICENSED"
+publish = false
+repository = "https://github.com/akapoor104/family_assistant"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
