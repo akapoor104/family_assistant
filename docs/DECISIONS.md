@@ -52,6 +52,14 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 39 | GitHub Actions for CI; a browser end-to-end suite for the acceptance scenarios; the repository is private | Verification; the documents contain family details |
 | 40 | Home server runs Ubuntu; model servers run in containers if the GPU is usable there, otherwise directly on the host | Avoids blocking on container GPU support |
 
+## Added 2026-12-06, during WP-0.2 (core types)
+
+| # | Decision | Reason |
+|---|---|---|
+| 41 | An event `owner` may be a household id (`h_`) as well as a member id (`m_`). DATA_FORMATS section 2 says "the member"; WP-1.1 should confirm this in `schemas/` | Household-scoped plugins (car-care, home-maintenance) publish events about household data, and enablement for them is per household |
+| 42 | An audience is written as one string: a member id, a household id, `parents`, `grandparents`, `adults` or `everyone`. WP-1.1 fixes the wire form in the API schema | Not specified in the documents; needed for the `consent` table |
+| 43 | `fa-core` does no I/O: it validates ids and times but does not generate ids or read the clock. Callers create them | Keeps the shared types pure and usable from any crate |
+
 ## Open items
 
 | Item | Needed by |
