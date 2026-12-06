@@ -60,6 +60,15 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 42 | An audience is written as one string: a member id, a household id, `parents`, `grandparents`, `adults` or `everyone`. WP-1.1 fixes the wire form in the API schema | Not specified in the documents; needed for the `consent` table |
 | 43 | `fa-core` does no I/O: it validates ids and times but does not generate ids or read the clock. Callers create them | Keeps the shared types pure and usable from any crate |
 
+## Added 2026-12-06, during WP-0.3 (store base)
+
+| # | Decision | Reason |
+|---|---|---|
+| 44 | `members` has an `email` column (lower-cased, unique) used for the Google sign-in allow-list, beside the Google subject | ARCHITECTURE section 8 lists only the subject; the allow-list is by email (DESIGN_SPEC section 3) |
+| 45 | Field encryption is XChaCha20-Poly1305 with a random nonce; each use derives its own key from the master key with HKDF-SHA256; values carry a format version byte and are bound to their row through associated data | "Authenticated encryption for sensitive fields" (ARCHITECTURE section 2) needed a concrete scheme; the version byte leaves room for `key rotate` |
+| 46 | Sessions store only the SHA-256 hash of the cookie token | A copy of the database must not be usable to sign in |
+| 47 | `fa-store` takes the master key as bytes; reading and writing the key file is left to WP-0.7 | Key file handling belongs with setup, backup and recovery |
+
 ## Open items
 
 | Item | Needed by |
