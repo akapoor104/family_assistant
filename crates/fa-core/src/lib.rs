@@ -1,14 +1,23 @@
-//! Shared types: ids, roles, consent, events and data classes.
+//! Shared types: ids, roles, modes, consent levels, data classes, the event
+//! envelope and errors.
+//!
+//! This crate has no I/O: it does not read the clock, generate random ids or
+//! touch storage. Callers that need a new id or the current time create them
+//! and pass them in.
 
-/// Crate name, used by the placeholder test until real code lands.
-pub const CRATE_NAME: &str = "fa-core";
+mod class;
+mod consent;
+mod error;
+mod event;
+mod id;
+mod role;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crate_name_is_set() {
-        assert_eq!(CRATE_NAME, "fa-core");
-    }
-}
+pub use class::DataClass;
+pub use consent::{Audience, ConsentLevel, Group};
+pub use error::CoreError;
+pub use event::{Event, Timestamp, Topic};
+pub use id::{
+    EventId, FeedId, FeedbackId, FileId, HouseholdId, MemberId, PluginId, RequestId, Subject,
+    TaskId,
+};
+pub use role::{Mode, Role};
