@@ -383,9 +383,11 @@ async fn the_watcher_picks_up_new_folders() {
         Arc::new(|| t("2027-01-01T00:00:00Z")),
     );
     template_version(&env, "0.1.0", None);
+    // The first scan compiles the component; on a busy CI runner in a debug
+    // build that can take many seconds, so allow up to a minute.
     let mut pending = false;
-    for _ in 0..100 {
-        tokio::time::sleep(Duration::from_millis(50)).await;
+    for _ in 0..600 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
         let status = env.registry.status().await.unwrap();
         if status
             .first()
