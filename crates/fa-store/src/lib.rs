@@ -16,6 +16,7 @@ mod bus;
 mod crypto;
 mod delegations;
 mod devices;
+mod enablement;
 mod error;
 mod files;
 mod filter;
@@ -41,6 +42,7 @@ pub use bus::{Bus, DeadLetter, Delivery, DeliveryState, ScheduleRow};
 pub use crypto::{MASTER_KEY_LEN, MasterKey};
 pub use delegations::{Delegation, Delegations, NewDelegation};
 pub use devices::{Device, DeviceKind, DeviceToken, Devices, NewDevice};
+pub use enablement::{Enablement, Erased};
 pub use error::StoreError;
 pub use files::{
     Files, MAX_FILE_BYTES, MAX_NAME_CHARS, NewFile, PENDING_HOURS, StoredFile, clean_name, sniff,
@@ -197,6 +199,12 @@ impl Store {
         Delegations::new(&self.pool)
     }
 
+    /// Plugin availability and per-subject switches.
+    #[must_use]
+    pub fn enablement(&self) -> Enablement<'_> {
+        Enablement::new(&self.pool, &self.files)
+    }
+
     /// Enrolled devices.
     #[must_use]
     pub fn devices(&self) -> Devices<'_> {
@@ -267,6 +275,8 @@ mod tests {
                 "households",
                 "members",
                 "pin_state",
+                "plugin_availability",
+                "plugin_enablement",
                 "plugin_snapshot_records",
                 "plugin_snapshots",
                 "plugin_versions",

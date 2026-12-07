@@ -12,9 +12,10 @@
 //! | `GET`, `POST /api/admin/plugins/{plugin}/rollback` | Preview, then roll back (admins) |
 //!
 //! Who may see what is decided here and nowhere else (CLAUDE.md rule 4).
-//! Until enablement (WP-2.2) and consent (WP-2.3) land, the rule is the
-//! strictest one: a live plugin is available to the members its manifest's
-//! `audience` allows, for their own data only. Anything else answers `404`.
+//! A plugin is usable only where it is on (`enablement::is_on`, WP-2.2): for
+//! the viewer's own member data, or, for household-scoped plugins, for a
+//! household the viewer is an adult of. Until consent (WP-2.3) lands nothing
+//! else is visible. Anything else answers `404`.
 
 use std::convert::Infallible;
 use std::time::Duration;
@@ -24,7 +25,7 @@ use axum::http::StatusCode;
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use fa_contract::{Audience, Manifest, Scope};
+use fa_contract::{Manifest, Scope};
 use fa_core::{MemberId, PluginId, Subject};
 use fa_host::{CallContext, CallError, PluginErrorKind, PluginStatus, RegistryError, Viewer};
 use fa_store::{Member, Visibility};
@@ -63,30 +64,58 @@ pub(crate) fn plugins(state: &AppState) -> Result<&Plugins, ApiError> {
         .ok_or(ApiError::Unavailable("plugins_unavailable"))
 }
 
-/// Whether the manifest's audience includes this member.
-pub(crate) fn audience_allows(manifest: &Manifest, member: &Member) -> bool {
-    match manifest.audience {
-        Audience::Adults => member.role.is_adult(),
-        Audience::Everyone | Audience::GuardianManaged => true,
-    }
-}
-
-/// The subject of a call: the viewer, the only subject visible until
-/// consent lands. Household-scoped plugins wait for households.
-pub(crate) fn subject_for(
+/// The subject of a call. Without `requested` it is the viewer, or for a
+/// household-scoped plugin the viewer's only household where it is on.
+pub(crate) async fn subject_for(
+    state: &AppState,
     requested: Option<&str>,
     member: &Member,
     manifest: &Manifest,
 ) -> Result<Subject, ApiError> {
-    let own = member.id.as_str();
-    match requested {
-        Some(s) if s != own => return Err(ApiError::NotFound),
-        _ => {}
+    if let Some(text) = requested {
+        return Subject::parse(text).map_err(|_| ApiError::NotFound);
     }
     if manifest.scope == Scope::Household {
-        return Err(ApiError::NotFound);
+        let mut on = Vec::new();
+        for h in state.store().relations().households_of(&member.id).await? {
+            let subject = Subject::Household(h);
+            if crate::enablement::is_on(state.store(), manifest, &subject).await? {
+                on.push(subject);
+            }
+        }
+        return match on.as_slice() {
+            [only] => Ok(only.clone()),
+            _ => Err(ApiError::NotFound),
+        };
     }
-    Subject::parse(own).map_err(|_| ApiError::NotFound)
+    Subject::parse(member.id.as_str()).map_err(|_| ApiError::NotFound)
+}
+
+/// Whether this viewer may use the plugin for this subject: it is on for the
+/// subject and the viewer is the subject or an adult of the household. `404`
+/// otherwise, indistinguishable from a plugin that does not exist (DECISIONS
+/// 75). WP-2.3 widens who the viewer may be.
+pub(crate) async fn check_access(
+    state: &AppState,
+    member: &Member,
+    manifest: &Manifest,
+    subject: &Subject,
+) -> Result<(), ApiError> {
+    let related = match subject {
+        Subject::Member(id) => *id == member.id,
+        Subject::Household(h) => {
+            state
+                .store()
+                .relations()
+                .is_adult_of_household(&member.id, h)
+                .await?
+        }
+    };
+    if related && crate::enablement::is_on(state.store(), manifest, subject).await? {
+        Ok(())
+    } else {
+        Err(ApiError::NotFound)
+    }
 }
 
 fn call_context(state: &AppState, member: &Member, subject: Subject) -> CallContext {
@@ -128,22 +157,28 @@ fn call_error(e: CallError) -> ApiError {
     }
 }
 
-/// The live version of `plugin` if the member may use it.
+/// The live version of `plugin`, whoever asks. Not enough to serve anything.
+pub(crate) async fn live(state: &AppState, plugin: &str) -> Result<fa_host::Active, ApiError> {
+    let id = PluginId::parse(plugin).map_err(|_| ApiError::NotFound)?;
+    plugins(state)?
+        .registry()
+        .active(&id)
+        .await
+        .ok_or(ApiError::NotFound)
+}
+
+/// The live version of `plugin` and the subject, if the member may use the
+/// plugin for it: the one door every plugin route goes through.
 pub(crate) async fn usable(
     state: &AppState,
     plugin: &str,
     member: &Member,
-) -> Result<fa_host::Active, ApiError> {
-    let id = PluginId::parse(plugin).map_err(|_| ApiError::NotFound)?;
-    let active = plugins(state)?
-        .registry()
-        .active(&id)
-        .await
-        .ok_or(ApiError::NotFound)?;
-    if !audience_allows(active.manifest(), member) {
-        return Err(ApiError::NotFound);
-    }
-    Ok(active)
+    requested: Option<&str>,
+) -> Result<(fa_host::Active, Subject), ApiError> {
+    let active = live(state, plugin).await?;
+    let subject = subject_for(state, requested, member, active.manifest()).await?;
+    check_access(state, member, active.manifest(), &subject).await?;
+    Ok((active, subject))
 }
 
 #[derive(Debug, Serialize)]
@@ -162,6 +197,8 @@ struct PluginInfo {
     family: String,
     scope: Scope,
     description: String,
+    /// Where it is on for the viewer: their own id and/or households.
+    subjects: Vec<String>,
     views: Vec<ViewInfo>,
 }
 
@@ -170,13 +207,36 @@ async fn list(
     current: CurrentSession,
 ) -> Result<Json<Value>, ApiError> {
     let plugins = plugins(&state)?;
+    // Where the viewer may use plugins at all: themselves and their households.
+    let mut candidates = vec![Subject::Member(current.member.id.clone())];
+    for h in state
+        .store()
+        .relations()
+        .households_of(&current.member.id)
+        .await?
+    {
+        if state
+            .store()
+            .relations()
+            .is_adult_of_household(&current.member.id, &h)
+            .await?
+        {
+            candidates.push(Subject::Household(h));
+        }
+    }
     let mut out = Vec::new();
     for id in plugins.registry().live_ids() {
         let Some(active) = plugins.registry().active(&id).await else {
             continue;
         };
         let m = active.manifest();
-        if !audience_allows(m, &current.member) || m.scope == Scope::Household {
+        let mut subjects = Vec::new();
+        for c in &candidates {
+            if crate::enablement::is_on(state.store(), m, c).await? {
+                subjects.push(c.to_string());
+            }
+        }
+        if subjects.is_empty() {
             continue;
         }
         out.push(PluginInfo {
@@ -186,6 +246,7 @@ async fn list(
             family: m.family.clone(),
             scope: m.scope,
             description: m.description.clone(),
+            subjects,
             views: m
                 .views
                 .iter()
@@ -212,8 +273,7 @@ async fn view(
     Path((plugin, view)): Path<(String, String)>,
     Query(q): Query<ViewQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    let active = usable(&state, &plugin, &current.member).await?;
-    let subject = subject_for(q.subject.as_deref(), &current.member, active.manifest())?;
+    let (active, subject) = usable(&state, &plugin, &current.member, q.subject.as_deref()).await?;
     let params = match q.params.as_deref() {
         None | Some("") => json!({}),
         Some(text) if text.len() > MAX_PARAMS => {
@@ -259,8 +319,7 @@ async fn action(
     Query(q): Query<SubjectQuery>,
     body: Result<Json<ActionRequest>, axum::extract::rejection::JsonRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    let active = usable(&state, &plugin, &current.member).await?;
-    let subject = subject_for(q.subject.as_deref(), &current.member, active.manifest())?;
+    let (active, subject) = usable(&state, &plugin, &current.member, q.subject.as_deref()).await?;
     let Json(body) = body.map_err(|_| ApiError::Status(StatusCode::BAD_REQUEST, "invalid"))?;
     let payload = match body.payload {
         None => json!({}),
@@ -288,8 +347,7 @@ async fn summary(
     Path(plugin): Path<String>,
     Query(q): Query<SubjectQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    let active = usable(&state, &plugin, &current.member).await?;
-    let subject = subject_for(q.subject.as_deref(), &current.member, active.manifest())?;
+    let (active, subject) = usable(&state, &plugin, &current.member, q.subject.as_deref()).await?;
     let ctx = call_context(&state, &current.member, subject.clone());
     let card = plugins(&state)?
         .registry()

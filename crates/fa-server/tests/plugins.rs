@@ -138,6 +138,26 @@ async fn env() -> Env {
 }
 
 impl Env {
+    /// Makes `plugin` available and turns it on for `members`, as the
+    /// enablement routes would (they are tested in tests/enablement.rs).
+    async fn turn_on(&self, plugin: &str, members: &[&str]) {
+        let by = MemberId::parse("m_admin").unwrap();
+        let now = (self.clock)();
+        let id = PluginId::parse(plugin).unwrap();
+        self.store
+            .enablement()
+            .make_available(&id, &by, now)
+            .await
+            .unwrap();
+        for m in members {
+            self.store
+                .enablement()
+                .enable(&id, &Subject::parse(*m).unwrap(), &by, now)
+                .await
+                .unwrap();
+        }
+    }
+
     async fn sign_in(&self, id: &str) -> Who {
         let now = (self.clock)();
         let (token, _) = self
@@ -306,6 +326,17 @@ async fn template_lifecycle_through_the_api() {
         ),
         (Some("active"), Some("0.1.0"))
     );
+
+    // Live but nothing is on: still invisible and inert.
+    assert_eq!(
+        env.get(&adult, "/api/plugins").await,
+        (StatusCode::OK, json!({ "plugins": [] }))
+    );
+    assert_eq!(
+        env.get(&adult, "/api/plugins/template/view/home").await.0,
+        StatusCode::NOT_FOUND
+    );
+    env.turn_on("template", &["m_admin", "m_adult"]).await;
 
     // Listed for members, with its views.
     let (_, list) = env.get(&adult, "/api/plugins").await;
@@ -483,6 +514,7 @@ async fn the_stream_tells_a_member_about_their_own_records() {
         json!({}),
     )
     .await;
+    env.turn_on("template", &["m_adult"]).await;
 
     let mut stream = env
         .http
@@ -570,6 +602,7 @@ async fn attachments_through_the_template() {
         json!({}),
     )
     .await;
+    env.turn_on("template", &["m_admin", "m_adult"]).await;
 
     // Limits: type by content and by declaration, data class, subject, size.
     let exe: &[u8] = b"MZ\x90\0\x03\0\0\0";

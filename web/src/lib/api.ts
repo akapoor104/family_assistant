@@ -66,6 +66,18 @@ export async function postJson<T>(path: string, body: unknown = {}): Promise<T> 
 	}) as Promise<T>;
 }
 
+/** `PUT` JSON with the cross-site token. */
+export async function putJson<T>(path: string, body: unknown = {}): Promise<T> {
+	csrf ??= getMe().then((m) => m.csrf_token);
+	csrf.catch(() => (csrf = null));
+	const token = await csrf;
+	return send(path, {
+		method: 'PUT',
+		headers: { 'content-type': 'application/json', 'x-csrf-token': token },
+		body: JSON.stringify(body)
+	}) as Promise<T>;
+}
+
 /** `DELETE` with the cross-site token. */
 export async function deleteJson<T>(path: string): Promise<T> {
 	csrf ??= getMe().then((m) => m.csrf_token);
@@ -136,6 +148,8 @@ export function explain(e: unknown): string {
 		case 'recent_sign_in_required':
 		case 'google_sign_in_required':
 			return 'Please sign in with Google again, then try once more.';
+		case 'not_eligible':
+			return 'This cannot be turned on for that person.';
 		case 'last_admin':
 			return 'There must always be at least one admin.';
 		case 'last_guardian':
@@ -158,6 +172,8 @@ export interface PluginInfo {
 	family: string;
 	scope: 'member' | 'household' | 'both';
 	description: string;
+	/** Where it is on for the viewer: their own id and households. */
+	subjects?: string[];
 	views: PluginView[];
 }
 

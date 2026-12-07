@@ -18,10 +18,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use fa_contract::{Manifest, Service};
-use fa_core::{DataClass, FileId, Subject};
+use fa_core::{DataClass, FileId};
 use fa_store::{MAX_FILE_BYTES, Member, NewFile, StoreError, StoredFile};
 
-use crate::plugin_api::{subject_for, usable};
+use crate::plugin_api::{check_access, live, usable};
 use crate::{ApiError, AppState, CurrentSession};
 
 /// Room for the form's other fields and multipart framing.
@@ -121,12 +121,12 @@ async fn upload(
     let plugin = form.plugin.ok_or_else(invalid)?;
     let (name, declared, bytes) = form.file.ok_or_else(invalid)?;
 
-    let active = usable(&state, &plugin, &current.member).await?;
+    let (active, subject) =
+        usable(&state, &plugin, &current.member, form.subject.as_deref()).await?;
     let manifest = active.manifest();
     if !takes_files(manifest) {
         return Err(ApiError::NotFound);
     }
-    let subject = subject_for(form.subject.as_deref(), &current.member, manifest)?;
     let data_class = match form.data_class.as_deref() {
         None | Some("") => DataClass::Personal,
         Some(text) => parse_class(text).ok_or_else(invalid)?,
@@ -181,14 +181,11 @@ async fn visible(state: &AppState, member: &Member, id: &str) -> Result<StoredFi
         .get(&id)
         .await?
         .ok_or(ApiError::NotFound)?;
-    let active = usable(state, file.plugin.as_str(), member).await?;
+    let active = live(state, file.plugin.as_str()).await?;
     if !takes_files(active.manifest()) {
         return Err(ApiError::NotFound);
     }
-    let own = Subject::parse(member.id.as_str()).map_err(|_| ApiError::NotFound)?;
-    if file.subject != own {
-        return Err(ApiError::NotFound);
-    }
+    check_access(state, member, active.manifest(), &file.subject).await?;
     Ok(file)
 }
 
@@ -273,7 +270,7 @@ mod tests {
         let mut f = StoredFile {
             id: FileId::parse("fil_A").unwrap(),
             plugin: fa_core::PluginId::parse("template").unwrap(),
-            subject: Subject::parse("m_a").unwrap(),
+            subject: fa_core::Subject::parse("m_a").unwrap(),
             name: "Reçu \"mai\".pdf".into(),
             media_type: "application/pdf".into(),
             size: 1,

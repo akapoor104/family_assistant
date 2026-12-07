@@ -2,6 +2,7 @@
 	import { getMe, postJson } from '#lib/api.ts';
 	import Delegates from '#lib/components/Delegates.svelte';
 	import Devices from '#lib/components/Devices.svelte';
+	import Enablement from '#lib/components/Enablement.svelte';
 	import Households from '#lib/components/Households.svelte';
 	import Members from '#lib/components/Members.svelte';
 	import ModePicker from '#lib/components/ModePicker.svelte';
@@ -40,6 +41,8 @@
 	<Devices />
 
 	<Delegates />
+
+	<Enablement />
 
 	<PluginAdmin />
 
