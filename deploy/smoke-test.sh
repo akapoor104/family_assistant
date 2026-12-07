@@ -86,4 +86,19 @@ done
 [[ $status == healthy ]] || fail "container health is $status"
 echo "ok  container health check -> healthy"
 
+# fa-cli in the image: setup, then a backup of the running server's data.
+cli() {
+    docker run --rm -i --user "$(id -u):$(id -g)" --network none \
+        --read-only --tmpfs /tmp --cap-drop ALL \
+        -v "$WORK:$WORK" --entrypoint /usr/local/bin/fa-cli "$IMAGE" "$@"
+}
+cli --version >/dev/null || fail "fa-cli is not in the image"
+recipient=$(cli setup --key-file "$WORK/cli/master.key" --sheet-stored \
+    | sed -n 's/^FA_BACKUP_RECIPIENT=//p')
+[[ $recipient == age1pq1* ]] || fail "fa-cli setup printed no backup public key"
+cli backup --data-dir "$WORK/data" --to "$WORK/backups" --recipient "$recipient" >/dev/null \
+    || fail "fa-cli backup failed"
+compgen -G "$WORK/backups/fa-backup-*.tar.gz.age" >/dev/null || fail "no backup file written"
+echo "ok  fa-cli setup and backup of the live data folder"
+
 echo "smoke test passed"

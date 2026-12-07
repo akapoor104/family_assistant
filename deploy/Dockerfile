@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 #
-# The fa-server image: the server binary plus the built web app.
+# The fa-server image: the server binary plus the built web app, and the
+# fa-cli admin tool.
 # Build from the repository root:
 #   docker build -f deploy/Dockerfile -t family-assistant/fa-server:local .
 #
@@ -28,8 +29,9 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p fa-server \
-    && install -D target/release/fa-server /out/fa-server
+    cargo build --release --locked -p fa-server -p fa-cli \
+    && install -D target/release/fa-server /out/fa-server \
+    && install -D target/release/fa-cli /out/fa-cli
 
 # --- Runtime -----------------------------------------------------------------
 FROM ${RUNTIME_IMAGE}
@@ -41,6 +43,8 @@ RUN apt-get update \
     && install -d -o 10001 -g 10001 -m 700 /data
 
 COPY --from=server /out/fa-server /usr/local/bin/fa-server
+# Admin tool for setup, backup and restore; run through deploy/fa-cli.sh.
+COPY --from=server /out/fa-cli /usr/local/bin/fa-cli
 COPY --from=web /src/web/build /app/web
 
 # Paths inside the container. FA_PUBLIC_URL and the rest come from Compose.

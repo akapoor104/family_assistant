@@ -49,6 +49,7 @@ Deploy (Docker Compose; settings in `deploy/.env`, copied from `deploy/.env.exam
 
 - Start or upgrade: `docker compose -f deploy/compose.yaml up -d --build`
 - Image smoke test (needs a Docker daemon; CI runs it): `deploy/smoke-test.sh`
+- Setup keys, back up, restore (runs `fa-cli` from the image): `sudo deploy/fa-cli.sh setup|backup|restore|key restore`; see `deploy/README.md` sections 2, 9 and 10. Locally: `cargo run -p fa-cli -- --help`
 
 Plugin commands are added by the packages that create them.
 

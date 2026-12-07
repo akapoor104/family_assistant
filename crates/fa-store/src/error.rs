@@ -24,6 +24,9 @@ pub enum StoreError {
     /// A stored value could not be read back as its type.
     #[error("corrupt stored value in {0}")]
     Corrupt(&'static str),
+    /// A file path cannot be used.
+    #[error("invalid path: {0}")]
+    InvalidPath(&'static str),
     /// Two members cannot share an email or Google subject, or an id is taken.
     #[error("already exists: {0}")]
     Conflict(&'static str),

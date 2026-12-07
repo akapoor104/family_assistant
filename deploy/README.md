@@ -7,17 +7,18 @@ One Ubuntu machine runs two containers with Docker Compose:
 | `fa-server` | The server and the web app. Data in `FA_HOME/data`, master key in `FA_HOME/secrets/master.key`. Listens on `127.0.0.1:8080` on the host, for checks only |
 | `cloudflared` | Cloudflare Tunnel. Members reach the server only through it, over HTTPS. No router port is opened |
 
-The local model and speech servers join in WP-4.7. Backups and restore come with WP-0.7.
+The local model and speech servers join in WP-4.7. Backups and restore run with `fa-cli`, which is in the same image (sections 2, 9 and 10).
 
 ## Files here
 
 | File | Purpose |
 |---|---|
-| `Dockerfile` | Builds the `fa-server` image (web app, then server, then a slim runtime). Build context is the repository root |
+| `Dockerfile` | Builds the `fa-server` image (web app, then server and `fa-cli`, then a slim runtime). Build context is the repository root |
 | `Dockerfile.dockerignore` | Keeps the build context to `Cargo.*`, `crates/` and `web/` |
 | `compose.yaml` | The two services |
 | `.env.example` | All settings and secrets, in one file. Copy to `.env` |
-| `smoke-test.sh` | Builds the image, starts it with a throwaway key and checks it answers. CI runs it on every pull request |
+| `fa-cli.sh` | Runs `fa-cli` (setup, backup, restore) from the image with the settings in `.env`. Run with `sudo` |
+| `smoke-test.sh` | Builds the image, starts it with a throwaway key, checks it answers and takes a backup. CI runs it on every pull request |
 
 ## 1. Before you start
 
@@ -26,20 +27,31 @@ The local model and speech servers join in WP-4.7. Backups and restore come with
 - A Google Cloud project for sign-in. See ARCHITECTURE section 9 on choosing the "Personal" user type, or publishing an External app to production.
 - Disk encryption on the host is recommended (ARCHITECTURE section 9).
 
-## 2. Folders and the master key
+## 2. Folders, keys and the recovery sheet
 
-Pick a folder for the server's state; the default is `/srv/family-assistant`. The server runs as user and group `10001` unless you set `FA_UID` and `FA_GID`; whoever it runs as must own the data folder and the key file.
+Pick a folder for the server's state; the default is `/srv/family-assistant`. The server runs as user and group `10001` unless you set `FA_UID` and `FA_GID`; whoever it runs as must own the data folder and the key file. Backups go to `FA_BACKUP_DIR`, by default `/srv/family-assistant-backups`; point it at the backup disk. If you change any of these, copy `.env.example` to `.env` and set them now (section 5); `fa-cli.sh` reads them from there.
+
+Have a printer ready. From the repository root:
 
 ```sh
-sudo install -d -m 700 /srv/family-assistant /srv/family-assistant/data /srv/family-assistant/secrets
-sudo sh -c 'umask 077; head -c 32 /dev/urandom > /srv/family-assistant/secrets/master.key'
-sudo chown -R 10001:10001 /srv/family-assistant
-sudo chmod 600 /srv/family-assistant/secrets/master.key
+sudo install -d -m 700 /srv/family-assistant /srv/family-assistant/data
+sudo chown 10001:10001 /srv/family-assistant/data
+docker build -f deploy/Dockerfile -t family-assistant/fa-server:local .
+sudo deploy/fa-cli.sh setup
 ```
 
-The key file holds exactly 32 random bytes and must be readable by its owner only, or the server refuses to start. It sits outside `data/` so it is never in a backup.
+`setup` makes two keys and prints them as the **recovery sheet**:
 
-**Keep a copy of the key off the server.** Without it the database's sensitive fields cannot be read. Until `fa-cli` prints the recovery sheet (WP-0.7), copy it by hand, for example `sudo base64 /srv/family-assistant/secrets/master.key`, and store that somewhere safe and offline.
+| Key | Where it lives | What it is for |
+|---|---|---|
+| Master key | `FA_HOME/secrets/master.key`, mode 600, outside `data/` so it is never in a backup | Encrypts sensitive fields in the database |
+| Backup secret key | Only on the sheet. The server keeps just its public half, `FA_BACKUP_RECIPIENT` | Opens backups |
+
+Print the sheet (or copy it out by hand), check it is legible, and store it offline, for example with the house papers. Then type `stored`; only then is the key file written. If you type anything else nothing is kept, and the next `setup` makes new keys. Anyone with the sheet and a backup can read the family's data; without the sheet, backups cannot be opened.
+
+`setup` ends with a line `FA_BACKUP_RECIPIENT=age1pq1...`: put it in `.env` in section 5. It can lock backups but not open them. If it is lost, `sudo deploy/fa-cli.sh key recipient` prints it again from the backup secret key on the sheet.
+
+`setup` refuses to run when the key file exists: replacing the master key would make the existing data unreadable.
 
 ## 3. Cloudflare Tunnel
 
@@ -62,6 +74,8 @@ Only `openid email profile` are requested at sign-in. Copy the client id and sec
 
 ## 5. Settings
 
+Unless you already made it in step 2:
+
 ```sh
 cp deploy/.env.example deploy/.env
 chmod 600 deploy/.env
@@ -75,7 +89,8 @@ Fill in `deploy/.env`:
 | `FA_ADMIN_EMAIL`, `FA_ADMIN_NAME` | The first admin's Google email and name. Used only while there are no members |
 | `FA_GOOGLE_CLIENT_ID`, `FA_GOOGLE_CLIENT_SECRET` | From step 4. Leave both empty and sign-in is off |
 | `TUNNEL_TOKEN` | From step 3 |
-| `FA_HOME`, `FA_UID`, `FA_GID` | Only if you changed them in step 2 |
+| `FA_BACKUP_RECIPIENT` | The line `setup` printed in step 2 |
+| `FA_HOME`, `FA_UID`, `FA_GID`, `FA_BACKUP_DIR` | Only if you changed them in step 2 |
 
 `deploy/.env` holds secrets. It is ignored by git; keep it at mode 600.
 
@@ -99,13 +114,55 @@ Logs: `docker compose -f deploy/compose.yaml logs -f fa-server`.
 
 ## 8. Upgrading and rolling back
 
-Until `fa-cli backup` exists (WP-0.7), stop the server and copy `FA_HOME/data` before an upgrade.
+1. `sudo deploy/fa-cli.sh backup` and note the file name it prints.
+2. Set `FA_IMAGE_TAG` in `.env` to a new name, for example the date, so the old image stays for rollback.
+3. `git pull`, then `docker compose -f deploy/compose.yaml up -d --build`. Migrations run at start.
+4. Check health as in step 6.
 
-1. Set `FA_IMAGE_TAG` in `.env` to a new name, for example the date, so the old image stays for rollback.
-2. `git pull`, then `docker compose -f deploy/compose.yaml up -d --build`. Migrations run at start.
-3. Check health as in step 6.
+To roll back: stop the server (`docker compose -f deploy/compose.yaml down`), move `FA_HOME/data` aside, set `FA_IMAGE_TAG` back to the previous tag, restore the backup from step 1 as in section 10 (your `.env` is kept), and run `docker compose -f deploy/compose.yaml up -d` without `--build`. The full procedure comes with WP-6.8.
 
-To roll back, put back the data copy, set `FA_IMAGE_TAG` to the previous tag and run `docker compose -f deploy/compose.yaml up -d` without `--build`. The full procedure comes with WP-6.8.
+## 9. Backups
+
+`sudo deploy/fa-cli.sh backup` writes one backup to `FA_BACKUP_DIR` while the server keeps running:
+
+- a consistent snapshot of the database, everything else in `FA_HOME/data` (attachments and plugins, once they exist), and `deploy/.env`;
+- compressed, then encrypted to `FA_BACKUP_RECIPIENT`, as `fa-backup-<UTC time>.tar.gz.age`; the server cannot open its own backups;
+- old backups are then pruned to 7 daily, 4 weekly and 12 monthly. Other files in the folder are left alone.
+
+The master key is never in a backup; it is on the recovery sheet.
+
+Run it nightly from root's crontab (`sudo crontab -e`), adjusting the path to your checkout:
+
+```
+30 2 * * * /opt/family-assistant/deploy/fa-cli.sh backup >>/var/log/fa-backup.log 2>&1
+```
+
+A failed backup exits non-zero and says why in that log. Until the server can notify admins (WP-2.6), check the log, or set `MAILTO` in the crontab if the host can send mail. Upload to Google Drive comes with WP-3.4; until then, copy the backup folder off the host from time to time.
+
+## 10. Restore
+
+`fa-cli restore` rebuilds a data folder from any backup. It asks for the backup secret key from the recovery sheet (spaces and capitals do not matter), unpacks into an **empty** data folder, checks the database, opens it with the master key and checks every encrypted value. If anything fails it removes what it wrote, so you can retry. A `deploy/.env` that already exists is kept, never replaced.
+
+The backup file must be inside `FA_BACKUP_DIR`; copy it there first if it comes from elsewhere.
+
+**Restore drill** (at setup and before each hosting move). It restores into a scratch folder and does not touch the running server:
+
+```sh
+sudo deploy/fa-cli.sh restore --from /srv/family-assistant-backups/fa-backup-<time>.tar.gz.age \
+    --data-dir /srv/family-assistant/drill/data --config-dir /srv/family-assistant/drill
+sudo rm -rf /srv/family-assistant/drill
+```
+
+It should end with `database opened with the master key: N members, M encrypted values checked`.
+
+**A new host** (the disk was replaced, or moving hosts). You need this repository, a backup file and the recovery sheet:
+
+1. Install Docker as in section 1, clone the repository, and build the image: `docker build -f deploy/Dockerfile -t family-assistant/fa-server:local .`
+2. If you used other values for `FA_HOME`, `FA_UID`, `FA_GID` or `FA_BACKUP_DIR`, put just those in a new `deploy/.env` (mode 600) first.
+3. `sudo install -d -m 700 /srv/family-assistant`, then copy the backup into `FA_BACKUP_DIR`.
+4. `sudo deploy/fa-cli.sh key restore` and type the master key and its check code from the sheet. A typing mistake is caught by the check code.
+5. `sudo deploy/fa-cli.sh restore --from <backup file>`. This also brings back `deploy/.env` unless you created one in step 2; in that case copy the other settings from the old file by hand (`--config-dir` to a scratch folder writes it there).
+6. Continue at section 6. If the tunnel moved to a new host, nothing changes in Cloudflare: the token in `.env` is the same tunnel.
 
 ## Troubleshooting
 
@@ -118,3 +175,8 @@ To roll back, put back the data copy, set `FA_IMAGE_TAG` to the previous tag and
 | Sign-in ends on `?login_error=not_allowed` | The Google email is not a member's email; the first admin comes from `FA_ADMIN_EMAIL` |
 | Google shows `redirect_uri_mismatch` | The redirect URI in step 4 does not match `FA_PUBLIC_URL` exactly |
 | Tunnel shows "inactive" in Cloudflare | `cloudflared` waits for a healthy server; check `docker compose ps` and the server log |
+| `fa-cli.sh`: `Unable to find image` | Build the image first (section 2), or set `FA_IMAGE_TAG` to a tag you have |
+| Backup: `FA_BACKUP_RECIPIENT is not a backup public key` | The line from `setup` is missing from `.env` or cut short; `key recipient` prints it again |
+| Restore: `cannot open the backup with this backup secret key` | A typing mistake, or a sheet from a different setup |
+| Restore: `does not open this backup's encrypted values` | The master key file is not the one from the same sheet |
+| Restore: `is not empty` | Stop the server and move the old data folder aside first |
