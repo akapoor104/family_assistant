@@ -1,0 +1,45 @@
+{
+  "name": "a scheduled event: the daily check announces each due date once and restores a missing task",
+  "ctx": { "viewer": "system", "subject": "h_home1", "role": "system", "now": "2027-02-12T07:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "items", "id": "i1", "body": { "name": "Dryer", "kind": "dryer", "added": "2027-01-04" } },
+    { "collection": "jobs", "id": "j1", "body": { "item": "i1", "title": "Clean the dryer vent and duct", "next_due": "2027-02-12", "last_done": null, "assignee": "m_parent1", "notified_due": null, "schedule": { "every": { "count": 12, "unit": "months" } } } },
+    { "collection": "jobs", "id": "j2", "body": { "item": "i1", "title": "Wipe the lint trap housing", "next_due": "2027-02-01", "last_done": null, "assignee": "m_parent1", "notified_due": "2027-02-01", "schedule": { "every": { "count": 1, "unit": "months" } } } },
+    { "collection": "jobs", "id": "j3", "body": { "item": "i1", "title": "Check the drum", "next_due": "2027-06-01", "last_done": null, "assignee": "m_parent1", "notified_due": null, "schedule": { "season": "autumn" } } }
+  ],
+  "steps": [
+    {
+      "call": "handle_event", "event": { "topic": "schedule.home-maintenance.daily", "owner": "h_home1", "payload": { "schedule": "daily" } },
+      "expect": {
+        "events": [ { "topic": "home.task.due", "data_class": "personal", "payload": { "item": "Dryer", "task": "Clean the dryer vent and duct", "due": "2027-02-12" } } ],
+        "records": [
+          { "collection": "jobs", "id": "j1", "body": { "notified_due": "2027-02-12" } },
+          { "collection": "jobs", "id": "j2", "body": { "notified_due": "2027-02-01" } },
+          { "collection": "jobs", "id": "j3", "body": { "notified_due": null } }
+        ],
+        "tasks": [
+          { "source_ref": "job:j1", "due": "2027-02-12", "recurrence": "every:12m" },
+          { "source_ref": "job:j3", "due": "2027-06-01", "recurrence": "yearly" }
+        ]
+      }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.home-maintenance.daily", "owner": "h_home1", "payload": { "schedule": "daily" } },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.home-maintenance.daily", "owner": "h_home1", "payload": { "schedule": "daily" } },
+      "ctx": { "now": "2027-02-13T07:00:00-08:00" },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "something.else", "owner": "h_home1" },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "action", "name": "mark_done", "payload": { "job": "j1" },
+      "ctx": { "viewer": "m_parent1", "role": "adult", "now": "2027-02-14T10:00:00-08:00" },
+      "expect": { "records": [ { "collection": "jobs", "id": "j1", "body": { "next_due": "2028-02-14", "notified_due": null } } ] }
+    }
+  ]
+}

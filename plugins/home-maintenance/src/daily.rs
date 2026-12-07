@@ -36,16 +36,9 @@ fn daily(cx: &Ctx) -> Result<()> {
     match tasks::list(&Filter::new().limit(model::QUERY_LIMIT)) {
         Ok(tasks) => {
             for job in &mut jobs {
-                let source_ref = job.source_ref();
-                let mut own = tasks
-                    .iter()
-                    .filter(|t| t["source_ref"] == source_ref.as_str());
-                let ticked = own
-                    .clone()
-                    .any(|t| t["state"] == "done" && t["due"] == job.next_due.as_str());
-                if ticked {
+                if was_ticked(&tasks, job) {
                     model::complete(today, &pack, job, &name_of(&job.item), "", "tasks")?;
-                } else if own.next().is_none() {
+                } else if !has_task(&tasks, job) {
                     model::sync_task(job, &name_of(&job.item));
                 }
             }
@@ -70,5 +63,55 @@ fn announce_due(job: &Job, item_name: &str) {
     let payload = json!({ "item": item_name, "task": job.title, "due": job.next_due });
     if let Err(e) = bus::publish(model::TOPIC_DUE, &payload, DataClass::Personal) {
         log::warn(&format!("could not publish {}: {e}", model::TOPIC_DUE));
+    }
+}
+
+/// Whether the task for the job's current due date has been ticked off
+/// (on Home or the calendar) since the plugin last moved the date.
+fn was_ticked(tasks: &[Value], job: &Job) -> bool {
+    let source_ref = job.source_ref();
+    tasks.iter().any(|t| {
+        t["source_ref"] == source_ref.as_str()
+            && t["state"] == "done"
+            && t["due"] == job.next_due.as_str()
+    })
+}
+
+/// Whether the host has any task (open or done) for the job.
+fn has_task(tasks: &[Value], job: &Job) -> bool {
+    let source_ref = job.source_ref();
+    tasks.iter().any(|t| t["source_ref"] == source_ref.as_str())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Schedule, Unit};
+
+    fn job() -> Job {
+        Job {
+            id: "j1".into(),
+            item: "i1".into(),
+            title: "Clean filter".into(),
+            schedule: Schedule::Every {
+                count: 1,
+                unit: Unit::Months,
+            },
+            next_due: "2027-02-01".into(),
+            last_done: None,
+            assignee: "m_parent1".into(),
+            notified_due: None,
+        }
+    }
+
+    #[test]
+    fn a_done_task_for_the_current_due_date_counts_as_ticked() {
+        let done = json!({ "source_ref": "job:j1", "state": "done", "due": "2027-02-01" });
+        let open = json!({ "source_ref": "job:j1", "state": "open", "due": "2027-03-01" });
+        let other = json!({ "source_ref": "job:j2", "state": "done", "due": "2027-02-01" });
+        assert!(was_ticked(&[done.clone(), open.clone()], &job()));
+        assert!(!was_ticked(&[open.clone(), other.clone()], &job()));
+        assert!(has_task(&[open], &job()));
+        assert!(!has_task(&[other], &job()));
     }
 }

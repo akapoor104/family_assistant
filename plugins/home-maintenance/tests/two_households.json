@@ -1,0 +1,71 @@
+{
+  "name": "two households keep separate items, jobs, history, tasks and summaries",
+  "ctx": { "viewer": "m_parent1", "subject": "h_home1", "role": "adult", "now": "2027-01-04T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "action", "name": "add_item", "payload": { "kind": "custom", "name": "Garage door" },
+      "expect": { "records": [ { "subject": "h_home1", "collection": "items", "id": "i1", "body": { "name": "Garage door" } } ] }
+    },
+    {
+      "call": "action", "name": "add_job", "payload": { "item": "i1", "title": "Oil the rollers", "count": 6, "unit": "months" },
+      "expect": { "tasks": [ { "source_ref": "job:j2", "subject": "h_home1", "due": "2027-07-04" } ] }
+    },
+    {
+      "call": "render", "view": "home",
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": {
+        "contains": [ { "type": "empty", "title": "Nothing here yet" } ],
+        "not_contains": [ { "title": "Garage door" } ]
+      }
+    },
+    {
+      "call": "render", "view": "item", "params": { "id": "i1" },
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": { "contains": [ { "type": "empty", "title": "That is gone" } ] }
+    },
+    {
+      "call": "action", "name": "mark_done", "payload": { "job": "j2" },
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_item", "payload": { "kind": "custom", "name": "Shed roof" },
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": { "records": [ { "subject": "h_home2", "collection": "items", "id": "i1", "body": { "name": "Shed roof" } } ] }
+    },
+    {
+      "call": "action", "name": "add_job", "payload": { "item": "i1", "title": "Check the shingles", "season": "autumn" },
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": { "tasks": [ { "source_ref": "job:j2", "subject": "h_home2", "due": "2027-10-01", "assignee": "m_other1" } ] }
+    },
+    {
+      "call": "action", "name": "mark_done", "payload": { "job": "j2" },
+      "ctx": { "viewer": "m_other1", "subject": "h_home2", "now": "2027-10-02T09:00:00-08:00" },
+      "expect": {
+        "result": { "message": "Done. Next due 1 October" },
+        "events": [ { "topic": "home.task.done", "payload": { "item": "Shed roof" } } ]
+      }
+    },
+    {
+      "call": "render", "view": "history",
+      "expect": { "contains": [ { "type": "empty", "title": "Nothing has been done yet" } ] }
+    },
+    {
+      "call": "summary",
+      "expect": { "result": { "status": "ok", "headline": "Home jobs are up to date", "metrics": [ { "label": "Overdue", "value": "0" }, { "label": "Next due", "value": "4 July" } ] } }
+    },
+    {
+      "call": "summary",
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": { "result": { "metrics": [ { "label": "Overdue", "value": "0" }, { "label": "Next due", "value": "1 October" } ] } }
+    }
+  ],
+  "expect": {
+    "records": [
+      { "subject": "h_home1", "collection": "jobs", "id": "j2", "body": { "title": "Oil the rollers", "last_done": null } },
+      { "subject": "h_home2", "collection": "jobs", "id": "j2", "body": { "title": "Check the shingles", "last_done": "2027-10-02" } }
+    ],
+    "absent_records": [ { "subject": "h_home1", "collection": "history", "id": "h3" } ],
+    "record_count": 7
+  }
+}

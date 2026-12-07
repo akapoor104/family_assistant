@@ -191,13 +191,12 @@ fn missing(what: &str) -> Value {
     )
 }
 
-fn id_param<'a>(params: &'a Value, key: &str) -> Result<&'a str> {
-    crate::actions::id_field(params, key)
-}
-
 fn item_view(cx: &Ctx, params: &Value) -> Result<Value> {
     let today = cx.today();
-    let id = id_param(params, "id")?;
+    // Opened with no (or a malformed) id: say so, like a deleted item.
+    let Some(id) = crate::actions::id_field(params, "id").ok() else {
+        return Ok(missing("Home item"));
+    };
     let Some(item) = model::item(id)? else {
         return Ok(missing("Home item"));
     };

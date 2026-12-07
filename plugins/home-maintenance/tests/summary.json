@@ -1,0 +1,218 @@
+{
+  "name": "the summary and the report: counts only, no names",
+  "ctx": {
+    "viewer": "m_parent1",
+    "subject": "h_home1",
+    "role": "adult",
+    "now": "2027-03-10T09:00:00-08:00",
+    "timezone": "America/Los_Angeles"
+  },
+  "records": [
+    {
+      "collection": "items",
+      "id": "i1",
+      "body": {
+        "name": "Secret Bunker Furnace",
+        "kind": "custom",
+        "added": "2027-01-04"
+      }
+    },
+    {
+      "collection": "jobs",
+      "id": "j1",
+      "body": {
+        "item": "i1",
+        "title": "Replace the filter",
+        "next_due": "2027-03-01",
+        "last_done": null,
+        "assignee": "m_parent1",
+        "notified_due": null,
+        "schedule": {
+          "every": {
+            "count": 3,
+            "unit": "months"
+          }
+        }
+      }
+    },
+    {
+      "collection": "jobs",
+      "id": "j2",
+      "body": {
+        "item": "i1",
+        "title": "Bleed the radiators",
+        "next_due": "2027-03-05",
+        "last_done": null,
+        "assignee": "m_parent1",
+        "notified_due": null,
+        "schedule": {
+          "season": "autumn"
+        }
+      }
+    },
+    {
+      "collection": "jobs",
+      "id": "j3",
+      "body": {
+        "item": "i1",
+        "title": "Check the flue",
+        "next_due": "2027-09-01",
+        "last_done": null,
+        "assignee": "m_parent1",
+        "notified_due": null,
+        "schedule": {
+          "season": "autumn"
+        }
+      }
+    },
+    {
+      "collection": "history",
+      "id": "h4",
+      "body": {
+        "job": "j1",
+        "item": "i1",
+        "item_name": "Secret Bunker Furnace",
+        "title": "Replace the filter",
+        "done_on": "2026-12-01",
+        "note": "",
+        "via": "manual"
+      }
+    },
+    {
+      "collection": "history",
+      "id": "h5",
+      "body": {
+        "job": "j1",
+        "item": "i1",
+        "item_name": "Secret Bunker Furnace",
+        "title": "Replace the filter",
+        "done_on": "2027-03-02",
+        "note": "",
+        "via": "manual"
+      }
+    },
+    {
+      "collection": "history",
+      "id": "h6",
+      "body": {
+        "job": "j2",
+        "item": "i1",
+        "item_name": "Secret Bunker Furnace",
+        "title": "Bleed the radiators",
+        "done_on": "2027-03-03",
+        "note": "",
+        "via": "manual"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "call": "summary",
+      "expect": {
+        "result": {
+          "status": "attention",
+          "headline": "2 home jobs are overdue",
+          "metrics": [
+            {
+              "label": "Overdue",
+              "value": "2"
+            },
+            {
+              "label": "Next due",
+              "value": "1 March"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "summary",
+      "ctx": {
+        "subject": "h_home9"
+      },
+      "expect": {
+        "result": {
+          "status": "none",
+          "headline": "No home jobs set up",
+          "metrics": [
+            {
+              "label": "Overdue",
+              "value": "0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "report",
+      "period": "2027-03",
+      "expect": {
+        "result": {
+          "period": "2027-03",
+          "title": "Home maintenance",
+          "highlights": [
+            "2 home jobs were done"
+          ],
+          "numbers": [
+            {
+              "label": "Jobs done",
+              "value": "2"
+            },
+            {
+              "label": "Jobs overdue now",
+              "value": "2"
+            }
+          ],
+          "next_steps": [
+            "Do: Replace the filter",
+            "Do: Bleed the radiators"
+          ]
+        }
+      }
+    },
+    {
+      "call": "report",
+      "period": "2027",
+      "expect": {
+        "result": {
+          "numbers": [
+            {
+              "label": "Jobs done",
+              "value": "2"
+            },
+            {
+              "label": "Jobs overdue now",
+              "value": "2"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "report",
+      "period": "2027-Q4",
+      "expect": {
+        "result": {
+          "highlights": [],
+          "numbers": [
+            {
+              "label": "Jobs done",
+              "value": "0"
+            },
+            {
+              "label": "Jobs overdue now",
+              "value": "2"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "report",
+      "period": "soon",
+      "expect": {
+        "error": "invalid"
+      }
+    }
+  ]
+}
