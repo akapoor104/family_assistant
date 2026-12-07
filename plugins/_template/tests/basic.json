@@ -1,0 +1,68 @@
+{
+  "name": "notes: first use, add, finish, summary, delete",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "now": "2027-01-04T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "render", "view": "home",
+      "expect": { "contains": [ { "type": "empty", "title": "No notes yet" }, { "type": "form", "action": "add_note" } ] }
+    },
+    {
+      "call": "action", "name": "add_note", "payload": { "text": "  " },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_note", "payload": { "text": "Buy milk" },
+      "expect": {
+        "result": { "ok": true, "message": "Note added" },
+        "records": [ { "collection": "notes", "id": "n1", "data_class": "personal", "private": false, "body": { "text": "Buy milk", "done": false, "added": "2027-01-04" } } ],
+        "events": []
+      }
+    },
+    { "call": "action", "name": "add_note", "payload": { "text": "Call the plumber" } },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [ { "type": "stat", "label": "Open notes", "value": 2 }, { "id": "n1", "title": "Buy milk", "view": "note" } ],
+        "not_contains": [ { "type": "empty" } ]
+      }
+    },
+    {
+      "call": "action", "name": "toggle_note", "payload": { "id": "n1" },
+      "expect": { "result": { "message": "Note done" }, "records": [ { "collection": "notes", "id": "n1", "body": { "done": true, "done_on": "2027-01-04" } } ] }
+    },
+    {
+      "call": "summary",
+      "expect": { "result": { "status": "attention", "headline": "1 open note", "metrics": [ { "label": "Open notes", "value": "1" } ] } }
+    },
+    {
+      "call": "render", "view": "note", "params": { "id": "n2" },
+      "ctx": { "mode": "senior" },
+      "expect": { "contains": [ { "type": "stat", "value": "Call the plumber" }, { "type": "button", "action": "delete_note", "style": "danger" } ] }
+    },
+    {
+      "call": "render", "view": "home",
+      "ctx": { "viewer": "m_parent2", "role": "adult" },
+      "expect": { "contains": [ { "type": "stat", "value": 1 } ] }
+    },
+    {
+      "call": "action", "name": "delete_note", "payload": { "id": "n1" },
+      "expect": { "result": { "ok": true, "view": "home" }, "absent_records": [ { "collection": "notes", "id": "n1" } ] }
+    },
+    {
+      "call": "summary",
+      "expect": { "result": { "status": "attention", "headline": "1 open note" } }
+    },
+    {
+      "call": "action", "name": "no_such_action",
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "migrate", "from": "0.1.0",
+      "ctx": { "viewer": "system", "role": "system" }
+    }
+  ],
+  "expect": {
+    "records": [ { "collection": "notes", "id": "n2", "body": { "text": "Call the plumber" } }, { "collection": "meta", "id": "counter", "body": { "next": 3 } } ],
+    "record_count": 2
+  }
+}

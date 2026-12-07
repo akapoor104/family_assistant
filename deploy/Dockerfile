@@ -27,6 +27,10 @@ WORKDIR /src
 # pinned toolchain, and the file would make rustup fetch the wasm target too.
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
+# Workspace members and contract files that crates read at build time.
+COPY plugins/ plugins/
+COPY wit/ wit/
+COPY schemas/ schemas/
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked -p fa-server -p fa-cli \

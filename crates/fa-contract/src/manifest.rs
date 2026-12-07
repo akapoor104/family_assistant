@@ -327,6 +327,9 @@ impl Manifest {
     /// The rules the schema cannot express.
     fn check(&self) -> Result<(), ContractError> {
         let fail = |m: String| Err(ContractError::Manifest(m));
+        if self.id.as_str() == "core" {
+            return fail("the id \"core\" is reserved for the core's own events".into());
+        }
         let p = &self.permissions;
         let needs = |list_empty: bool, service: Service, what: &str| {
             if !list_empty && !p.allows(service) {

@@ -135,6 +135,16 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 82 | Every result is checked against its schema before it leaves the host; `render` is refused for views the manifest does not declare or hides in the viewer's mode. Results are capped at 1 MiB and `plugin.wasm` at 32 MiB. Event ids are `evt_` with a ULID body | A faulty plugin produces an error card, never a malformed screen |
 | 83 | `fa-host` tests run against `crates/fa-host/tests/fixture`, a plugin written on the raw bindings that also misbehaves on purpose (loops, memory, files, clock, network). It is its own Cargo workspace with a committed lock file, built by the tests for `wasm32-wasip2` | The host is tested without depending on the SDK (WP-1.4) |
 
+## Added 2026-12-06, during WP-1.4 (plugin SDK and template)
+
+| # | Decision | Reason |
+|---|---|---|
+| 84 | The SDK generates the guest bindings itself (wit-bindgen 0.64, `wit/` read at build time) and exposes a `Plugin` trait with JSON values plus a `plugin!` macro; the raw bindings stay public as `fa_plugin_sdk::bindings`. `handle_event`, `intake`, `report` and `migrate` have do-nothing defaults. Service wrappers take an explicit `DataClass` or `Put` on every write | Plugin code never touches WIT strings or `unsafe`; rule 5 stays visible at each call site |
+| 85 | Plugins are workspace members (`plugins/_template` now), so they share the lock file and CI's fmt, clippy and native unit tests; they are built for `wasm32-wasip2` separately. The Docker image therefore also copies `plugins/`, `wit/` and `schemas/` | One lock file and one lint setup; the server build needs the full workspace |
+| 86 | Scenario tests run in `fa_host::scenario`: a fresh in-memory store per scenario seeded with its `records`, a forked runtime (same engine, no recompile), default ctx `m_test` at 2027-01-01T09:00Z merged with the scenario's and each step's `ctx`. Expectations match by subset (objects may have more keys, arrays must have the same length); `contains` searches the whole result tree. Task expectations fail until the tasks service exists. `fa-cli plugin test` (WP-1.8) will call the same function | One runner for tests and the CLI, as PLUGIN_SDK section 8 plans |
+| 87 | The plugin id `core` is refused in manifests | Core events carry `core` as their source |
+| 88 | The template plugin makes record ids from a counter record (`meta/counter`), since plugins have no clock beyond `ctx.now` and should be deterministic under test. Its decision table in `assets/` is an example only; the template does not call `decide` until rules land (WP-4.4) | Keeps the template's permissions to `store` and `log` |
+
 ## Open items
 
 | Item | Needed by |

@@ -146,12 +146,15 @@ struct RuntimeInner {
     store: Store,
     observer: Arc<dyn Observer>,
     limits: Limits,
-    stop_ticker: Arc<AtomicBool>,
+    _ticker: Arc<Ticker>,
 }
 
-impl Drop for RuntimeInner {
+/// Stops the epoch thread when the last runtime sharing the engine is gone.
+struct Ticker(Arc<AtomicBool>);
+
+impl Drop for Ticker {
     fn drop(&mut self) {
-        self.stop_ticker.store(true, Ordering::Relaxed);
+        self.0.store(true, Ordering::Relaxed);
     }
 }
 
@@ -206,9 +209,26 @@ impl Runtime {
                 store,
                 observer,
                 limits,
-                stop_ticker,
+                _ticker: Arc::new(Ticker(stop_ticker)),
             }),
         })
+    }
+
+    /// A runtime sharing this one's engine (so plugins loaded by either work
+    /// in both) but with its own store and observer. Used to run scenario
+    /// tests against fresh in-memory stores without recompiling.
+    #[must_use]
+    pub fn fork(&self, store: Store, observer: Arc<dyn Observer>) -> Self {
+        Self {
+            inner: Arc::new(RuntimeInner {
+                engine: self.inner.engine.clone(),
+                linker: self.inner.linker.clone(),
+                store,
+                observer,
+                limits: self.inner.limits,
+                _ticker: Arc::clone(&self.inner._ticker),
+            }),
+        }
     }
 
     /// The store plugins' records live in.

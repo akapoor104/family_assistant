@@ -23,6 +23,7 @@ mod bindings;
 mod call;
 mod ids;
 mod runtime;
+pub mod scenario;
 mod services;
 mod state;
 
