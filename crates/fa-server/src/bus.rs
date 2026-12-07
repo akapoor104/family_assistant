@@ -3,14 +3,10 @@
 //!
 //! `fa-bus` knows nothing of the host. Here the registry supplies the live
 //! manifests ([`HostDirectory`]) and `handle_event` calls ([`HostDeliver`]),
-//! and consent is decided ([`StrictFilter`], [`MemberSubjects`]; CLAUDE.md
-//! rule 4). Until enablement (WP-2.2) and consent (WP-2.3) exist the rule is
-//! the strictest one, the same as for the plugin routes (DECISIONS 101): an
-//! event reaches a live plugin only when its owner is a member the plugin's
-//! `audience` admits and the plugin is not household-scoped. A plugin always
-//! runs with the event's owner as its subject, so an event never gives one
-//! member's data to another member's plugin data. WP-2.2 and WP-2.3 replace
-//! these two types and keep the rest.
+//! and consent is decided ([`EnabledFilter`], [`EnabledSubjects`]; CLAUDE.md
+//! rule 4). An event reaches a live plugin only when the plugin is on for the
+//! event's owner (WP-2.2, `enablement::is_on`); schedules fire only for the
+//! subjects it is on for. WP-2.3 adds consent on top.
 
 use std::sync::Arc;
 
@@ -18,13 +14,13 @@ use fa_bus::{
     Admission, BoxFuture, Bus, Config, Deliver, DeliveryError, DeliveryFilter, PluginDirectory,
     ScheduleSubjects, Wiring,
 };
-use fa_contract::{Manifest, Scope};
+use fa_contract::Manifest;
 use fa_core::{Event, PluginId, Subject, Timestamp};
 use fa_host::{CallContext, CallError, PluginErrorKind, Registry};
 use fa_store::Store;
 
 use crate::clock::Clock;
-use crate::plugin_api::audience_allows;
+use crate::enablement::is_on;
 
 /// Live manifests from the plugin registry.
 #[derive(Clone)]
@@ -88,57 +84,51 @@ fn delivery_error(e: CallError) -> DeliveryError {
     }
 }
 
-/// The consent filter until WP-2.2 and WP-2.3: see the module comment.
+/// The delivery filter: the subscriber must be on for the event's owner
+/// (`enablement::is_on`). A plugin always runs with the event's owner as its
+/// subject, so an event never gives one subject's data to another subject's
+/// plugin data. WP-2.3 adds consent on top where events cross subjects.
 #[derive(Clone)]
-pub struct StrictFilter {
+pub struct EnabledFilter {
     store: Store,
 }
 
-impl DeliveryFilter for StrictFilter {
+impl DeliveryFilter for EnabledFilter {
     fn admit<'a>(&'a self, subscriber: &'a Manifest, event: &'a Event) -> BoxFuture<'a, Admission> {
         Box::pin(async move {
-            let Subject::Member(owner) = event.owner() else {
-                return Admission::Refuse("household events wait for enablement".into());
-            };
-            if subscriber.scope == Scope::Household {
-                return Admission::Refuse("household-scoped plugins wait for households".into());
-            }
-            match self.store.members().get(owner).await {
-                Ok(Some(member)) if audience_allows(subscriber, &member) => Admission::Allow,
-                Ok(Some(_)) => {
-                    Admission::Refuse("plugin's audience does not admit the owner".into())
-                }
-                Ok(None) => Admission::Refuse("owner is not a member".into()),
+            match is_on(&self.store, subscriber, event.owner()).await {
+                Ok(true) => Admission::Allow,
+                Ok(false) => Admission::Refuse("plugin is not on for the event's owner".into()),
                 // Cannot tell: refuse, do not guess.
-                Err(_) => Admission::Refuse("could not look up the owner".into()),
+                Err(_) => Admission::Refuse("could not check enablement".into()),
             }
         })
     }
 }
 
-/// Schedule subjects until WP-2.2: every member the plugin's audience admits.
+/// Schedule subjects: every subject the plugin is on for.
 #[derive(Clone)]
-pub struct MemberSubjects {
+pub struct EnabledSubjects {
     store: Store,
 }
 
-impl ScheduleSubjects for MemberSubjects {
+impl ScheduleSubjects for EnabledSubjects {
     fn subjects<'a>(&'a self, plugin: &'a Manifest) -> BoxFuture<'a, Vec<Subject>> {
         Box::pin(async move {
-            if plugin.scope == Scope::Household {
-                return Vec::new();
-            }
-            match self.store.members().list().await {
-                Ok(members) => members
-                    .into_iter()
-                    .filter(|m| audience_allows(plugin, m))
-                    .map(|m| Subject::Member(m.id))
-                    .collect(),
+            let all = match self.store.enablement().subjects_of(&plugin.id).await {
+                Ok(all) => all,
                 Err(e) => {
-                    tracing::error!(error = %e, "could not list members for a schedule");
-                    Vec::new()
+                    tracing::error!(error = %e, "could not list subjects for a schedule");
+                    return Vec::new();
+                }
+            };
+            let mut out = Vec::new();
+            for s in all {
+                if matches!(is_on(&self.store, plugin, &s).await, Ok(true)) {
+                    out.push(s);
                 }
             }
+            out
         })
     }
 }
@@ -194,13 +184,13 @@ pub fn build(store: Store, registry: Registry, timezone: chrono_tz::Tz, clock: C
             timezone,
         }),
         filter: Arc::new(HoldWhileSuspended {
-            inner: StrictFilter {
+            inner: EnabledFilter {
                 store: store.clone(),
             },
             registry: registry.clone(),
         }),
         subjects: Arc::new(NoneWhileSuspended {
-            inner: MemberSubjects {
+            inner: EnabledSubjects {
                 store: store.clone(),
             },
             registry: registry.clone(),
@@ -283,10 +273,30 @@ title = "Notes"
         store
     }
 
+    async fn turn_on(store: &Store, plugin: &str, subjects: &[&str]) {
+        let by = MemberId::parse("m_adult").unwrap();
+        let now = chrono::DateTime::parse_from_rfc3339("2027-01-01T00:00:00Z").unwrap();
+        let id = PluginId::parse(plugin).unwrap();
+        store
+            .enablement()
+            .make_available(&id, &by, now)
+            .await
+            .unwrap();
+        for s in subjects {
+            store
+                .enablement()
+                .enable(&id, &Subject::parse(*s).unwrap(), &by, now)
+                .await
+                .unwrap();
+        }
+    }
+
     #[tokio::test]
-    async fn strict_filter_follows_the_audience_and_never_widens_scope() {
+    async fn filter_needs_the_plugin_on_for_the_owner() {
         let store = store_with("m_adult", "m_child").await;
-        let filter = StrictFilter { store };
+        let filter = EnabledFilter {
+            store: store.clone(),
+        };
         let allowed = |m: &Manifest, owner: &str| {
             let (m, e) = (m.clone(), event(owner));
             let filter = filter.clone();
@@ -294,29 +304,44 @@ title = "Notes"
         };
         let everyone = manifest("everyone", "member");
         let adults = manifest("adults", "member");
+        let household = manifest("everyone", "household");
+        // Nothing is on at install.
+        assert!(!allowed(&everyone, "m_adult").await);
+        turn_on(&store, "notes", &["m_adult", "m_child"]).await;
         assert!(allowed(&everyone, "m_adult").await);
         assert!(allowed(&everyone, "m_child").await);
+        // The audience still holds even with a stored switch.
         assert!(allowed(&adults, "m_adult").await);
         assert!(!allowed(&adults, "m_child").await);
         // Not a member, a household owner, or a household-scoped plugin.
         assert!(!allowed(&everyone, "m_nobody").await);
         assert!(!allowed(&everyone, "h_home").await);
-        assert!(!allowed(&manifest("everyone", "household"), "m_adult").await);
+        assert!(!allowed(&household, "m_adult").await);
+        // Off for one member: only that member stops.
+        store
+            .enablement()
+            .disable(
+                &PluginId::parse("notes").unwrap(),
+                &Subject::parse("m_child").unwrap(),
+            )
+            .await
+            .unwrap();
+        assert!(allowed(&everyone, "m_adult").await);
+        assert!(!allowed(&everyone, "m_child").await);
     }
 
     #[tokio::test]
-    async fn schedule_subjects_are_the_members_the_audience_admits() {
+    async fn schedule_subjects_are_the_subjects_it_is_on_for() {
         let store = store_with("m_adult", "m_child").await;
-        let subjects = MemberSubjects { store };
-        let got = subjects.subjects(&manifest("everyone", "member")).await;
-        assert_eq!(got.len(), 2);
+        let subjects = EnabledSubjects {
+            store: store.clone(),
+        };
+        let everyone = manifest("everyone", "member");
+        assert!(subjects.subjects(&everyone).await.is_empty());
+        turn_on(&store, "notes", &["m_adult", "m_child"]).await;
+        assert_eq!(subjects.subjects(&everyone).await.len(), 2);
+        // An adults-only manifest never fires for the child.
         let got = subjects.subjects(&manifest("adults", "member")).await;
         assert_eq!(got, vec![Subject::parse("m_adult").unwrap()]);
-        assert!(
-            subjects
-                .subjects(&manifest("everyone", "household"))
-                .await
-                .is_empty()
-        );
     }
 }

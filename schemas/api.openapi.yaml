@@ -98,6 +98,10 @@ components:
         family: { type: string }
         scope: { enum: [member, household, both] }
         description: { type: string }
+        subjects:
+          type: array
+          description: Where the plugin is on for the viewer, their own member id and households they are an adult of (added by WP-2.2). Only plugins that are on appear in the list.
+          items: { type: string }
         views:
           type: array
           description: The first view is the plugin's home view.
@@ -1099,3 +1103,108 @@ paths:
         content: { application/json: { schema: { type: object, required: [endpoint], properties: { endpoint: { type: string } } } } }
       responses:
         "204": { description: Removed. }
+  /api/admin/availability:
+    get:
+      summary: Live plugins and whether each is available to the family (admins; added by WP-2.2)
+      responses:
+        "200":
+          description: Each live plugin with `available` and `enabled_count` (subjects it is on for).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plugins]
+                properties:
+                  plugins:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, family, scope, audience, description, available, enabled_count]
+                      properties:
+                        id: { $ref: "common.schema.json#/$defs/plugin_id" }
+                        name: { type: string }
+                        family: { type: string }
+                        scope: { enum: [member, household, both] }
+                        audience: { enum: [everyone, adults, guardian-managed] }
+                        description: { type: string }
+                        available: { type: boolean }
+                        enabled_count: { type: integer }
+        "403": { description: "`not_admin`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/admin/availability/{plugin}:
+    put:
+      summary: Make a plugin available to the family, or withdraw it (admins; added by WP-2.2)
+      description: Needs an admin whose session began with Google sign-in (DECISIONS 116). Withdrawing turns the plugin off for everyone; stored data is kept.
+      parameters:
+        - { name: plugin, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/plugin_id" } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [available], properties: { available: { type: boolean } } } } }
+      responses:
+        "200":
+          description: The new state; `turned_off` counts the subjects switched off by a withdrawal.
+          content: { application/json: { schema: { type: object, required: [plugin, available, turned_off], properties: { plugin: { $ref: "common.schema.json#/$defs/plugin_id" }, available: { type: boolean }, turned_off: { type: integer } } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not a live plugin (when making available)., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/enablement:
+    get:
+      summary: Plugins available to the family, with on or off for each subject the viewer may switch (added by WP-2.2)
+      description: Lists the viewer, their children (guardians) and their households (adults). Only plugins the subject may have on are listed (scope, audience, no money plugin for a child). A child sees only themselves, with `can_change` false.
+      responses:
+        "200":
+          description: Subjects and their plugins.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subjects]
+                properties:
+                  subjects:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, kind, name, relation, can_change, plugins]
+                      properties:
+                        id: { type: string, description: Member or household id. }
+                        kind: { enum: [member, household] }
+                        name: { type: string }
+                        relation: { enum: [self, child, household] }
+                        can_change: { type: boolean }
+                        plugins:
+                          type: array
+                          items:
+                            type: object
+                            required: [id, name, family, scope, audience, description, "on"]
+                            properties:
+                              id: { $ref: "common.schema.json#/$defs/plugin_id" }
+                              name: { type: string }
+                              family: { type: string }
+                              scope: { enum: [member, household, both] }
+                              audience: { enum: [everyone, adults, guardian-managed] }
+                              description: { type: string }
+                              "on": { type: boolean }
+  /api/enablement/{plugin}:
+    put:
+      summary: Turn a plugin on or off for a member or household (added by WP-2.2)
+      description: Allowed for an adult on themselves, a guardian on their child, and an adult on a household they belong to. Turning off needs `data`, `keep` or `delete`; delete removes that plugin's records and files for that subject.
+      parameters:
+        - { name: plugin, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/plugin_id" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, "on"]
+              properties:
+                subject: { type: string, description: Member or household id. }
+                "on": { type: boolean }
+                data: { enum: [keep, delete], description: Required when `on` is false; not allowed when true. }
+      responses:
+        "200":
+          description: The new state; `deleted` counts removed records and files after a delete.
+          content: { application/json: { schema: { type: object, required: [plugin, subject, "on"], properties: { plugin: { $ref: "common.schema.json#/$defs/plugin_id" }, subject: { type: string }, "on": { type: boolean }, data: { enum: [keep, delete] }, deleted: { type: object, properties: { records: { type: integer }, files: { type: integer } } } } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`guardian_only` (a child for themselves) or `adults_only` (a child of the household).", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such plugin or subject, not available to the family, or the viewer has no relation to the subject., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`not_eligible`: scope, audience or the money rule forbids it for this subject.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }

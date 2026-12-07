@@ -33,6 +33,7 @@ mod cookies;
 mod csrf;
 mod delegates_api;
 mod devices_api;
+mod enablement;
 mod error;
 mod files_api;
 pub mod health;

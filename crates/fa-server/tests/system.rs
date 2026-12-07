@@ -287,6 +287,18 @@ async fn env() -> Env {
             )
             .await;
         assert_eq!(status, StatusCode::OK, "approving {plugin}");
+        // Plugins are off until made available and turned on (WP-2.2).
+        let id = PluginId::parse(plugin).unwrap();
+        let by = MemberId::parse("m_admin").unwrap();
+        let now = t(START);
+        let enablement = env.store.enablement();
+        enablement.make_available(&id, &by, now).await.unwrap();
+        for member in ["m_admin", "m_adult", "m_adult2"] {
+            enablement
+                .enable(&id, &Subject::parse(member).unwrap(), &by, now)
+                .await
+                .unwrap();
+        }
     }
     env
 }
