@@ -21,6 +21,7 @@
 //! delegate grants (`delegates_api`); WP-2.4 adds the event bus glue ([`bus`]);
 //! WP-2.8 adds failure handling ([`health`]) and the System screen's routes
 //! (`/api/admin/system`, `/api/admin/dead-letters`, plugin resume).
+//! WP-2.6 adds notifications ([`notify`], `/api/notifications/*`).
 
 mod api;
 mod auth;
@@ -36,6 +37,8 @@ mod error;
 mod files_api;
 pub mod health;
 pub mod keyfile;
+pub mod notify;
+mod notify_api;
 mod oidc;
 mod people;
 mod pin;
@@ -84,6 +87,8 @@ struct Inner {
     secure_cookies: bool,
     /// The plugin host, once started (`AppState::set_plugins`).
     plugins: std::sync::OnceLock<plugins::Plugins>,
+    /// The notifier, once started (`AppState::set_notifier`).
+    notifier: std::sync::OnceLock<fa_notify::Notifier>,
 }
 
 impl AppState {
@@ -110,6 +115,7 @@ impl AppState {
                 origin,
                 secure_cookies,
                 plugins: std::sync::OnceLock::new(),
+                notifier: std::sync::OnceLock::new(),
             }),
         })
     }
@@ -130,6 +136,18 @@ impl AppState {
     #[must_use]
     pub fn plugins(&self) -> Option<&plugins::Plugins> {
         self.inner.plugins.get()
+    }
+
+    /// Attaches the notifier. Without it `/api/notifications/*` answers `503`.
+    /// Only the first call has an effect.
+    pub fn set_notifier(&self, notifier: fa_notify::Notifier) {
+        let _ = self.inner.notifier.set(notifier);
+    }
+
+    /// The notifier, if attached.
+    #[must_use]
+    pub fn notifier(&self) -> Option<&fa_notify::Notifier> {
+        self.inner.notifier.get()
     }
 
     fn now(&self) -> fa_core::Timestamp {

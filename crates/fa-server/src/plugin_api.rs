@@ -316,6 +316,24 @@ async fn stream(
 ) -> Result<Sse<impl tokio_stream::Stream<Item = Result<SseEvent, Infallible>>>, ApiError> {
     let rx = plugins(&state)?.subscribe();
     let own = current.member.id.to_string();
+    // New inbox items: id and severity only, no text (DECISIONS 175).
+    let own_member = current.member.id.clone();
+    let notice_events: std::pin::Pin<
+        Box<dyn tokio_stream::Stream<Item = Result<SseEvent, Infallible>> + Send>,
+    > = match state.notifier() {
+        Some(n) => Box::pin(BroadcastStream::new(n.subscribe()).filter_map(move |msg| {
+            let live = msg.ok()?;
+            if live.member != own_member {
+                return None;
+            }
+            let event = SseEvent::default()
+                .event("notification")
+                .json_data(json!({ "id": live.id, "severity": live.severity.as_str() }))
+                .ok()?;
+            Some(Ok(event))
+        })),
+        None => Box::pin(tokio_stream::empty()),
+    };
     let events = BroadcastStream::new(rx).filter_map(move |msg| {
         // A lagging receiver skips what it missed; screens reload on the next message.
         let msg = msg.ok()?;
@@ -336,7 +354,8 @@ async fn stream(
         };
         Some(Ok(event))
     });
-    Ok(Sse::new(events).keep_alive(KeepAlive::new().interval(Duration::from_secs(30))))
+    Ok(Sse::new(events.merge(notice_events))
+        .keep_alive(KeepAlive::new().interval(Duration::from_secs(30))))
 }
 
 fn require_admin(current: &CurrentSession) -> Result<(), ApiError> {

@@ -4,6 +4,7 @@
 	import Devices from '#lib/components/Devices.svelte';
 	import Households from '#lib/components/Households.svelte';
 	import Members from '#lib/components/Members.svelte';
+	import NotificationSettings from '#lib/components/NotificationSettings.svelte';
 	import ModePicker from '#lib/components/ModePicker.svelte';
 	import PluginAdmin from '#lib/components/PluginAdmin.svelte';
 	import SystemLink from '#lib/components/SystemLink.svelte';
@@ -33,6 +34,8 @@
 	<section class="card">
 		<ModePicker value={mode.current} onchange={pick} />
 	</section>
+
+	<NotificationSettings />
 
 	<Members />
 

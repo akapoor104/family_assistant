@@ -92,7 +92,19 @@ async fn main() -> anyhow::Result<()> {
     plugins.attach_bus(bus.clone());
     let bus_worker = bus.spawn();
 
+    // Notifications: the inbox, email and web push. The worker sends what
+    // preferences ask for; sensitive items go out under a generic title.
+    let notifier = fa_server::notify::build(store.clone(), &settings, clock.clone(), clock())
+        .await
+        .context("starting notifications")?;
+    if settings.smtp.is_none() {
+        tracing::info!("FA_SMTP_HOST is not set: the email channel is off");
+    }
+    plugins.attach_notifier(notifier.clone());
+    let notify_worker = notifier.spawn();
+
     let state = AppState::new(store.clone(), settings.server.clone(), clock)?;
+    state.set_notifier(notifier);
     state.set_plugins(plugins);
     let listener = tokio::net::TcpListener::bind(settings.listen)
         .await
@@ -113,6 +125,7 @@ async fn main() -> anyhow::Result<()> {
     sweeper.abort();
     watcher.abort();
     bus_worker.abort();
+    notify_worker.abort();
     store.close().await;
     tracing::info!("stopped");
     Ok(())

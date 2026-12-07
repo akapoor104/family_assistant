@@ -7,7 +7,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use fa_core::{Event, PluginId, Subject};
-use fa_host::{InstallOutcome, Limits, Observer, Registry, RegistryError, Runtime};
+use fa_host::{
+    InstallOutcome, Limits, NoticeError, Observer, PluginNotice, Registry, RegistryError, Runtime,
+};
 use fa_store::Store;
 use tokio::sync::broadcast;
 
@@ -62,6 +64,8 @@ struct LiveObserver {
     /// The bus, attached once it exists (it is built over this host).
     bus: Arc<OnceLock<fa_bus::Bus>>,
     health: Health,
+    /// The notifier, attached once it exists.
+    notifier: Arc<OnceLock<fa_notify::Notifier>>,
 }
 
 impl Observer for LiveObserver {
@@ -83,6 +87,19 @@ impl Observer for LiveObserver {
             plugin: plugin.to_string(),
             subject: subject.to_string(),
         });
+    }
+
+    fn notify<'a>(
+        &'a self,
+        notice: &'a PluginNotice,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), NoticeError>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            let Some(notifier) = self.notifier.get() else {
+                return Err(NoticeError::Unavailable);
+            };
+            crate::notify::deliver_plugin_notice(notifier, notice).await
+        })
     }
 
     fn publish<'a>(
@@ -109,6 +126,7 @@ pub struct Plugins {
     tx: broadcast::Sender<LiveEvent>,
     bus: Arc<OnceLock<fa_bus::Bus>>,
     health: Health,
+    notifier: Arc<OnceLock<fa_notify::Notifier>>,
 }
 
 impl std::fmt::Debug for Plugins {
@@ -139,10 +157,12 @@ impl Plugins {
             .load()
             .await
             .map_err(|e| PluginsError::Runtime(e.to_string()))?;
+        let notifier = Arc::new(OnceLock::new());
         let observer = Arc::new(LiveObserver {
             tx: tx.clone(),
             bus: Arc::clone(&bus),
             health: health.clone(),
+            notifier: Arc::clone(&notifier),
         });
         let runtime =
             Runtime::new(store, observer, Limits::default()).map_err(PluginsError::Runtime)?;
@@ -154,6 +174,7 @@ impl Plugins {
             tx,
             bus,
             health,
+            notifier,
         })
     }
 
@@ -184,6 +205,12 @@ impl Plugins {
     /// effect; until then published events are dropped with a warning.
     pub fn attach_bus(&self, bus: fa_bus::Bus) {
         let _ = self.bus.set(bus);
+    }
+
+    /// Lets plugins notify through `notifier`. Only the first call has an
+    /// effect; until then `notify.send` answers `unavailable`.
+    pub fn attach_notifier(&self, notifier: fa_notify::Notifier) {
+        let _ = self.notifier.set(notifier);
     }
 
     /// Live updates for `/api/stream`.

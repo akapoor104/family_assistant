@@ -33,4 +33,7 @@ pub use registry::{
     Active, Clock, InstallOutcome, PluginStatus, Registry, RegistryError, RollbackPreview,
     VersionStatus,
 };
-pub use runtime::{Limits, LoadError, LoadedPlugin, MAX_WASM_BYTES, NoObserver, Observer, Runtime};
+pub use runtime::{
+    Limits, LoadError, LoadedPlugin, MAX_WASM_BYTES, NoObserver, NoticeError, NoticeSeverity,
+    Observer, PluginNotice, Runtime,
+};
