@@ -12,6 +12,7 @@
 //! | `FA_WEB_DIR` | Built web app | `./web/build` |
 //! | `FA_GOOGLE_CLIENT_ID`, `FA_GOOGLE_CLIENT_SECRET` | Google OAuth client; sign-in is off without them | — |
 //! | `FA_OIDC_ISSUER` | OpenID Connect issuer | `https://accounts.google.com` |
+//! | `FA_GOOGLE_AUTH_URL`, `FA_GOOGLE_TOKEN_URL`, `FA_GOOGLE_REVOKE_URL`, `FA_GOOGLE_API_URL` | Google OAuth consent, token and revoke endpoints and the Calendar/Tasks API base, for Calendar and Tasks sync (WP-3.3); only tests and proxies change them | Google's own |
 //! | `FA_CLIENT_IP_HEADER` | Header carrying the client address from the tunnel, e.g. `CF-Connecting-IP` | — |
 //! | `FA_ADMIN_EMAIL`, `FA_ADMIN_NAME` | First admin, created only while there are no members | — |
 //! | `FA_BACKUP_DIR` | Folder `fa-cli backup` writes to, read (never written) by the System screen to show the last backup | — |
@@ -100,6 +101,8 @@ pub struct ServerConfig {
     pub web_dir: PathBuf,
     /// Google sign-in; `None` turns sign-in off.
     pub google: Option<GoogleConfig>,
+    /// Where Google's OAuth and API endpoints are (Calendar and Tasks sync).
+    pub google_endpoints: fa_google::GoogleEndpoints,
     /// Header holding the real client address when behind the tunnel.
     pub client_ip_header: Option<HeaderName>,
     /// Idle lifetime of a session; each use extends it.
@@ -125,6 +128,7 @@ impl ServerConfig {
             public_url,
             web_dir,
             google: None,
+            google_endpoints: fa_google::GoogleEndpoints::default(),
             client_ip_header: None,
             session_ttl: chrono::Duration::days(30),
             pin_session_ttl: chrono::Duration::hours(4),
@@ -162,6 +166,11 @@ impl ServerConfig {
                 return Err(ConfigError::Missing("FA_GOOGLE_CLIENT_SECRET"));
             }
         }
+        let e = &self.google_endpoints;
+        check_http_url("FA_GOOGLE_AUTH_URL", &e.auth_url)?;
+        check_http_url("FA_GOOGLE_TOKEN_URL", &e.token_url)?;
+        check_http_url("FA_GOOGLE_REVOKE_URL", &e.revoke_url)?;
+        check_http_url("FA_GOOGLE_API_URL", &e.api_base)?;
         if self.session_ttl <= chrono::Duration::zero() {
             return Err(ConfigError::Invalid(
                 "session_ttl",
@@ -266,9 +275,22 @@ impl Settings {
         };
 
         let smtp = smtp_from(&get)?;
+        let mut google_endpoints = fa_google::GoogleEndpoints::default();
+        for (name, slot) in [
+            ("FA_GOOGLE_AUTH_URL", &mut google_endpoints.auth_url),
+            ("FA_GOOGLE_TOKEN_URL", &mut google_endpoints.token_url),
+            ("FA_GOOGLE_REVOKE_URL", &mut google_endpoints.revoke_url),
+            ("FA_GOOGLE_API_URL", &mut google_endpoints.api_base),
+        ] {
+            if let Some(value) = get(name) {
+                *slot = Url::parse(value.trim())
+                    .map_err(|e| ConfigError::Invalid(name, e.to_string()))?;
+            }
+        }
 
         let mut server = ServerConfig::new(public_url, web_dir);
         server.google = google;
+        server.google_endpoints = google_endpoints;
         server.timezone = timezone;
         server.client_ip_header = client_ip_header;
         server.data_dir = data_dir.clone();
@@ -432,6 +454,32 @@ mod tests {
             s.first_admin,
             Some(("admin@example.org".into(), "Admin".into()))
         );
+    }
+
+    #[test]
+    fn google_api_endpoints_default_to_google_and_can_be_overridden() {
+        let s = Settings::from_lookup(lookup(BASE)).unwrap();
+        assert_eq!(
+            s.server.google_endpoints,
+            fa_google::GoogleEndpoints::default()
+        );
+        let mut vars = BASE.to_vec();
+        vars.extend([
+            ("FA_GOOGLE_TOKEN_URL", "http://localhost:9000/token"),
+            ("FA_GOOGLE_API_URL", "http://127.0.0.1:9000"),
+        ]);
+        let s = Settings::from_lookup(lookup(&vars)).unwrap();
+        assert_eq!(
+            s.server.google_endpoints.token_url.as_str(),
+            "http://localhost:9000/token"
+        );
+        // Plain http to another machine is refused, as for sign-in.
+        let mut vars = BASE.to_vec();
+        vars.push(("FA_GOOGLE_API_URL", "http://example.org"));
+        assert!(matches!(
+            Settings::from_lookup(lookup(&vars)),
+            Err(ConfigError::Invalid("FA_GOOGLE_API_URL", _))
+        ));
     }
 
     #[test]

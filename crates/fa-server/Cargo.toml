@@ -21,6 +21,7 @@ chrono-tz = "0.10.4"
 fa-bus = { version = "0.1.0", path = "../fa-bus" }
 fa-contract = { version = "0.1.0", path = "../fa-contract" }
 fa-core = { version = "0.1.0", path = "../fa-core" }
+fa-google = { version = "0.1.0", path = "../fa-google" }
 fa-host = { version = "0.1.0", path = "../fa-host" }
 fa-notify = { version = "0.1.0", path = "../fa-notify" }
 fa-store = { version = "0.1.0", path = "../fa-store" }

@@ -158,7 +158,21 @@ async fn main() -> anyhow::Result<()> {
         })
     };
 
+    // Google Calendar and Tasks sync: off unless the Google client is set.
+    // Members opt in from Settings; the worker only touches members who did.
+    let google = fa_server::google::build(
+        store.clone(),
+        &settings.server,
+        notifier.clone(),
+        clock.clone(),
+    )
+    .map_err(|e| anyhow::anyhow!("Google sync: {e}"))?;
+    let google_worker = google.as_ref().map(|g| g.sync().spawn());
+
     let state = AppState::new(store.clone(), settings.server.clone(), clock)?;
+    if let Some(google) = google {
+        state.set_google(google);
+    }
     state.set_notifier(notifier);
     state.set_tasks(tasks);
     state.set_plugins(plugins);
@@ -184,6 +198,9 @@ async fn main() -> anyhow::Result<()> {
     bus_worker.abort();
     notify_worker.abort();
     reminder_ticker.abort();
+    if let Some(worker) = google_worker {
+        worker.abort();
+    }
     store.close().await;
     tracing::info!("stopped");
     Ok(())

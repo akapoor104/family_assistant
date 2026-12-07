@@ -22,7 +22,8 @@
 //! WP-2.8 adds failure handling ([`health`]) and the System screen's routes
 //! (`/api/admin/system`, `/api/admin/dead-letters`, plugin resume).
 //! WP-2.6 adds notifications ([`notify`], `/api/notifications/*`).
-//! WP-2.5 adds tasks (`tasks_api`).
+//! WP-2.5 adds tasks (`tasks_api`). WP-3.3 adds the Google Calendar and Tasks
+//! connection ([`google`], `/api/google/*`).
 
 mod api;
 mod auth;
@@ -38,6 +39,7 @@ mod devices_api;
 mod enablement;
 mod error;
 mod files_api;
+pub mod google;
 pub mod health;
 pub mod keyfile;
 pub mod notify;
@@ -96,6 +98,10 @@ struct Inner {
     notifier: std::sync::OnceLock<fa_notify::Notifier>,
     /// The tasks service (`AppState::set_tasks`); a plain one until then.
     tasks: std::sync::OnceLock<fa_bus::Tasks>,
+    /// Google Calendar and Tasks sync, once built (`AppState::set_google`).
+    google: std::sync::OnceLock<google::GoogleSupport>,
+    /// Google consents waiting for their callback.
+    connects: google::PendingConnects,
 }
 
 impl AppState {
@@ -124,6 +130,8 @@ impl AppState {
                 plugins: std::sync::OnceLock::new(),
                 notifier: std::sync::OnceLock::new(),
                 tasks: std::sync::OnceLock::new(),
+                google: std::sync::OnceLock::new(),
+                connects: google::PendingConnects::default(),
             }),
         })
     }
@@ -162,6 +170,18 @@ impl AppState {
     /// (`main`). Only the first call, before the first use, has an effect.
     pub fn set_tasks(&self, tasks: fa_bus::Tasks) {
         let _ = self.inner.tasks.set(tasks);
+    }
+
+    /// Attaches Google Calendar and Tasks support. Without it `/api/google`
+    /// says it is unavailable. Only the first call has an effect.
+    pub fn set_google(&self, google: google::GoogleSupport) {
+        let _ = self.inner.google.set(google);
+    }
+
+    /// Google Calendar and Tasks support, if attached.
+    #[must_use]
+    pub fn google(&self) -> Option<&google::GoogleSupport> {
+        self.inner.google.get()
     }
 
     /// The tasks service. Without `set_tasks` it has no bus and no reminders.

@@ -1381,6 +1381,7 @@ dependencies = [
  "fa-bus",
  "fa-contract",
  "fa-core",
+ "fa-google",
  "fa-host",
  "fa-notify",
  "fa-store",
