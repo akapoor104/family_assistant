@@ -120,6 +120,15 @@ impl Env {
     }
 
     async fn sign_in(&self, id: &str) -> Who {
+        self.session(id, true).await
+    }
+
+    /// A session with no Google sign-in, as PIN login makes (DECISIONS 116).
+    async fn sign_in_by_pin(&self, id: &str) -> Who {
+        self.session(id, false).await
+    }
+
+    async fn session(&self, id: &str, google: bool) -> Who {
         let now = *self.now.lock().unwrap();
         let (token, _) = self
             .store
@@ -128,7 +137,7 @@ impl Env {
                 NewSession {
                     member_id: MemberId::parse(id).unwrap(),
                     expires_at: now + chrono::Duration::days(30),
-                    google_auth_at: Some(now),
+                    google_auth_at: google.then_some(now),
                 },
                 now,
             )
@@ -692,6 +701,31 @@ async fn open_screens_hear_about_event_handling_and_suspension() {
         !other_seen.contains("event: record"),
         "another member's record changes are not announced"
     );
+}
+
+/// DECISIONS 116 and 190: an admin on a PIN session may look at the System
+/// screen but not change anything; non-admins do not see the routes at all.
+#[tokio::test(flavor = "multi_thread")]
+async fn system_changes_need_a_google_session() {
+    let env = env().await;
+    let pin_admin = env.sign_in_by_pin("m_admin").await;
+    let adult = env.sign_in("m_adult").await;
+    assert_eq!(
+        env.get(&pin_admin, "/api/admin/system").await.0,
+        StatusCode::OK,
+        "reading is allowed"
+    );
+    for path in [
+        "/api/admin/dead-letters/evt_01JEXAMPLE/fixture/retry",
+        "/api/admin/dead-letters/evt_01JEXAMPLE/fixture/discard",
+        "/api/admin/plugins/fixture/resume",
+    ] {
+        let (status, body) = env.post(&pin_admin, path, json!({})).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+        assert_eq!(body["error"], "google_sign_in_required", "{path}");
+        let (status, _) = env.post(&adult, path, json!({})).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path} for a non-admin");
+    }
 }
 
 /// Integration of WP-2.8 with WP-2.6: a suspension reaches every admin's
