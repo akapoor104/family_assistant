@@ -12,7 +12,7 @@ scope       = "member"
 description = "A short list of notes. The starting point for new plugins."
 
 [permissions]
-services       = ["store", "log"]
+services       = ["store", "log", "files"]
 data_class_max = "personal"
 
 [[views]]

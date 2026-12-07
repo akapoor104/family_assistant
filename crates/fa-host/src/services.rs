@@ -1,12 +1,12 @@
 //! The host side of each service a plugin imports.
 //!
 //! Every function first checks the manifest grants the service (else
-//! `denied`). In this package `store`, `log` and `bus` work; `tasks`,
-//! `notify`, `decide`, `peer`, `web` and `files` answer `unavailable` until
+//! `denied`). `store`, `log`, `bus` and `files` work; `tasks`,
+//! `notify`, `decide`, `peer` and `web` answer `unavailable` until
 //! the packages that build them land (CLAUDE.md rule 7: plugins must cope).
 
 use fa_contract::{DecideKind, Service};
-use fa_core::{DataClass, EventId, PluginId, Topic};
+use fa_core::{DataClass, EventId, FileId, PluginId, Topic};
 use fa_store::{Filter, PutOptions, StoreError};
 use serde_json::Value;
 
@@ -16,6 +16,9 @@ use crate::bindings::family::assistant::{
 use crate::bindings::{WitDataClass, WitError};
 use crate::ids;
 use crate::state::State;
+
+/// Largest plain-text file `files.text` returns, in bytes.
+const MAX_FILE_TEXT: usize = 1024 * 1024;
 
 /// Longest log line kept, in bytes.
 const MAX_LOG_LINE: usize = 500;
@@ -301,18 +304,59 @@ impl web::Host for State {
     }
 }
 
+impl State {
+    /// The file if it belongs to this plugin and subject; others are
+    /// answered as absent.
+    async fn own_file(&mut self, id: &str) -> Result<Option<fa_store::StoredFile>, WitError> {
+        self.require(Service::Files)?;
+        let Ok(id) = FileId::parse(id) else {
+            return Err(WitError::Invalid("not a file id".into()));
+        };
+        self.env
+            .store
+            .files()
+            .get_in(self.plugin(), &self.env.scope.subject, &id)
+            .await
+            .map_err(store_error)
+    }
+}
+
 impl files::Host for State {
-    async fn info(&mut self, _id: String) -> Result<Option<String>, WitError> {
-        self.require(Service::Files)?;
-        Err(unavailable("files"))
+    async fn info(&mut self, id: String) -> Result<Option<String>, WitError> {
+        Ok(self.own_file(&id).await?.map(|f| f.to_ref().to_string()))
     }
-    async fn text(&mut self, _id: String) -> Result<Option<String>, WitError> {
-        self.require(Service::Files)?;
-        Err(unavailable("files"))
+
+    async fn text(&mut self, id: String) -> Result<Option<String>, WitError> {
+        let Some(file) = self.own_file(&id).await? else {
+            return Ok(None);
+        };
+        if file.media_type != "text/plain" || file.size > MAX_FILE_TEXT as u64 {
+            return Ok(None);
+        }
+        let Some(bytes) = self
+            .env
+            .store
+            .files()
+            .read(&file)
+            .await
+            .map_err(store_error)?
+        else {
+            return Ok(None);
+        };
+        let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+        Ok(std::str::from_utf8(text).ok().map(str::to_owned))
     }
-    async fn delete(&mut self, _id: String) -> Result<bool, WitError> {
-        self.require(Service::Files)?;
-        Err(unavailable("files"))
+
+    async fn delete(&mut self, id: String) -> Result<bool, WitError> {
+        let Some(file) = self.own_file(&id).await? else {
+            return Ok(false);
+        };
+        self.env
+            .store
+            .files()
+            .delete(&file.id)
+            .await
+            .map_err(store_error)
     }
 }
 

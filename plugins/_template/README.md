@@ -7,7 +7,7 @@ has. Copy it to start a new one. The rules are in
 ```
 plugins/_template/
 ├── Cargo.toml          a cdylib depending on fa-plugin-sdk
-├── manifest.toml       identity, permissions (store and log only), views, summary
+├── manifest.toml       identity, permissions (store, log and files), views, summary
 ├── src/lib.rs          render, action, summary
 ├── assets/             an example decision table (summary-status.json)
 ├── tests/basic.json    one scenario: first use, add, finish, summary, delete

@@ -23,6 +23,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/health", get(health))
         .route("/me", get(me))
         .merge(crate::plugin_api::routes())
+        .merge(crate::files_api::routes())
         .fallback(|| async { ApiError::NotFound })
 }
 

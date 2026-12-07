@@ -141,6 +141,7 @@ pub struct RawRecord {
 pub struct Records<'a> {
     pool: &'a SqlitePool,
     cipher: &'a FieldCipher,
+    vault: &'a crate::files::Vault,
 }
 
 /// The column list, as a macro so queries stay `&'static str` (sqlx refuses
@@ -188,8 +189,23 @@ fn aad(plugin: &str, subject: &str, collection: &str, id: &str) -> Vec<u8> {
 }
 
 impl<'a> Records<'a> {
-    pub(crate) fn new(pool: &'a SqlitePool, cipher: &'a FieldCipher) -> Self {
-        Self { pool, cipher }
+    pub(crate) fn new(
+        pool: &'a SqlitePool,
+        cipher: &'a FieldCipher,
+        vault: &'a crate::files::Vault,
+    ) -> Self {
+        Self {
+            pool,
+            cipher,
+            vault,
+        }
+    }
+
+    async fn remove_dead(&self, candidates: &[String]) -> Result<(), StoreError> {
+        for id in candidates {
+            crate::files::remove_if_dead(self.pool, self.vault, id).await?;
+        }
+        Ok(())
     }
 
     fn decode(&self, raw: RawRecord) -> Result<Record, StoreError> {
@@ -353,7 +369,17 @@ impl<'a> Records<'a> {
         .bind(&now_db)
         .execute(&mut *tx)
         .await?;
+        let unlinked = crate::files::relink(
+            &mut tx,
+            scope.plugin.as_str(),
+            scope.subject.as_str(),
+            collection,
+            id,
+            Some(body),
+        )
+        .await?;
         tx.commit().await?;
+        self.remove_dead(&unlinked).await?;
 
         Ok(Record {
             plugin: scope.plugin.clone(),
@@ -379,6 +405,7 @@ impl<'a> Records<'a> {
         check_collection(collection)?;
         check_id(id)?;
         let hide_private = i64::from(scope.visibility == Visibility::OthersView);
+        let mut tx = self.pool.begin().await?;
         let result = sqlx::query(
             "DELETE FROM records WHERE plugin = ? AND subject = ? AND collection = ? AND id = ?
              AND NOT (private = 1 AND ? = 1)",
@@ -388,9 +415,24 @@ impl<'a> Records<'a> {
         .bind(collection)
         .bind(id)
         .bind(hide_private)
-        .execute(self.pool)
+        .execute(&mut *tx)
         .await?;
-        Ok(result.rows_affected() > 0)
+        if result.rows_affected() == 0 {
+            return Ok(false);
+        }
+        // Its attachments go with it.
+        let unlinked = crate::files::relink(
+            &mut tx,
+            scope.plugin.as_str(),
+            scope.subject.as_str(),
+            collection,
+            id,
+            None,
+        )
+        .await?;
+        tx.commit().await?;
+        self.remove_dead(&unlinked).await?;
+        Ok(true)
     }
 
     /// Records of one collection matching `filter`.

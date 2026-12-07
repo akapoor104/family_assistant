@@ -12,9 +12,9 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use fa_core::{MemberId, Mode, Role};
+use fa_core::{DataClass, MemberId, Mode, PluginId, Role, Subject};
 use fa_server::{AppState, ServerConfig, router, system_clock};
-use fa_store::{NewMember, NewSession, Store};
+use fa_store::{NewFile, NewMember, NewSession, Store};
 use url::Url;
 
 fn fa_cli(args: &[&str], stdin: &str) -> Output {
@@ -107,10 +107,25 @@ async fn restore_rebuilds_a_working_server() {
     let key = fa_server::keyfile::read_master_key(&key_file).unwrap();
 
     // --- The server has been in use.
-    std::fs::create_dir_all(data.join("files/ab")).unwrap();
-    std::fs::write(data.join("files/ab/receipt.bin"), b"receipt bytes").unwrap();
+    std::fs::create_dir_all(&data).unwrap();
     let store = Store::open(&data.join("fa.db"), &key).await.unwrap();
     let now = chrono::Utc::now().fixed_offset();
+    // An attachment, sealed in data/files/ beside the database.
+    let receipt = store
+        .files()
+        .put(
+            NewFile {
+                plugin: PluginId::parse("appliances").unwrap(),
+                subject: Subject::parse("m_parent1").unwrap(),
+                name: "receipt.txt".into(),
+                data_class: DataClass::Personal,
+                uploaded_by: MemberId::parse("m_parent1").unwrap(),
+            },
+            b"receipt bytes",
+            now,
+        )
+        .await
+        .unwrap();
     store
         .members()
         .insert(
@@ -207,10 +222,7 @@ async fn restore_rebuilds_a_working_server() {
         out.contains("1 members, 1 encrypted values checked"),
         "{out}"
     );
-    assert_eq!(
-        std::fs::read(new_data.join("files/ab/receipt.bin")).unwrap(),
-        b"receipt bytes"
-    );
+    assert!(new_data.join("files").join(receipt.id.as_str()).is_file());
     assert_eq!(
         std::fs::read_to_string(new_deploy.join(".env")).unwrap(),
         "FA_PUBLIC_URL=https://family.example.org\n"
@@ -228,6 +240,11 @@ async fn restore_rebuilds_a_working_server() {
             .unwrap()
             .as_slice(),
         b"not-a-real-secret"
+    );
+    let restored = store.files().get(&receipt.id).await.unwrap().unwrap();
+    assert_eq!(
+        &*store.files().read(&restored).await.unwrap().unwrap(),
+        b"receipt bytes"
     );
     let web = tempfile::tempdir().unwrap();
     std::fs::write(web.path().join("index.html"), "<!doctype html>").unwrap();

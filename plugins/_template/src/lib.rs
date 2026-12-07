@@ -2,7 +2,10 @@
 //!
 //! Shows the shape every plugin follows: `render` builds screens from
 //! records, `action` validates input and writes records with a data class,
-//! `summary` reports only the manifest's `safe_fields`. Copy this folder to
+//! `summary` reports only the manifest's `safe_fields`. A note may carry
+//! one attachment: the form's `upload` field sends a file reference, the
+//! plugin checks it with `files::info` and keeps it in the note, and the
+//! host deletes the file when the note is deleted. Copy this folder to
 //! start a new plugin (see README.md).
 
 use fa_plugin_sdk::prelude::*;
@@ -66,10 +69,16 @@ fn home(cx: &Ctx) -> Result<Value> {
     let add = ui::form(
         "add_note",
         "Add",
-        vec![ui::with(
-            ui::field("text", "New note", "text"),
-            json!({ "required": true, "max_length": MAX_NOTE_CHARS, "placeholder": "Buy milk" }),
-        )],
+        vec![
+            ui::with(
+                ui::field("text", "New note", "text"),
+                json!({ "required": true, "max_length": MAX_NOTE_CHARS, "placeholder": "Buy milk" }),
+            ),
+            ui::with(
+                ui::field("attachment", "Attach a photo or file", "upload"),
+                json!({ "accept": ["image/*", "application/pdf", "text/plain"], "hide_in": ["kid", "senior"] }),
+            ),
+        ],
     );
     if notes.is_empty() {
         return Ok(ui::page(
@@ -127,17 +136,40 @@ fn note(params: &Value) -> Result<Value> {
             )],
         ));
     };
-    Ok(ui::page(
-        "Note",
-        vec![
-            ui::card(None, Status::None, vec![ui::stat("Note", n.str("text"))]),
-            ui::with(
-                ui::action_button("Delete", "delete_note", json!({ "id": id })),
-                json!({ "style": "danger", "confirm": "Delete this note?" }),
-            ),
-            ui::view_button("Back to notes", "home", json!({})),
-        ],
-    ))
+    let mut parts = vec![ui::card(
+        None,
+        Status::None,
+        vec![ui::stat("Note", n.str("text"))],
+    )];
+    if let Some(file) = n.body.get("attachment").filter(|f| f.is_object()) {
+        parts.push(json!({ "type": "file", "file": file }));
+    }
+    parts.extend([
+        ui::with(
+            ui::action_button("Delete", "delete_note", json!({ "id": id })),
+            json!({ "style": "danger", "confirm": "Delete this note?" }),
+        ),
+        ui::view_button("Back to notes", "home", json!({})),
+    ]);
+    Ok(ui::page("Note", parts))
+}
+
+/// The attachment in `payload`, checked with the host: only a file this
+/// member uploaded for this plugin is accepted.
+fn attachment(payload: &Value) -> Result<Option<Value>> {
+    let id = match payload.get("attachment") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::String(id)) => id.as_str(),
+        Some(v) => v
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| Error::invalid("attachment is malformed"))?,
+    };
+    let info = files::info(id)?.ok_or_else(|| Error::invalid("attachment is not available"))?;
+    // Keep only what the screen shows.
+    Ok(Some(json!({
+        "id": info["id"], "name": info["name"], "type": info["type"], "size": info["size"]
+    })))
 }
 
 fn note_id(payload: &Value) -> Result<&str> {
@@ -167,6 +199,7 @@ fn add_note(cx: &Ctx, payload: &Value) -> Result<Value> {
     if store::query(NOTES, &Filter::new().limit(1000))?.len() >= MAX_NOTES {
         return Err(Error::invalid("too many notes"));
     }
+    let attachment = attachment(payload)?;
     // Ids come from a counter record: plugins have no random source or
     // clock of their own beyond ctx.now.
     let mut counter = store::get("meta", "counter")?
@@ -180,12 +213,11 @@ fn add_note(cx: &Ctx, payload: &Value) -> Result<Value> {
         &json!({ "next": counter }),
         Put::personal(),
     )?;
-    store::put(
-        NOTES,
-        &id,
-        &json!({ "text": text, "done": false, "added": cx.today() }),
-        Put::personal(),
-    )?;
+    let mut body = json!({ "text": text, "done": false, "added": cx.today() });
+    if let Some(file) = attachment {
+        body["attachment"] = file;
+    }
+    store::put(NOTES, &id, &body, Put::personal())?;
     Ok(ui::done("Note added"))
 }
 

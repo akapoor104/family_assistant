@@ -11,6 +11,7 @@
 
 mod crypto;
 mod error;
+mod files;
 mod filter;
 mod members;
 mod plugins;
@@ -29,6 +30,9 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, S
 
 pub use crypto::{MASTER_KEY_LEN, MasterKey};
 pub use error::StoreError;
+pub use files::{
+    Files, MAX_FILE_BYTES, MAX_NAME_CHARS, NewFile, PENDING_HOURS, StoredFile, clean_name, sniff,
+};
 pub use filter::{Condition, DEFAULT_LIMIT, Dir, Filter, MAX_LIMIT, Op, OrderBy};
 pub use members::{Member, Members, NewMember};
 pub use plugins::{InstalledPlugin, PluginVersion, Plugins, Switch, VersionState};
@@ -50,6 +54,7 @@ pub struct Store {
     pool: SqlitePool,
     secrets: std::sync::Arc<FieldCipher>,
     records: std::sync::Arc<FieldCipher>,
+    files: std::sync::Arc<files::Vault>,
 }
 
 impl std::fmt::Debug for Store {
@@ -73,7 +78,13 @@ impl Store {
             .max_connections(8)
             .connect_with(options)
             .await?;
-        Self::init(pool, master_key).await
+        let dir = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
+            .join("files");
+        let vault = files::Vault::open(dir, master_key.cipher("files"))?;
+        Self::init(pool, master_key, vault).await
     }
 
     /// Opens a private in-memory database, for tests.
@@ -87,15 +98,21 @@ impl Store {
             .max_lifetime(None)
             .connect_with(options)
             .await?;
-        Self::init(pool, master_key).await
+        let vault = files::Vault::temporary(master_key.cipher("files"))?;
+        Self::init(pool, master_key, vault).await
     }
 
-    async fn init(pool: SqlitePool, master_key: &MasterKey) -> Result<Self, StoreError> {
+    async fn init(
+        pool: SqlitePool,
+        master_key: &MasterKey,
+        vault: files::Vault,
+    ) -> Result<Self, StoreError> {
         MIGRATIONS.run(&pool).await?;
         Ok(Self {
             pool,
             secrets: std::sync::Arc::new(master_key.cipher("secrets")),
             records: std::sync::Arc::new(master_key.cipher("records")),
+            files: std::sync::Arc::new(vault),
         })
     }
 
@@ -126,7 +143,13 @@ impl Store {
     /// Plugin records.
     #[must_use]
     pub fn records(&self) -> Records<'_> {
-        Records::new(&self.pool, &self.records)
+        Records::new(&self.pool, &self.records, &self.files)
+    }
+
+    /// Attachments, sealed on disk in `files/` beside the database.
+    #[must_use]
+    pub fn files(&self) -> Files<'_> {
+        Files::new(&self.pool, &self.files)
     }
 
     /// Installed plugin versions and hot-swap state.
@@ -180,6 +203,8 @@ mod tests {
         assert_eq!(
             names,
             [
+                "file_links",
+                "files",
                 "members",
                 "plugin_snapshot_records",
                 "plugin_snapshots",

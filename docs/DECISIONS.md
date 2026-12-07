@@ -183,6 +183,19 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 105 | Admin version states map onto the API's: `pending` is `pending_approval`; `rolled_back` is `retired` with the error "rolled back" | The store keeps the finer state for the audit trail; the API enum is frozen |
 | 106 | Plugin screens open at `/p/<plugin>/<view>?params=<json>` in the web app, served by the `200.html` fallback | Plugin ids are not known when the web app is built |
 
+## Added 2026-12-06, during WP-1.9 (attachments)
+
+| # | Decision | Why |
+|---|---|---|
+| 107 | Attachment bytes are sealed with the master key's `files` purpose (associated data: id, plugin, subject) in `<FA_DATA_DIR>/files/<id>` (folder mode 700); metadata is in the `files` table. Backups carry them as part of the data folder | ARCHITECTURE section 9: encrypted on disk beside the database; nothing new to back up |
+| 108 | A record links every string in its body that is the id of a file of the same plugin and subject. A file is deleted when the last record linking it is deleted or stops naming it. An upload never linked is removed after 24 hours; the sweep runs hourly with the session sweep | "Deleted with their record" without plugins having to remember, and works for sealed sensitive bodies |
+| 109 | Links have no foreign key to `records`, and a link counts only while its record exists. Rollback deletes and re-inserts rows, so links survive it; a file deleted after an upgrade is not brought back by rolling back | Rollback must not orphan files that are still named |
+| 110 | Types are judged by content: JPEG, PNG, GIF, WebP, HEIC (by `ftyp` brand), PDF, and UTF-8 text without NUL. A declared type must match, or be empty or `application/octet-stream`. Anything that is UTF-8 text, HTML included, is stored and served as `text/plain`, with `Content-Security-Policy: sandbox`, `nosniff`, and `attachment` (inline only for images and PDF) | The contract's type list; a served file can never run as a page |
+| 111 | Uploading, opening and deleting a file need its plugin to be live, visible to the member, and to declare the `files` service; until consent (WP-2.3) only the file's own subject sees it (DECISIONS 101). `data_class` may not exceed the plugin's `data_class_max` | One rule in `fa-server`; disabled plugins show nothing |
+| 112 | `files.text` returns the text of `text/plain` files up to 1 MiB and nothing for other types. Local PDF and image text extraction is left for a later package | No local extraction engine exists yet; never sent to a hosted service |
+| 113 | The template plugin shows attachments: a note may carry one file, checked with `files.info`, and deleting the note deletes it. Its manifest adds the `files` service | M1 is shown working with the template; new plugins copy a working example |
+| 114 | A backup snapshots the database and then copies the folder. A file deleted in between is missing from that backup and opens as not found after a restore | Acceptable for nightly backups; no lock across the two |
+
 ## Open items
 
 | Item | Needed by |

@@ -53,6 +53,14 @@ export async function postJson<T>(path: string, body: unknown = {}): Promise<T> 
 	}) as Promise<T>;
 }
 
+/** `POST` a multipart form with the cross-site token. */
+export async function postForm<T>(path: string, form: FormData): Promise<T> {
+	csrf ??= getMe().then((m) => m.csrf_token);
+	csrf.catch(() => (csrf = null));
+	const token = await csrf;
+	return send(path, { method: 'POST', headers: { 'x-csrf-token': token }, body: form }) as Promise<T>;
+}
+
 /** Forgets the cached member and token (tests, sign-out). */
 export function resetApi() {
 	me = null;
@@ -74,6 +82,10 @@ export function explain(e: unknown): string {
 			return 'You cannot do that.';
 		case 'plugin_timeout':
 			return 'That took too long. Please try again.';
+		case 'too_large':
+			return 'That file is too big. The limit is 20 MB.';
+		case 'unsupported_type':
+			return 'Only photos, PDF and plain text files can be attached.';
 		case 'conflict':
 			return 'That could not be done right now.';
 		default:

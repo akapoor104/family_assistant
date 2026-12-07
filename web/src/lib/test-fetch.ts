@@ -20,7 +20,12 @@ export function fakeFetch(routes: Record<string, Answer>) {
 		const call: Call = {
 			method: init.method ?? 'GET',
 			path: url.pathname + url.search,
-			body: init.body ? JSON.parse(String(init.body)) : undefined,
+			body:
+				init.body instanceof FormData
+					? Object.fromEntries(init.body.entries())
+					: init.body
+						? JSON.parse(String(init.body))
+						: undefined,
 			headers: (init.headers as Record<string, string>) ?? {}
 		};
 		calls.push(call);

@@ -196,6 +196,53 @@ impl Env {
         let status = resp.status();
         (status, resp.json().await.unwrap_or(Value::Null))
     }
+
+    /// `POST /api/files` with the given text fields and one file.
+    async fn upload(
+        &self,
+        who: &Who,
+        fields: &[(&str, &str)],
+        file: (&str, &str, &[u8]),
+    ) -> (StatusCode, Value) {
+        let boundary = "fa-test-boundary-7d3a";
+        let mut body = Vec::new();
+        for (name, value) in fields {
+            body.extend_from_slice(
+                format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes(),
+            );
+        }
+        let (name, media_type, bytes) = file;
+        body.extend_from_slice(
+            format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: {media_type}\r\n\r\n").as_bytes(),
+        );
+        body.extend_from_slice(bytes);
+        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+        let resp = self
+            .http
+            .post(format!("{}/api/files", self.base))
+            .header("cookie", &who.cookie)
+            .header("origin", &self.base)
+            .header("x-csrf-token", &who.csrf)
+            .header(
+                "content-type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(body)
+            .send()
+            .await
+            .unwrap();
+        let status = resp.status();
+        (status, resp.json().await.unwrap_or(Value::Null))
+    }
+
+    async fn raw_get(&self, who: &Who, path: &str) -> reqwest::Response {
+        self.http
+            .get(format!("{}{path}", self.base))
+            .header("cookie", &who.cookie)
+            .send()
+            .await
+            .unwrap()
+    }
 }
 
 /// Whether any object in `tree` has every key/value of `fragment`.
@@ -242,7 +289,7 @@ async fn template_lifecycle_through_the_api() {
     );
     assert_eq!(
         list["plugins"][0]["versions"][0]["new_permissions"],
-        json!(["data_class:personal", "service:store"])
+        json!(["data_class:personal", "service:files", "service:store"])
     );
     let (status, approved) = env
         .post(
@@ -500,4 +547,180 @@ async fn without_a_session_nothing_is_served() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn attachments_through_the_template() {
+    let env = env().await;
+    let admin = env.sign_in("m_admin").await;
+    let adult = env.sign_in("m_adult").await;
+    let text: &[u8] = b"Fridge warranty: until 2029.";
+    let plugin = [("plugin", "template")];
+
+    // Nothing is accepted for a plugin that is not live.
+    assert_eq!(
+        env.upload(&adult, &plugin, ("w.txt", "text/plain", text))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    env.post(
+        &admin,
+        "/api/admin/plugins/template/versions/0.1.0/approve",
+        json!({}),
+    )
+    .await;
+
+    // Limits: type by content and by declaration, data class, subject, size.
+    let exe: &[u8] = b"MZ\x90\0\x03\0\0\0";
+    assert_eq!(
+        env.upload(&adult, &plugin, ("a.exe", "application/octet-stream", exe))
+            .await,
+        (
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            json!({ "error": "unsupported_type" })
+        )
+    );
+    assert_eq!(
+        env.upload(&adult, &plugin, ("w.png", "image/png", text))
+            .await
+            .0,
+        StatusCode::UNSUPPORTED_MEDIA_TYPE
+    );
+    assert_eq!(
+        env.upload(
+            &adult,
+            &[("plugin", "template"), ("data_class", "sensitive")],
+            ("w.txt", "text/plain", text)
+        )
+        .await,
+        (StatusCode::BAD_REQUEST, json!({ "error": "invalid" })),
+        "stricter than the plugin's data_class_max"
+    );
+    assert_eq!(
+        env.upload(
+            &adult,
+            &[("plugin", "template"), ("subject", "m_admin")],
+            ("w.txt", "text/plain", text)
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    let big = vec![b'a'; fa_store::MAX_FILE_BYTES + 1];
+    assert_eq!(
+        env.upload(&adult, &plugin, ("big.txt", "text/plain", &big))
+            .await,
+        (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            json!({ "error": "too_large" })
+        )
+    );
+
+    // Upload, then attach to a note.
+    let (status, file) = env
+        .upload(
+            &adult,
+            &plugin,
+            ("../Fridge warranty.txt", "text/plain", text),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{file}");
+    assert_eq!(file["name"], "Fridge warranty.txt");
+    assert_eq!(file["type"], "text/plain");
+    assert_eq!(file["uploaded_by"], "m_adult");
+    let id = file["id"].as_str().unwrap().to_owned();
+    let url = format!("/api/files/{id}");
+
+    let resp = env.raw_get(&adult, &url).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(resp.headers()["content-type"], "text/plain; charset=utf-8");
+    assert_eq!(resp.headers()["content-security-policy"], "sandbox");
+    assert!(
+        resp.headers()["content-disposition"]
+            .to_str()
+            .unwrap()
+            .starts_with("attachment;")
+    );
+    assert_eq!(resp.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(&resp.bytes().await.unwrap()[..], text);
+    assert_eq!(
+        env.raw_get(&admin, &url).await.status(),
+        StatusCode::NOT_FOUND,
+        "another member's file"
+    );
+
+    let (status, done) = env
+        .post(
+            &adult,
+            "/api/plugins/template/action/add_note",
+            json!({ "payload": { "text": "Fridge", "attachment": file } }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    let (_, view) = env
+        .get(
+            &adult,
+            "/api/plugins/template/view/note?params=%7B%22id%22%3A%22n1%22%7D",
+        )
+        .await;
+    assert!(
+        contains(
+            &view["screen"],
+            &json!({ "id": id, "name": "Fridge warranty.txt", "type": "text/plain" })
+        ),
+        "{view}"
+    );
+
+    // Someone else's file id is refused by the plugin (the host hides it).
+    let (_, others) = env
+        .upload(&admin, &plugin, ("x.txt", "text/plain", text))
+        .await;
+    assert_eq!(
+        env.post(
+            &adult,
+            "/api/plugins/template/action/add_note",
+            json!({ "payload": { "text": "x", "attachment": others["id"] } })
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+
+    // Deleting the note deletes its file.
+    env.post(
+        &adult,
+        "/api/plugins/template/action/delete_note",
+        json!({ "payload": { "id": "n1" } }),
+    )
+    .await;
+    assert_eq!(
+        env.raw_get(&adult, &url).await.status(),
+        StatusCode::NOT_FOUND
+    );
+
+    // A file can also be deleted directly, with the cross-site token.
+    let (_, loose) = env
+        .upload(&adult, &plugin, ("y.txt", "text/plain", text))
+        .await;
+    let loose_url = format!("{}/api/files/{}", env.base, loose["id"].as_str().unwrap());
+    let refused = env
+        .http
+        .delete(&loose_url)
+        .header("cookie", &adult.cookie)
+        .header("origin", &env.base)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    let deleted = env
+        .http
+        .delete(&loose_url)
+        .header("cookie", &adult.cookie)
+        .header("origin", &env.base)
+        .header("x-csrf-token", &adult.csrf)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
 }

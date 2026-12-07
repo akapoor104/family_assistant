@@ -57,7 +57,7 @@ pub(crate) fn routes() -> Router<AppState> {
         )
 }
 
-fn plugins(state: &AppState) -> Result<&Plugins, ApiError> {
+pub(crate) fn plugins(state: &AppState) -> Result<&Plugins, ApiError> {
     state
         .plugins()
         .ok_or(ApiError::Unavailable("plugins_unavailable"))
@@ -73,7 +73,7 @@ fn audience_allows(manifest: &Manifest, member: &Member) -> bool {
 
 /// The subject of a call: the viewer, the only subject visible until
 /// consent lands. Household-scoped plugins wait for households.
-fn subject_for(
+pub(crate) fn subject_for(
     requested: Option<&str>,
     member: &Member,
     manifest: &Manifest,
@@ -129,7 +129,7 @@ fn call_error(e: CallError) -> ApiError {
 }
 
 /// The live version of `plugin` if the member may use it.
-async fn usable(
+pub(crate) async fn usable(
     state: &AppState,
     plugin: &str,
     member: &Member,

@@ -5,10 +5,10 @@
 	plugin changed, or that the plugin switched version.
 -->
 <script lang="ts">
-	import { explain, getJson, postJson, pluginHref } from '#lib/api.ts';
+	import { explain, getJson, postForm, postJson, pluginHref } from '#lib/api.ts';
 	import { mode } from '#lib/mode.svelte.ts';
 	import View from '#lib/view/View.svelte';
-	import type { Component, Payload, ViewHandlers } from '#lib/view/types.ts';
+	import type { Component, Field, FileRef, Payload, ViewHandlers } from '#lib/view/types.ts';
 
 	interface Props {
 		plugin: string;
@@ -100,6 +100,17 @@
 				}
 			} finally {
 				busy--;
+			}
+		},
+		async upload(file: File, field: Field): Promise<FileRef> {
+			const form = new FormData();
+			form.append('plugin', plugin);
+			if (typeof field.data_class === 'string') form.append('data_class', field.data_class);
+			form.append('file', file, file.name);
+			try {
+				return await postForm<FileRef>('/api/files', form);
+			} catch (e) {
+				throw new Error(explain(e));
 			}
 		},
 		navigate(next, nextParams) {

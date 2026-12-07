@@ -15,7 +15,8 @@
 //! - `GET /api/health` and `GET /api/me`.
 //!
 //! WP-1.7 adds the plugin host ([`plugins::Plugins`]) and the plugin routes
-//! (`/api/plugins/*`, `/api/stream`, `/api/admin/plugins/*`).
+//! (`/api/plugins/*`, `/api/stream`, `/api/admin/plugins/*`); WP-1.9 adds
+//! attachments (`/api/files`).
 
 mod api;
 mod auth;
@@ -25,6 +26,7 @@ pub mod config;
 mod cookies;
 mod csrf;
 mod error;
+mod files_api;
 pub mod keyfile;
 mod oidc;
 mod plugin_api;

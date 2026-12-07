@@ -105,7 +105,11 @@ async fn install_approve_upgrade_and_roll_back() {
         &InstallOutcome::PendingApproval {
             plugin: "template".into(),
             version: "0.1.0".into(),
-            new_permissions: vec!["data_class:personal".into(), "service:store".into()],
+            new_permissions: vec![
+                "data_class:personal".into(),
+                "service:files".into(),
+                "service:store".into(),
+            ],
         }
     );
     assert!(reg.active(&id).await.is_none());
