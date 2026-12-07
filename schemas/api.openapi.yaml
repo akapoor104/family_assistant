@@ -194,6 +194,37 @@ components:
           type: integer
           minimum: 0
           description: Records saved or changed since the upgrade, which rollback discards.
+    SharingEntry:
+      type: object
+      description: One plugin's sharing for one subject (added by WP-2.3).
+      required: [id, name, family, kind, "on", grants, people]
+      properties:
+        id: { $ref: "common.schema.json#/$defs/plugin_id" }
+        name: { type: string }
+        family: { type: string }
+        kind: { enum: [money, health, general] }
+        "on": { type: boolean }
+        grants:
+          type: array
+          items:
+            type: object
+            required: [audience, level, set_at]
+            properties:
+              audience: { type: string }
+              level: { enum: [private, summary, full] }
+              set_by: { type: [string, "null"] }
+              set_at: { type: string, format: date-time }
+        people:
+          type: array
+          items:
+            type: object
+            required: [id, name, level, why, status_words_only]
+            properties:
+              id: { $ref: "common.schema.json#/$defs/member_id" }
+              name: { type: string }
+              level: { enum: [private, summary, full] }
+              why: { enum: [owner, household_adult, guardian, delegate, grant, default, "off"] }
+              status_words_only: { type: boolean }
     NameRef:
       type: object
       required: [id, name]
@@ -408,7 +439,7 @@ paths:
           description: View parameters as a JSON object, URL-encoded. Defaults to `{}`.
           schema: { type: string, maxLength: 4096 }
       responses:
-        "200": { description: The screen or summary., content: { application/json: { schema: { $ref: "#/components/schemas/ViewResponse" } } } }
+        "200": { description: "The screen (level full), or the summary card only (level summary; a child viewing a money plugin gets status words only). A Full view of someone else's data is written to their audit log (WP-2.3).", content: { application/json: { schema: { $ref: "#/components/schemas/ViewResponse" } } } }
         "400": { description: "`invalid`: bad params, or the plugin refused them.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { description: No such plugin, view or subject for this viewer., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "502": { description: "`plugin_failed` or `plugin_timeout`: the plugin call failed; show an error card.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
@@ -1357,3 +1388,145 @@ paths:
         "403": { description: "`forbidden`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { description: Not visible., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "409": { description: "`wrong_state`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/sharing:
+    get:
+      summary: Sharing levels for the subjects the viewer manages (added by WP-2.3)
+      description: |
+        Lists the viewer (adults only), their children (guardians) and the
+        households they are an adult of. Per subject, every plugin that is
+        available to the family and may be on for it, with `on`, the explicit
+        levels (`grants`) and, when on, what every other member gets
+        (`people`: level, `why` one of owner, household_adult, guardian,
+        delegate, grant, default, and `status_words_only` for a child and a
+        money plugin). `audiences` lists every member, household and group a
+        level can be given to (names only). A child manages nothing.
+      responses:
+        "200":
+          description: Subjects, plugins and audiences.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subjects, audiences]
+                properties:
+                  subjects:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, kind, name, relation, plugins]
+                      properties:
+                        id: { type: string }
+                        kind: { enum: [member, household] }
+                        name: { type: string }
+                        relation: { enum: [self, child, household] }
+                        plugins: { type: array, items: { $ref: "#/components/schemas/SharingEntry" } }
+                  audiences:
+                    type: array
+                    items:
+                      type: object
+                      required: [audience, name, kind]
+                      properties:
+                        audience: { type: string, description: "DECISIONS 42: member id, household id, parents, grandparents, adults or everyone." }
+                        name: { type: string }
+                        kind: { enum: [member, household, group] }
+  /api/sharing/{plugin}:
+    put:
+      summary: Set or clear one audience's level for a plugin (added by WP-2.3)
+      description: |
+        For the member themselves (adults), a guardian for their child, or an
+        adult of a household for its data. Needs a Google sign-in within the
+        last 15 minutes. `default` removes the explicit level. A level that a
+        fixed rule overrides for that one member (a guardian below Full on
+        their child; Full on a money plugin for a child) is refused with
+        `409 fixed_rule`; broader audiences are stored and the fixed rules
+        apply when deciding. A household change tells its other adults.
+      parameters:
+        - { name: plugin, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/plugin_id" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, audience, level]
+              additionalProperties: false
+              properties:
+                subject: { type: string, description: Member or household id. }
+                audience: { type: string }
+                level: { enum: [private, summary, full, default] }
+      responses:
+        "200": { description: The plugin's sharing for the subject after the change., content: { application/json: { schema: { $ref: "#/components/schemas/SharingEntry" } } } }
+        "400": { description: "`invalid`: unknown audience or level, an audience that does not exist, or the owner itself.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`guardian_only` (a child for themselves), `adults_only` (a child of the household) or `recent_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such plugin or subject, not available, or the viewer has no relation to the subject., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`not_eligible` or `fixed_rule`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/family:
+    get:
+      summary: The summary cards others share with the viewer (added by WP-2.3)
+      description: |
+        For every other member and every household the viewer is not an adult
+        of, one card per live plugin the viewer may see at Summary or Full.
+        Private plugins are left out entirely. A child's money cards keep
+        status words only. A plugin whose summary fails is left out.
+      responses:
+        "200":
+          description: The cards, by subject then plugin.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cards]
+                properties:
+                  cards:
+                    type: array
+                    items:
+                      type: object
+                      required: [subject, subject_kind, subject_name, plugin, plugin_name, family, level, summary]
+                      properties:
+                        subject: { $ref: "common.schema.json#/$defs/subject" }
+                        subject_kind: { enum: [member, household] }
+                        subject_name: { type: string }
+                        plugin: { $ref: "common.schema.json#/$defs/plugin_id" }
+                        plugin_name: { type: string }
+                        family: { type: string }
+                        level: { enum: [summary, full] }
+                        summary: { $ref: "summary-card.schema.json" }
+  /api/audit:
+    get:
+      summary: Who viewed or changed a subject's data (added by WP-2.3)
+      description: |
+        Readable by the member themselves, a child's guardians, and a
+        household's adults. Newest first. Entries are kept two years.
+        `action` is one of view, act, file_open, file_upload, file_delete,
+        delegate_granted, delegate_withdrawn, sharing_changed; `via` one of
+        owner, guardian, delegate, grant, default. `detail` names a view,
+        action, file, delegate or `audience=level`, never content.
+      parameters:
+        - $ref: "#/components/parameters/subject"
+        - { name: before, in: query, required: false, schema: { type: integer }, description: "`next_before` of the previous page." }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subject, entries]
+                properties:
+                  subject: { $ref: "common.schema.json#/$defs/subject" }
+                  next_before: { type: [integer, "null"] }
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, at, actor, action, detail]
+                      properties:
+                        id: { type: integer }
+                        at: { type: string, format: date-time }
+                        actor: { oneOf: [{ $ref: "#/components/schemas/NameRef" }, { type: "null" }] }
+                        action: { type: string }
+                        via: { type: [string, "null"] }
+                        plugin: { type: [string, "null"] }
+                        detail: { type: string }
+        "404": { description: Not the viewer's to read., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }

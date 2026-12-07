@@ -714,13 +714,15 @@ async fn household_plugins_are_on_per_household() {
             "{path}"
         );
     }
-    // The child of the household sees nothing until consent exists (WP-2.3).
+    // The child of the household is not an owner: it is not in their list,
+    // and by default they see its summary only (WP-2.3, DESIGN_SPEC 5).
     assert!(plugin_ids(&env, &kid).await.is_empty());
-    assert_eq!(
-        env.status_of(&kid, "/api/plugins/home-notes/view/home?subject=h_home")
-            .await,
-        StatusCode::NOT_FOUND
-    );
+    let (status, view) = env
+        .get(&kid, "/api/plugins/home-notes/view/home?subject=h_home")
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(view["level"], "summary");
+    assert!(view.get("screen").is_none());
     // The adult of h_home cannot use it for h_gran, which is off.
     assert_eq!(
         env.status_of(&mom, "/api/plugins/home-notes/view/home?subject=h_gran")

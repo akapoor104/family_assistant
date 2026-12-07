@@ -381,6 +381,22 @@ impl<'a> Files<'a> {
             .filter(|f| &f.plugin == plugin && &f.subject == subject))
     }
 
+    /// Whether someone other than the owner may see the file at all
+    /// ([`crate::Visibility::OthersView`], DECISIONS 78): it is linked from
+    /// at least one existing record that is not marked private. A file only
+    /// private records name, or one not linked yet, is the owner's alone.
+    pub async fn visible_to_others(&self, id: &FileId) -> Result<bool, StoreError> {
+        let row: Option<(i64,)> = sqlx::query_as(
+            "SELECT 1 FROM file_links l JOIN records r
+               ON r.plugin = l.plugin AND r.subject = l.subject AND r.collection = l.collection AND r.id = l.record_id
+             WHERE l.file_id = ? AND r.private = 0 LIMIT 1",
+        )
+        .bind(id.as_str())
+        .fetch_optional(self.pool)
+        .await?;
+        Ok(row.is_some())
+    }
+
     /// The file's bytes. `None` if the file or its bytes are gone.
     pub async fn read(&self, file: &StoredFile) -> Result<Option<Zeroizing<Vec<u8>>>, StoreError> {
         self.vault.read(file).await
@@ -577,5 +593,63 @@ mod tests {
         assert_eq!(clean_name("a\u{0}b\nc.txt"), "abc.txt");
         assert_eq!(clean_name(" .. "), "file");
         assert_eq!(clean_name(&"x".repeat(400)).chars().count(), MAX_NAME_CHARS);
+    }
+
+    #[tokio::test]
+    async fn only_files_named_by_a_record_that_is_not_private_are_for_others() {
+        use crate::{MasterKey, PutOptions, RecordScope, Store, Visibility};
+
+        let store = Store::open_in_memory(&MasterKey::from_bytes([6; 32]))
+            .await
+            .unwrap();
+        let now = chrono::DateTime::parse_from_rfc3339("2027-01-01T00:00:00Z").unwrap();
+        let plugin = PluginId::parse("notes").unwrap();
+        let subject = Subject::parse("m_mom").unwrap();
+        let mut ids = Vec::new();
+        for _ in 0..3 {
+            let f = store
+                .files()
+                .put(
+                    NewFile {
+                        plugin: plugin.clone(),
+                        subject: subject.clone(),
+                        name: "a.txt".into(),
+                        data_class: DataClass::Personal,
+                        uploaded_by: MemberId::parse("m_mom").unwrap(),
+                    },
+                    b"hello",
+                    now,
+                )
+                .await
+                .unwrap();
+            ids.push(f.id);
+        }
+        let scope = RecordScope {
+            plugin: plugin.clone(),
+            subject: subject.clone(),
+            visibility: Visibility::Owner,
+        };
+        for (id, file, private) in [("a", &ids[0], false), ("b", &ids[1], true)] {
+            store
+                .records()
+                .put(
+                    &scope,
+                    "notes",
+                    id,
+                    &json!({ "file": file }),
+                    PutOptions {
+                        data_class: DataClass::Personal,
+                        private,
+                        schema: 1,
+                    },
+                    now,
+                )
+                .await
+                .unwrap();
+        }
+        let files = store.files();
+        assert!(files.visible_to_others(&ids[0]).await.unwrap());
+        assert!(!files.visible_to_others(&ids[1]).await.unwrap());
+        assert!(!files.visible_to_others(&ids[2]).await.unwrap());
     }
 }

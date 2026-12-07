@@ -34,6 +34,24 @@ describe('PluginScreen', () => {
 		expect(calls[0].path).toBe('/api/plugins/template/view/home?params=%7B%22tab%22%3A%22all%22%7D');
 	});
 
+	it('shows the summary card when the viewer may see the summary only', async () => {
+		fakeFetch({
+			'GET /api/plugins/template/view/home': {
+				status: 200,
+				body: {
+					plugin: 'template',
+					version: '0.1.0',
+					subject: 'm_ana',
+					level: 'summary',
+					summary: { status: 'ok', headline: 'On track' }
+				}
+			}
+		});
+		render(PluginScreen, { plugin: 'template', view: 'home' });
+		expect(await screen.findByText('On track')).toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: 'Notes' })).toBeNull();
+	});
+
 	it('runs an action with the cross-site token and reloads', async () => {
 		let count = 0;
 		const calls = fakeFetch({

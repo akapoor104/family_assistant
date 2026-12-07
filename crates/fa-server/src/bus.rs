@@ -3,10 +3,12 @@
 //!
 //! `fa-bus` knows nothing of the host. Here the registry supplies the live
 //! manifests ([`HostDirectory`]) and `handle_event` calls ([`HostDeliver`]),
-//! and consent is decided ([`EnabledFilter`], [`EnabledSubjects`]; CLAUDE.md
+//! and consent is decided ([`ConsentFilter`], [`EnabledSubjects`]; CLAUDE.md
 //! rule 4). An event reaches a live plugin only when the plugin is on for the
-//! event's owner (WP-2.2, `enablement::is_on`); schedules fire only for the
-//! subjects it is on for. WP-2.3 adds consent on top.
+//! event's owner (WP-2.2, `enablement::is_on`) and, for a delivery that
+//! crosses members, the member it runs for has Full consent for the owner's
+//! data (WP-2.3, `consent::delivery_allowed`); schedules fire only for the
+//! subjects it is on for.
 
 use std::sync::Arc;
 
@@ -20,6 +22,7 @@ use fa_host::{CallContext, CallError, PluginErrorKind, Registry};
 use fa_store::Store;
 
 use crate::clock::Clock;
+use crate::consent::delivery_allowed;
 use crate::enablement::is_on;
 
 /// Live manifests from the plugin registry.
@@ -84,23 +87,28 @@ fn delivery_error(e: CallError) -> DeliveryError {
     }
 }
 
-/// The delivery filter: the subscriber must be on for the event's owner
-/// (`enablement::is_on`). A plugin always runs with the event's owner as its
-/// subject, so an event never gives one subject's data to another subject's
-/// plugin data. WP-2.3 adds consent on top where events cross subjects.
+/// The delivery filter (ARCHITECTURE section 6): the subscriber must be on
+/// for the event's owner, and a cross-member delivery needs Full consent
+/// (`consent::delivery_allowed`). [`HostDeliver`] runs the subscriber with
+/// the event's owner as its subject (DECISIONS 137), so today no delivery
+/// crosses members and the second check never refuses (DECISIONS 203).
 #[derive(Clone)]
-pub struct EnabledFilter {
+pub struct ConsentFilter {
     store: Store,
 }
 
-impl DeliveryFilter for EnabledFilter {
+impl DeliveryFilter for ConsentFilter {
     fn admit<'a>(&'a self, subscriber: &'a Manifest, event: &'a Event) -> BoxFuture<'a, Admission> {
         Box::pin(async move {
-            match is_on(&self.store, subscriber, event.owner()).await {
+            // The subject `HostDeliver` runs the subscriber for.
+            let run_for = event.owner();
+            match delivery_allowed(&self.store, subscriber, event.owner(), run_for).await {
                 Ok(true) => Admission::Allow,
-                Ok(false) => Admission::Refuse("plugin is not on for the event's owner".into()),
+                Ok(false) => Admission::Refuse(
+                    "plugin is not on for the event's owner, or consent does not allow it".into(),
+                ),
                 // Cannot tell: refuse, do not guess.
-                Err(_) => Admission::Refuse("could not check enablement".into()),
+                Err(_) => Admission::Refuse("could not check enablement or consent".into()),
             }
         })
     }
@@ -184,7 +192,7 @@ pub fn build(store: Store, registry: Registry, timezone: chrono_tz::Tz, clock: C
             timezone,
         }),
         filter: Arc::new(HoldWhileSuspended {
-            inner: EnabledFilter {
+            inner: ConsentFilter {
                 store: store.clone(),
             },
             registry: registry.clone(),
@@ -294,7 +302,7 @@ title = "Notes"
     #[tokio::test]
     async fn filter_needs_the_plugin_on_for_the_owner() {
         let store = store_with("m_adult", "m_child").await;
-        let filter = EnabledFilter {
+        let filter = ConsentFilter {
             store: store.clone(),
         };
         let allowed = |m: &Manifest, owner: &str| {

@@ -25,6 +25,12 @@ pub(crate) struct CallEnv {
     /// The signed-in member the call is for (`None` for the system).
     pub actor: Option<fa_core::MemberId>,
     pub log_lines_left: u32,
+    /// Who the call is for, as the server decided it (for `peer`).
+    pub viewer: crate::Viewer,
+    /// `ctx.timezone` (for `peer`).
+    pub timezone: String,
+    /// This call is a summary for another plugin's `peer.summary`.
+    pub in_peer: bool,
 }
 
 pub(crate) struct State {

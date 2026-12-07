@@ -4,7 +4,7 @@
 wit_bindgen::generate!({ world: "plugin", path: "../../../../wit" });
 
 use family::assistant::types::DataClass;
-use family::assistant::{bus, decide, log, store, tasks};
+use family::assistant::{bus, decide, log, peer, store, tasks};
 
 struct Fixture;
 
@@ -145,6 +145,12 @@ impl Guest for Fixture {
                 Ok(list) => list,
                 Err(e) => format!("error={}", err_kind(&e)),
             })),
+            // Another plugin's summary; the payload is {"id":"<plugin>"}.
+            "peer" => Ok(ok(&match peer::summary(&id_of(&payload)) {
+                Ok(Some(card)) => card,
+                Ok(None) => "none".to_owned(),
+                Err(e) => format!("error={}", err_kind(&e)),
+            })),
             "log" => {
                 for i in 0..200 {
                     log::info(&format!("line {i}\nwith newline"));
@@ -167,7 +173,15 @@ impl Guest for Fixture {
     }
 
     fn summary(_c: Ctx) -> Result<String, Error> {
-        Ok(r#"{"status":"ok","headline":"All good"}"#.into())
+        // What a peer call from inside a summary gets (never an answer:
+        // `denied` without the service, `unavailable` inside a peer call).
+        let nested = match peer::summary("fixture") {
+            Ok(_) => "answered",
+            Err(e) => err_kind(&e),
+        };
+        Ok(format!(
+            r#"{{"status":"ok","headline":"All good","metrics":[{{"label":"peer","value":"{nested}"}}]}}"#
+        ))
     }
 
     fn report(_c: Ctx, period: String) -> Result<String, Error> {

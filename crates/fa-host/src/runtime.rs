@@ -104,6 +104,42 @@ pub trait Observer: Send + Sync {
     fn tasks(&self) -> Option<fa_bus::Tasks> {
         None
     }
+    /// Answers `peer.summary` (WP-2.3). The host has already checked that
+    /// the caller's manifest grants `peer` and lists the peer. The server
+    /// decides consent and, when allowed, runs the peer's `summary` through
+    /// [`Runtime::peer_summary`]. `Ok(None)` means the peer is off for the
+    /// subject or consent does not allow it (the contract's "none"). The
+    /// default answers [`PeerError::Unavailable`], as a host without peers.
+    fn peer_summary<'a>(
+        &'a self,
+        _request: &'a PeerRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<Value>, PeerError>> + Send + 'a>> {
+        Box::pin(std::future::ready(Err(PeerError::Unavailable)))
+    }
+}
+
+/// A plugin's `peer.summary` call, already checked against its manifest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeerRequest {
+    /// The calling plugin.
+    pub caller: PluginId,
+    /// The plugin whose summary is asked for.
+    pub peer: PluginId,
+    /// `ctx.subject` of the calling plugin.
+    pub subject: Subject,
+    /// The viewer of the calling plugin's call (who consent is decided for).
+    pub viewer: Viewer,
+    /// `ctx.now` of the calling plugin's call.
+    pub now: fa_core::Timestamp,
+    /// `ctx.timezone` of the calling plugin's call.
+    pub timezone: String,
+}
+
+/// Why a peer summary could not be had.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PeerError {
+    /// No peer service, or the peer failed; plugins must cope (rule 7).
+    Unavailable,
 }
 
 /// How urgent a plugin's notification is.
@@ -257,13 +293,30 @@ impl fmt::Debug for Runtime {
 
 /// One call to make.
 enum Call<'a> {
-    Render { view: &'a str, params: String },
-    Action { name: &'a str, payload: String },
-    HandleEvent { event: WitEvent },
-    Intake { text: &'a str },
+    Render {
+        view: &'a str,
+        params: String,
+    },
+    Action {
+        name: &'a str,
+        payload: String,
+    },
+    HandleEvent {
+        event: WitEvent,
+    },
+    Intake {
+        text: &'a str,
+    },
     Summary,
-    Report { period: &'a str },
-    Migrate { from: String },
+    /// `summary` for another plugin's `peer.summary`: that call may not ask
+    /// for peers itself, so summaries never chain or loop.
+    PeerSummary,
+    Report {
+        period: &'a str,
+    },
+    Migrate {
+        from: String,
+    },
 }
 
 impl Runtime {
@@ -485,6 +538,21 @@ impl Runtime {
         .await
     }
 
+    /// `summary` on behalf of another plugin's `peer.summary` call. The
+    /// server calls this after deciding consent; inside it, `peer.summary`
+    /// answers `unavailable`, so peer calls never nest.
+    pub async fn peer_summary(
+        &self,
+        plugin: &LoadedPlugin,
+        ctx: &CallContext,
+    ) -> Result<Value, CallError> {
+        self.guarded(plugin, async {
+            let out = self.invoke(plugin, ctx, Call::PeerSummary).await?;
+            checked(out, Schema::SummaryCard)
+        })
+        .await
+    }
+
     /// `report`: a report section for a period.
     pub async fn report(
         &self,
@@ -567,6 +635,9 @@ impl Runtime {
                 Viewer::System => None,
             },
             log_lines_left: self.inner.limits.log_lines_per_call,
+            viewer: ctx.viewer.clone(),
+            timezone: ctx.timezone.clone(),
+            in_peer: matches!(call, Call::PeerSummary),
         };
         let mut store = wasmtime::Store::new(
             &self.inner.engine,
@@ -599,7 +670,9 @@ impl Runtime {
                     .call_intake(&mut store, &wit_ctx, text)
                     .await?
                     .map(Some),
-                Call::Summary => instance.call_summary(&mut store, &wit_ctx).await?.map(Some),
+                Call::Summary | Call::PeerSummary => {
+                    instance.call_summary(&mut store, &wit_ctx).await?.map(Some)
+                }
                 Call::Report { period } => instance
                     .call_report(&mut store, &wit_ctx, period)
                     .await?

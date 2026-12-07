@@ -11,11 +11,20 @@
 //! | `POST /api/admin/plugins/{plugin}/versions/{version}/approve` | Approve and switch (admins) |
 //! | `GET`, `POST /api/admin/plugins/{plugin}/rollback` | Preview, then roll back (admins) |
 //!
-//! Who may see what is decided here and nowhere else (CLAUDE.md rule 4).
-//! A plugin is usable only where it is on (`enablement::is_on`, WP-2.2): for
-//! the viewer's own member data, or, for household-scoped plugins, for a
-//! household the viewer is an adult of. Until consent (WP-2.3) lands nothing
-//! else is visible. Anything else answers `404`.
+//! Who may see what is decided by `consent::level` and nowhere else
+//! (CLAUDE.md rule 4); these routes only act on its answer (ARCHITECTURE
+//! 5.1, 5.2, WP-2.3):
+//!
+//! - Private: `404`, as if the plugin did not exist (DECISIONS 75).
+//! - Summary: `view` answers the summary card with `level: "summary"` and
+//!   no screen; `summary` answers the card; `action` is `403 forbidden`.
+//! - Full: `view` renders the screen. A Full view of someone else's data is
+//!   written to the audit log before the plugin is called.
+//! - Acting needs the subject, an adult of the subject household, a
+//!   guardian or a delegate for the plugin; a guardian's or delegate's
+//!   action is audited. Anyone else who can see the plugin gets `403`.
+//!
+//! A child's summary of a money plugin keeps status words only.
 
 use std::convert::Infallible;
 use std::time::Duration;
@@ -26,14 +35,15 @@ use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use fa_contract::{Manifest, Scope};
-use fa_core::{MemberId, PluginId, Subject};
+use fa_core::{ConsentLevel, MemberId, PluginId, Subject};
 use fa_host::{CallContext, CallError, PluginErrorKind, PluginStatus, RegistryError, Viewer};
-use fa_store::{Member, Visibility};
+use fa_store::{AuditAction, Member};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::BroadcastStream;
 
+use crate::consent::{self, Access};
 use crate::plugins::{LiveEvent, Plugins};
 use crate::{ApiError, AppState, CurrentSession};
 
@@ -91,34 +101,31 @@ pub(crate) async fn subject_for(
     Subject::parse(member.id.as_str()).map_err(|_| ApiError::NotFound)
 }
 
-/// Whether this viewer may use the plugin for this subject: it is on for the
-/// subject and the viewer is the subject or an adult of the household. `404`
-/// otherwise, indistinguishable from a plugin that does not exist (DECISIONS
-/// 75). WP-2.3 widens who the viewer may be.
+/// What this viewer may see of the subject in this plugin
+/// (`consent::level`): `404` when Private, indistinguishable from a plugin
+/// that does not exist (DECISIONS 75).
 pub(crate) async fn check_access(
     state: &AppState,
     member: &Member,
     manifest: &Manifest,
     subject: &Subject,
-) -> Result<(), ApiError> {
-    let related = match subject {
-        Subject::Member(id) => *id == member.id,
-        Subject::Household(h) => {
-            state
-                .store()
-                .relations()
-                .is_adult_of_household(&member.id, h)
-                .await?
-        }
-    };
-    if related && crate::enablement::is_on(state.store(), manifest, subject).await? {
-        Ok(())
-    } else {
+) -> Result<Access, ApiError> {
+    let access = consent::level(state.store(), member, subject, manifest).await?;
+    if access.level == ConsentLevel::Private {
         Err(ApiError::NotFound)
+    } else {
+        Ok(access)
     }
 }
 
-fn call_context(state: &AppState, member: &Member, subject: Subject) -> CallContext {
+/// The context of a call for `member`: private records only for owners and
+/// guardians (`Access::visibility`).
+pub(crate) fn call_context(
+    state: &AppState,
+    member: &Member,
+    subject: Subject,
+    access: &Access,
+) -> CallContext {
     let tz = state.config().timezone;
     CallContext {
         viewer: Viewer::Member {
@@ -127,13 +134,13 @@ fn call_context(state: &AppState, member: &Member, subject: Subject) -> CallCont
             mode: member.mode,
         },
         subject,
-        visibility: Visibility::Owner,
+        visibility: access.visibility(),
         now: state.now().with_timezone(&tz).fixed_offset(),
         timezone: tz.name().to_owned(),
     }
 }
 
-fn call_error(e: CallError) -> ApiError {
+pub(crate) fn call_error(e: CallError) -> ApiError {
     match e {
         CallError::Plugin { kind, message } => {
             tracing::info!(kind = kind.as_str(), message, "plugin refused a call");
@@ -168,18 +175,37 @@ pub(crate) async fn live(state: &AppState, plugin: &str) -> Result<fa_host::Acti
         .ok_or(ApiError::NotFound)
 }
 
-/// The live version of `plugin` and the subject, if the member may use the
-/// plugin for it: the one door every plugin route goes through.
+/// The live version of `plugin`, the subject and what the member may see
+/// of it, unless that is nothing: the one door every plugin route goes
+/// through.
 pub(crate) async fn usable(
     state: &AppState,
     plugin: &str,
     member: &Member,
     requested: Option<&str>,
-) -> Result<(fa_host::Active, Subject), ApiError> {
+) -> Result<(fa_host::Active, Subject, Access), ApiError> {
     let active = live(state, plugin).await?;
     let subject = subject_for(state, requested, member, active.manifest()).await?;
-    check_access(state, member, active.manifest(), &subject).await?;
-    Ok((active, subject))
+    let access = check_access(state, member, active.manifest(), &subject).await?;
+    Ok((active, subject, access))
+}
+
+/// The subject's summary card as this viewer may see it.
+pub(crate) async fn summary_card(
+    state: &AppState,
+    active: &fa_host::Active,
+    member: &Member,
+    subject: &Subject,
+    access: &Access,
+) -> Result<Value, ApiError> {
+    let ctx = call_context(state, member, subject.clone(), access);
+    let card = plugins(state)?
+        .registry()
+        .runtime()
+        .summary(active, &ctx)
+        .await
+        .map_err(call_error)?;
+    Ok(consent::shape_summary(access, card))
 }
 
 #[derive(Debug, Serialize)]
@@ -279,7 +305,23 @@ async fn view(
     Path((plugin, view)): Path<(String, String)>,
     Query(q): Query<ViewQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    let (active, subject) = usable(&state, &plugin, &current.member, q.subject.as_deref()).await?;
+    let (active, subject, access) =
+        usable(&state, &plugin, &current.member, q.subject.as_deref()).await?;
+    let manifest = active.manifest();
+    if manifest.view(&view).is_none() {
+        return Err(ApiError::NotFound);
+    }
+    if access.level == ConsentLevel::Summary {
+        // Summary-level viewers get the card instead of any screen.
+        let card = summary_card(&state, &active, &current.member, &subject, &access).await?;
+        return Ok(Json(json!({
+            "plugin": manifest.id,
+            "version": manifest.version.to_string(),
+            "subject": subject,
+            "level": "summary",
+            "summary": card,
+        })));
+    }
     let params = match q.params.as_deref() {
         None | Some("") => json!({}),
         Some(text) if text.len() > MAX_PARAMS => {
@@ -290,7 +332,18 @@ async fn view(
             _ => return Err(ApiError::Status(StatusCode::BAD_REQUEST, "invalid")),
         },
     };
-    let ctx = call_context(&state, &current.member, subject.clone());
+    // Every Full view of someone else's data is logged, before it is shown.
+    consent::audit(
+        &state,
+        &current.member,
+        &access,
+        AuditAction::View,
+        &subject,
+        manifest,
+        &view,
+    )
+    .await?;
+    let ctx = call_context(&state, &current.member, subject.clone(), &access);
     let screen = plugins(&state)?
         .registry()
         .runtime()
@@ -325,14 +378,29 @@ async fn action(
     Query(q): Query<SubjectQuery>,
     body: Result<Json<ActionRequest>, axum::extract::rejection::JsonRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    let (active, subject) = usable(&state, &plugin, &current.member, q.subject.as_deref()).await?;
+    let (active, subject, access) =
+        usable(&state, &plugin, &current.member, q.subject.as_deref()).await?;
+    if !access.may_act() {
+        return Err(ApiError::Forbidden("forbidden"));
+    }
     let Json(body) = body.map_err(|_| ApiError::Status(StatusCode::BAD_REQUEST, "invalid"))?;
     let payload = match body.payload {
         None => json!({}),
         Some(v @ Value::Object(_)) => v,
         Some(_) => return Err(ApiError::Status(StatusCode::BAD_REQUEST, "invalid")),
     };
-    let ctx = call_context(&state, &current.member, subject.clone());
+    // A guardian's or delegate's action is logged (never its payload).
+    consent::audit(
+        &state,
+        &current.member,
+        &access,
+        AuditAction::Act,
+        &subject,
+        active.manifest(),
+        &action,
+    )
+    .await?;
+    let ctx = call_context(&state, &current.member, subject.clone(), &access);
     let result = plugins(&state)?
         .registry()
         .runtime()
@@ -353,14 +421,9 @@ async fn summary(
     Path(plugin): Path<String>,
     Query(q): Query<SubjectQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    let (active, subject) = usable(&state, &plugin, &current.member, q.subject.as_deref()).await?;
-    let ctx = call_context(&state, &current.member, subject.clone());
-    let card = plugins(&state)?
-        .registry()
-        .runtime()
-        .summary(&active, &ctx)
-        .await
-        .map_err(call_error)?;
+    let (active, subject, access) =
+        usable(&state, &plugin, &current.member, q.subject.as_deref()).await?;
+    let card = summary_card(&state, &active, &current.member, &subject, &access).await?;
     Ok(Json(json!({
         "plugin": active.manifest().id,
         "subject": subject,

@@ -35,5 +35,5 @@ pub use registry::{
 };
 pub use runtime::{
     Limits, LoadError, LoadedPlugin, MAX_WASM_BYTES, NoObserver, NoticeError, NoticeSeverity,
-    Observer, PluginNotice, Runtime,
+    Observer, PeerError, PeerRequest, PluginNotice, Runtime,
 };
