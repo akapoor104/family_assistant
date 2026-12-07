@@ -30,4 +30,10 @@ pub enum StoreError {
     /// Two members cannot share an email or Google subject, or an id is taken.
     #[error("already exists: {0}")]
     Conflict(&'static str),
+    /// Input that the store refuses, with a short reason.
+    #[error("invalid: {0}")]
+    Invalid(&'static str),
+    /// The thing does not exist, or the caller may not see it.
+    #[error("not found")]
+    NotFound,
 }

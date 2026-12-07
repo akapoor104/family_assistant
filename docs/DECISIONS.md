@@ -119,6 +119,12 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 76 | Attachments: at most 20 MiB (20,971,520 bytes); JPEG, PNG, GIF, WebP, HEIC, PDF and plain text | DATA_FORMATS section 8 says "20 MB; images, PDF and plain text"; this names the exact types |
 | 77 | Screen descriptions are strict: unknown component types and unknown properties are refused (so typos fail validation), the root is a `page`, and a button has exactly one of `action` or `view`. A checklist tick sends its `payload` plus `item` and `checked`; an `interview` may name a `save_action` that receives each step's answers | The renderer must never guess; strict validation catches plugin bugs in scenario tests |
 
+## Added 2026-12-06, during WP-1.2 (record store)
+
+| # | Decision | Reason |
+|---|---|---|
+| 78 | `records` is keyed by (plugin, subject, collection, id). Bodies are JSON text, or for `sensitive` records sealed with a key derived for records only and bound to plugin, subject, collection and id (DECISIONS 45). Every call takes a `RecordScope` (plugin, subject, visibility): with `OthersView` private records are invisible, cannot be deleted and cannot be overwritten (answered "not found"). Who counts as the owner (the subject, a guardian, the system) is the server's decision. Limits: 256 KiB per body, 10,000 records per collection per subject | The store enforces scoping and the private flag itself, so no caller can forget; the limits keep host-side filtering (DECISIONS 74) cheap |
+
 ## Open items
 
 | Item | Needed by |

@@ -954,6 +954,8 @@ dependencies = [
  "fa-core",
  "getrandom 0.4.3",
  "hkdf",
+ "serde",
+ "serde_json",
  "sha2",
  "sqlx",
  "tempfile",
