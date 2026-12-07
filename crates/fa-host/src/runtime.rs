@@ -1,0 +1,553 @@
+//! The WebAssembly runtime: loading plugins and calling them.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use fa_contract::{DecideKind, Manifest, Schema, Service, validate};
+use fa_core::{Event, Mode, PluginId, Role, Subject};
+use fa_store::{RecordScope, Store};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use thiserror::Error;
+use wasmtime::component::{Component, HasSelf, Linker};
+use wasmtime::{Config, Engine, Trap};
+
+use crate::bindings::{Plugin, PluginPre, WitCtx, WitError, WitEvent};
+use crate::call::{CallContext, CallError, PluginErrorKind, Viewer};
+use crate::state::{CallEnv, State};
+
+/// How often the epoch advances; the time-limit granularity.
+const EPOCH_TICK: Duration = Duration::from_millis(10);
+
+/// Largest plugin result accepted, in bytes.
+const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
+
+/// Largest `plugin.wasm` accepted, in bytes.
+pub const MAX_WASM_BYTES: usize = 32 * 1024 * 1024;
+
+/// Per-call limits (ARCHITECTURE section 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// Time limit for an ordinary call.
+    pub call_timeout: Duration,
+    /// Time limit for plugins that may use `classify` or `web`.
+    pub slow_call_timeout: Duration,
+    /// Linear memory cap.
+    pub memory_bytes: usize,
+    /// Log lines kept per call.
+    pub log_lines_per_call: u32,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            call_timeout: Duration::from_secs(2),
+            slow_call_timeout: Duration::from_secs(10),
+            memory_bytes: 64 * 1024 * 1024,
+            log_lines_per_call: 50,
+        }
+    }
+}
+
+/// Told about side effects of plugin calls. The server uses it to refresh
+/// open screens (ARCHITECTURE 5.6); the bus (WP-2.4) will take events from it.
+pub trait Observer: Send + Sync {
+    /// A plugin wrote or deleted a record for `subject`.
+    fn record_changed(&self, _plugin: &PluginId, _subject: &Subject) {}
+    /// A plugin published an event. Until the bus exists, nothing delivers it.
+    fn published(&self, _event: &Event) {}
+}
+
+/// An observer that ignores everything.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct NoObserver;
+
+impl Observer for NoObserver {}
+
+/// A plugin that could not be loaded.
+#[derive(Debug, Error)]
+pub enum LoadError {
+    /// A file is missing or unreadable.
+    #[error("cannot read {0}: {1}")]
+    Read(&'static str, String),
+    /// The manifest is invalid.
+    #[error(transparent)]
+    Manifest(#[from] fa_contract::ContractError),
+    /// The code is not a component matching the contract.
+    #[error("plugin.wasm is not a valid plugin component: {0}")]
+    Component(String),
+    /// The code is too large.
+    #[error("plugin.wasm is larger than 32 MiB")]
+    TooLarge,
+}
+
+/// A compiled plugin version, ready to call. Cheap to clone.
+#[derive(Clone)]
+pub struct LoadedPlugin {
+    inner: Arc<LoadedInner>,
+}
+
+struct LoadedInner {
+    manifest: Arc<Manifest>,
+    hash: String,
+    dir: Option<PathBuf>,
+    pre: PluginPre<State>,
+    timeout: Duration,
+}
+
+impl LoadedPlugin {
+    /// The checked manifest.
+    #[must_use]
+    pub fn manifest(&self) -> &Manifest {
+        &self.inner.manifest
+    }
+
+    /// SHA-256 of `plugin.wasm`, hex.
+    #[must_use]
+    pub fn hash(&self) -> &str {
+        &self.inner.hash
+    }
+
+    /// The folder it was loaded from, if any.
+    #[must_use]
+    pub fn dir(&self) -> Option<&Path> {
+        self.inner.dir.as_deref()
+    }
+
+    /// The time limit for its calls.
+    #[must_use]
+    pub fn timeout(&self) -> Duration {
+        self.inner.timeout
+    }
+}
+
+impl fmt::Debug for LoadedPlugin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LoadedPlugin")
+            .field("id", &self.manifest().id)
+            .field("version", &self.manifest().version.to_string())
+            .field("hash", &self.hash())
+            .finish_non_exhaustive()
+    }
+}
+
+/// The plugin runtime. Cheap to clone; clones share the engine.
+#[derive(Clone)]
+pub struct Runtime {
+    inner: Arc<RuntimeInner>,
+}
+
+struct RuntimeInner {
+    engine: Engine,
+    linker: Linker<State>,
+    store: Store,
+    observer: Arc<dyn Observer>,
+    limits: Limits,
+    stop_ticker: Arc<AtomicBool>,
+}
+
+impl Drop for RuntimeInner {
+    fn drop(&mut self) {
+        self.stop_ticker.store(true, Ordering::Relaxed);
+    }
+}
+
+impl fmt::Debug for Runtime {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Runtime")
+            .field("limits", &self.inner.limits)
+            .finish_non_exhaustive()
+    }
+}
+
+/// One call to make.
+enum Call<'a> {
+    Render { view: &'a str, params: String },
+    Action { name: &'a str, payload: String },
+    HandleEvent { event: WitEvent },
+    Intake { text: &'a str },
+    Summary,
+    Report { period: &'a str },
+    Migrate { from: String },
+}
+
+impl Runtime {
+    /// Builds the engine and starts the epoch ticker that enforces time limits.
+    pub fn new(store: Store, observer: Arc<dyn Observer>, limits: Limits) -> Result<Self, String> {
+        let mut config = Config::new();
+        config.wasm_component_model(true);
+        config.epoch_interruption(true);
+        let engine = Engine::new(&config).map_err(|e| e.to_string())?;
+        let mut linker = Linker::<State>::new(&engine);
+        wasmtime_wasi::p2::add_to_linker_async(&mut linker).map_err(|e| e.to_string())?;
+        Plugin::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)
+            .map_err(|e| e.to_string())?;
+
+        let stop_ticker = Arc::new(AtomicBool::new(false));
+        let ticker_engine = engine.clone();
+        let stop = Arc::clone(&stop_ticker);
+        std::thread::Builder::new()
+            .name("fa-host-epoch".into())
+            .spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    std::thread::sleep(EPOCH_TICK);
+                    ticker_engine.increment_epoch();
+                }
+            })
+            .map_err(|e| e.to_string())?;
+
+        Ok(Self {
+            inner: Arc::new(RuntimeInner {
+                engine,
+                linker,
+                store,
+                observer,
+                limits,
+                stop_ticker,
+            }),
+        })
+    }
+
+    /// The store plugins' records live in.
+    #[must_use]
+    pub fn store(&self) -> &Store {
+        &self.inner.store
+    }
+
+    /// Reads `manifest.toml` and `plugin.wasm` from a plugin folder and
+    /// compiles it. Compiling takes a while; it runs on a blocking thread.
+    pub async fn load_dir(&self, dir: &Path) -> Result<LoadedPlugin, LoadError> {
+        let manifest = tokio::fs::read_to_string(dir.join("manifest.toml"))
+            .await
+            .map_err(|e| LoadError::Read("manifest.toml", e.kind().to_string()))?;
+        let meta = tokio::fs::metadata(dir.join("plugin.wasm"))
+            .await
+            .map_err(|e| LoadError::Read("plugin.wasm", e.kind().to_string()))?;
+        if meta.len() > MAX_WASM_BYTES as u64 {
+            return Err(LoadError::TooLarge);
+        }
+        let wasm = tokio::fs::read(dir.join("plugin.wasm"))
+            .await
+            .map_err(|e| LoadError::Read("plugin.wasm", e.kind().to_string()))?;
+        let this = self.clone();
+        let dir = dir.to_path_buf();
+        tokio::task::spawn_blocking(move || this.load(&manifest, &wasm, Some(dir)))
+            .await
+            .map_err(|e| LoadError::Component(e.to_string()))?
+    }
+
+    /// Checks a manifest and compiles the code. Blocking.
+    pub fn load(
+        &self,
+        manifest_toml: &str,
+        wasm: &[u8],
+        dir: Option<PathBuf>,
+    ) -> Result<LoadedPlugin, LoadError> {
+        let manifest = Manifest::from_toml(manifest_toml)?;
+        if wasm.len() > MAX_WASM_BYTES {
+            return Err(LoadError::TooLarge);
+        }
+        let hash = hex(&Sha256::digest(wasm));
+        let component = Component::new(&self.inner.engine, wasm)
+            .map_err(|e| LoadError::Component(format!("{e:#}")))?;
+        let instance_pre = self
+            .inner
+            .linker
+            .instantiate_pre(&component)
+            .map_err(|e| LoadError::Component(format!("{e:#}")))?;
+        let pre =
+            PluginPre::new(instance_pre).map_err(|e| LoadError::Component(format!("{e:#}")))?;
+        let p = &manifest.permissions;
+        let slow = p.decide.contains(&DecideKind::Classify) || p.allows(Service::Web);
+        let timeout = if slow {
+            self.inner.limits.slow_call_timeout
+        } else {
+            self.inner.limits.call_timeout
+        };
+        Ok(LoadedPlugin {
+            inner: Arc::new(LoadedInner {
+                manifest: Arc::new(manifest),
+                hash,
+                dir,
+                pre,
+                timeout,
+            }),
+        })
+    }
+
+    /// `render`: a screen description for a declared view.
+    pub async fn render(
+        &self,
+        plugin: &LoadedPlugin,
+        ctx: &CallContext,
+        view: &str,
+        params: &Value,
+    ) -> Result<Value, CallError> {
+        let Some(declared) = plugin.manifest().view(view) else {
+            return Err(CallError::Undeclared(format!("view {view}")));
+        };
+        if let Viewer::Member { mode, .. } = &ctx.viewer
+            && declared.hide_in.contains(mode)
+        {
+            return Err(CallError::Undeclared(format!("view {view} in this mode")));
+        }
+        let params = object_json(params, "params")?;
+        let out = self
+            .invoke(plugin, ctx, Call::Render { view, params })
+            .await?;
+        checked(out, Schema::View)
+    }
+
+    /// `action`: runs a named action.
+    pub async fn action(
+        &self,
+        plugin: &LoadedPlugin,
+        ctx: &CallContext,
+        name: &str,
+        payload: &Value,
+    ) -> Result<Value, CallError> {
+        let payload = object_json(payload, "payload")?;
+        let out = self
+            .invoke(plugin, ctx, Call::Action { name, payload })
+            .await?;
+        checked(out, Schema::ActionResult)
+    }
+
+    /// `handle-event`: delivers an event.
+    pub async fn handle_event(
+        &self,
+        plugin: &LoadedPlugin,
+        ctx: &CallContext,
+        event: &Event,
+    ) -> Result<(), CallError> {
+        let event = WitEvent {
+            id: event.id().to_string(),
+            topic: event.topic().to_string(),
+            owner: event.owner().to_string(),
+            source: event.source().to_string(),
+            data_class: match event.data_class() {
+                fa_core::DataClass::Public => crate::bindings::WitDataClass::Public,
+                _ => crate::bindings::WitDataClass::Personal,
+            },
+            payload: event.payload().to_string(),
+            at: event.at().to_rfc3339(),
+        };
+        self.invoke(plugin, ctx, Call::HandleEvent { event })
+            .await
+            .map(|_| ())
+    }
+
+    /// `intake`: a confirm card, a question, or no claim.
+    pub async fn intake(
+        &self,
+        plugin: &LoadedPlugin,
+        ctx: &CallContext,
+        text: &str,
+    ) -> Result<Value, CallError> {
+        let out = self.invoke(plugin, ctx, Call::Intake { text }).await?;
+        checked(out, Schema::IntakeResult)
+    }
+
+    /// `summary`: the summary card.
+    pub async fn summary(
+        &self,
+        plugin: &LoadedPlugin,
+        ctx: &CallContext,
+    ) -> Result<Value, CallError> {
+        let out = self.invoke(plugin, ctx, Call::Summary).await?;
+        checked(out, Schema::SummaryCard)
+    }
+
+    /// `report`: a report section for a period.
+    pub async fn report(
+        &self,
+        plugin: &LoadedPlugin,
+        ctx: &CallContext,
+        period: &str,
+    ) -> Result<Value, CallError> {
+        let out = self.invoke(plugin, ctx, Call::Report { period }).await?;
+        checked(out, Schema::ReportSection)
+    }
+
+    /// `migrate`: upgrades one subject's records from `from`.
+    pub async fn migrate(
+        &self,
+        plugin: &LoadedPlugin,
+        ctx: &CallContext,
+        from: &fa_contract::Version,
+    ) -> Result<(), CallError> {
+        self.invoke(
+            plugin,
+            ctx,
+            Call::Migrate {
+                from: from.to_string(),
+            },
+        )
+        .await
+        .map(|_| ())
+    }
+
+    async fn invoke(
+        &self,
+        plugin: &LoadedPlugin,
+        ctx: &CallContext,
+        call: Call<'_>,
+    ) -> Result<Option<String>, CallError> {
+        let inner = &plugin.inner;
+        let env = CallEnv {
+            store: self.inner.store.clone(),
+            observer: Arc::clone(&self.inner.observer),
+            manifest: Arc::clone(&inner.manifest),
+            scope: RecordScope {
+                plugin: inner.manifest.id.clone(),
+                subject: ctx.subject.clone(),
+                visibility: ctx.visibility,
+            },
+            now: ctx.now,
+            log_lines_left: self.inner.limits.log_lines_per_call,
+        };
+        let mut store = wasmtime::Store::new(
+            &self.inner.engine,
+            State::new(env, self.inner.limits.memory_bytes),
+        );
+        store.limiter(|s| &mut s.limits);
+        let ticks = u64::try_from(inner.timeout.as_millis() / EPOCH_TICK.as_millis())
+            .unwrap_or(u64::MAX)
+            .max(1);
+        store.set_epoch_deadline(ticks);
+        store.epoch_deadline_trap();
+
+        let wit_ctx = wit_ctx(ctx);
+        let run = async {
+            let instance = inner.pre.instantiate_async(&mut store).await?;
+            let out = match call {
+                Call::Render { view, params } => instance
+                    .call_render(&mut store, &wit_ctx, view, &params)
+                    .await?
+                    .map(Some),
+                Call::Action { name, payload } => instance
+                    .call_action(&mut store, &wit_ctx, name, &payload)
+                    .await?
+                    .map(Some),
+                Call::HandleEvent { event } => instance
+                    .call_handle_event(&mut store, &wit_ctx, &event)
+                    .await?
+                    .map(|()| None),
+                Call::Intake { text } => instance
+                    .call_intake(&mut store, &wit_ctx, text)
+                    .await?
+                    .map(Some),
+                Call::Summary => instance.call_summary(&mut store, &wit_ctx).await?.map(Some),
+                Call::Report { period } => instance
+                    .call_report(&mut store, &wit_ctx, period)
+                    .await?
+                    .map(Some),
+                Call::Migrate { from } => instance
+                    .call_migrate(&mut store, &wit_ctx, &from)
+                    .await?
+                    .map(|()| None),
+            };
+            wasmtime::Result::Ok(out)
+        };
+        // The epoch deadline stops guest code; this outer limit also covers
+        // time spent waiting in host functions.
+        let outer = inner.timeout + Duration::from_secs(1);
+        let result = match tokio::time::timeout(outer, run).await {
+            Err(_) => return Err(CallError::Timeout),
+            Ok(Err(e)) => return Err(trap(&e)),
+            Ok(Ok(result)) => result,
+        };
+        result.map_err(|e| {
+            let (kind, message) = match e {
+                WitError::Invalid(m) => (PluginErrorKind::Invalid, m),
+                WitError::Denied(m) => (PluginErrorKind::Denied, m),
+                WitError::Unavailable(m) => (PluginErrorKind::Unavailable, m),
+                WitError::Failed(m) => (PluginErrorKind::Failed, m),
+            };
+            CallError::Plugin {
+                kind,
+                message: truncate(message, 300),
+            }
+        })
+    }
+}
+
+fn wit_ctx(ctx: &CallContext) -> WitCtx {
+    let (viewer, role, mode) = match &ctx.viewer {
+        Viewer::Member { id, role, mode } => (id.to_string(), role_str(*role), mode_str(*mode)),
+        Viewer::System => ("system".to_owned(), "system", "standard"),
+    };
+    WitCtx {
+        viewer,
+        subject: ctx.subject.to_string(),
+        role: role.to_owned(),
+        mode: mode.to_owned(),
+        now: ctx.now.to_rfc3339(),
+        timezone: ctx.timezone.clone(),
+    }
+}
+
+fn role_str(role: Role) -> &'static str {
+    match role {
+        Role::Admin => "admin",
+        Role::Adult => "adult",
+        Role::Child => "child",
+    }
+}
+
+fn mode_str(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Standard => "standard",
+        Mode::Kid => "kid",
+        Mode::Senior => "senior",
+        Mode::Hub => "hub",
+    }
+}
+
+fn object_json(value: &Value, what: &str) -> Result<String, CallError> {
+    if !value.is_object() {
+        return Err(CallError::Host(format!("{what} must be a JSON object")));
+    }
+    Ok(value.to_string())
+}
+
+fn checked(out: Option<String>, schema: Schema) -> Result<Value, CallError> {
+    let text = out.unwrap_or_default();
+    if text.len() > MAX_OUTPUT_BYTES {
+        return Err(CallError::BadOutput("result is larger than 1 MiB".into()));
+    }
+    let value: Value =
+        serde_json::from_str(&text).map_err(|_| CallError::BadOutput("not JSON".into()))?;
+    validate(schema, &value).map_err(|e| CallError::BadOutput(truncate(e.to_string(), 1000)))?;
+    Ok(value)
+}
+
+fn trap(e: &wasmtime::Error) -> CallError {
+    if e.downcast_ref::<Trap>() == Some(&Trap::Interrupt) {
+        return CallError::Timeout;
+    }
+    CallError::Trap(truncate(format!("{e:#}"), 500))
+}
+
+fn truncate(mut s: String, max: usize) -> String {
+    if s.len() > max {
+        let cut = (0..=max)
+            .rev()
+            .find(|&i| s.is_char_boundary(i))
+            .unwrap_or(0);
+        s.truncate(cut);
+        s.push('…');
+    }
+    s
+}
+
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    bytes.iter().fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}

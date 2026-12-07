@@ -1,0 +1,41 @@
+id          = "fixture"
+contract    = "0.1"
+name        = "Fixture"
+version     = "0.1.0"
+family      = "test"
+archetypes  = ["tracker"]
+audience    = "everyone"
+scope       = "member"
+description = "Exercises the host in fa-host's tests."
+
+[permissions]
+services       = ["store", "bus", "tasks", "log"]
+data_class_max = "personal"
+
+[events]
+publishes = ["note.added"]
+
+[[views]]
+id    = "home"
+title = "Notes"
+
+[[views]]
+id    = "probe"
+title = "Probe"
+
+[[views]]
+id    = "spin"
+title = "Spin"
+
+[[views]]
+id    = "hog"
+title = "Hog"
+
+[[views]]
+id    = "bad"
+title = "Bad output"
+
+[[views]]
+id      = "grown_ups"
+title   = "Grown-ups only"
+hide_in = ["kid"]

@@ -125,6 +125,16 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 |---|---|---|
 | 78 | `records` is keyed by (plugin, subject, collection, id). Bodies are JSON text, or for `sensitive` records sealed with a key derived for records only and bound to plugin, subject, collection and id (DECISIONS 45). Every call takes a `RecordScope` (plugin, subject, visibility): with `OthersView` private records are invisible, cannot be deleted and cannot be overwritten (answered "not found"). Who counts as the owner (the subject, a guardian, the system) is the server's decision. Limits: 256 KiB per body, 10,000 records per collection per subject | The store enforces scoping and the private flag itself, so no caller can forget; the limits keep host-side filtering (DECISIONS 74) cheap |
 
+## Added 2026-12-06, during WP-1.3 (host runtime)
+
+| # | Decision | Reason |
+|---|---|---|
+| 79 | Each call gets a new Wasmtime store and instance from a pre-linked `InstancePre`. Time limits use epoch interruption (10 ms tick, a background thread) plus an outer timer one second longer that also covers time in host functions. The limit is chosen per plugin: 10 s when the manifest allows `classify` or `web`, otherwise 2 s. Memory is capped by store limits (64 MiB, trap on failed growth) | Fresh instances keep plugins stateless (hot-swap) and isolate calls; epoch checks are cheap and stop loops in guest code |
+| 80 | Rust plugins link against WASI 0.2, so the host provides it empty: no preopened folders, environment or arguments, every socket refused, standard output discarded, the wall clock frozen at `ctx.now` and the monotonic clock constant. Random numbers stay available (the standard library's hash maps need them) | CLAUDE.md rule 3 (no files, network or clock) while still allowing ordinary `std` code |
+| 81 | In M1, `store`, `log` and `bus` work; `tasks`, `notify`, `decide`, `peer`, `web` and `files` check the manifest and then answer `unavailable` until their packages land. `bus.publish` checks the topic is declared and refuses `sensitive`, then hands the event to an `Observer`; nothing delivers it until the bus (WP-2.4). Log lines are tagged with the plugin id, control characters replaced, cut at 500 bytes, 50 lines per call | Rule 7 already requires plugins to cope with `unavailable`; the observer is the seam for the bus and for live screen refresh |
+| 82 | Every result is checked against its schema before it leaves the host; `render` is refused for views the manifest does not declare or hides in the viewer's mode. Results are capped at 1 MiB and `plugin.wasm` at 32 MiB. Event ids are `evt_` with a ULID body | A faulty plugin produces an error card, never a malformed screen |
+| 83 | `fa-host` tests run against `crates/fa-host/tests/fixture`, a plugin written on the raw bindings that also misbehaves on purpose (loops, memory, files, clock, network). It is its own Cargo workspace with a committed lock file, built by the tests for `wasm32-wasip2` | The host is tested without depending on the SDK (WP-1.4) |
+
 ## Open items
 
 | Item | Needed by |
