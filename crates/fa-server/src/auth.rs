@@ -77,10 +77,19 @@ impl PendingLogins {
     }
 }
 
-fn rate_limited(state: &AppState, request: &Request) -> Result<(), ApiError> {
+pub(crate) fn rate_limited(state: &AppState, request: &Request) -> Result<(), ApiError> {
+    rate_limited_for(state, request.headers(), request.extensions())
+}
+
+/// Counts one login-route request (Google or PIN) against the limits.
+pub(crate) fn rate_limited_for(
+    state: &AppState,
+    headers: &HeaderMap,
+    extensions: &axum::http::Extensions,
+) -> Result<(), ApiError> {
     let key = client_key(
-        request.headers(),
-        request.extensions(),
+        headers,
+        extensions,
         state.config().client_ip_header.as_ref(),
     );
     if state.inner.login_limiter.allow(&key, state.now()) {

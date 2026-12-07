@@ -16,7 +16,9 @@
 //!
 //! WP-1.7 adds the plugin host ([`plugins::Plugins`]) and the plugin routes
 //! (`/api/plugins/*`, `/api/stream`, `/api/admin/plugins/*`); WP-1.9 adds
-//! attachments (`/api/files`).
+//! attachments (`/api/files`). WP-2.1 adds members, households and guardian
+//! links ([`people`]), enrolled devices and PIN login (`devices_api`) and
+//! delegate grants (`delegates_api`).
 
 mod api;
 mod auth;
@@ -25,10 +27,14 @@ mod clock;
 pub mod config;
 mod cookies;
 mod csrf;
+mod delegates_api;
+mod devices_api;
 mod error;
 mod files_api;
 pub mod keyfile;
 mod oidc;
+mod people;
+mod pin;
 mod plugin_api;
 pub mod plugins;
 mod rate_limit;
@@ -65,6 +71,8 @@ struct Inner {
     oidc: Option<OidcClient>,
     pending: PendingLogins,
     login_limiter: RateLimiter,
+    /// Held while a PIN attempt is checked and counted, so they run one at a time.
+    pin_attempts: tokio::sync::Mutex<()>,
     /// `scheme://host[:port]` of the public URL, for the origin check.
     origin: String,
     /// Cookies get `Secure` and the `__Host-` prefix when served over HTTPS.
@@ -93,6 +101,7 @@ impl AppState {
                 oidc,
                 pending: PendingLogins::default(),
                 login_limiter,
+                pin_attempts: tokio::sync::Mutex::new(()),
                 origin,
                 secure_cookies,
                 plugins: std::sync::OnceLock::new(),

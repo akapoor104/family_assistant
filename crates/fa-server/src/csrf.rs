@@ -8,6 +8,9 @@
 //! 2. if it carries a session cookie, also carry the session's token in the
 //!    `X-CSRF-Token` header (the page gets it from `GET /api/me`).
 //!
+//! The exception is `POST /api/pin/login`, which starts a session and may be
+//! sent with a stale cookie; it still needs the origin check.
+//!
 //! Same-site cookies are the third layer, set in [`crate::cookies`].
 
 use axum::extract::{Request, State};
@@ -21,6 +24,9 @@ use crate::{ApiError, AppState};
 
 /// Header carrying the token.
 pub const CSRF_HEADER: &str = "x-csrf-token";
+
+/// The one state-changing route that needs no token (see [`protect`]).
+const PIN_LOGIN_PATH: &str = "/api/pin/login";
 
 pub(crate) async fn protect(
     State(state): State<AppState>,
@@ -36,6 +42,11 @@ pub(crate) async fn protect(
     let headers = request.headers();
     if !same_origin(headers, &state.inner.origin) {
         return ApiError::Forbidden("cross_origin").into_response();
+    }
+    // PIN login starts a session, so a stale session cookie in the browser
+    // must not block it. The origin check above still applies.
+    if request.uri().path() == PIN_LOGIN_PATH {
+        return next.run(request).await;
     }
     if let Some(token) = token_from(headers, state.inner.secure_cookies) {
         let expected = csrf_token(&token);

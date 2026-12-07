@@ -98,6 +98,9 @@ pub struct ServerConfig {
     pub client_ip_header: Option<HeaderName>,
     /// Idle lifetime of a session; each use extends it.
     pub session_ttl: chrono::Duration,
+    /// Idle lifetime of a PIN session on an enrolled device (shorter, since
+    /// the device may be shared).
+    pub pin_session_ttl: chrono::Duration,
     /// Login rate limits.
     pub login_limits: LoginLimits,
     /// The family's time zone.
@@ -114,6 +117,7 @@ impl ServerConfig {
             google: None,
             client_ip_header: None,
             session_ttl: chrono::Duration::days(30),
+            pin_session_ttl: chrono::Duration::hours(4),
             login_limits: LoginLimits::default(),
             timezone: chrono_tz::Tz::UTC,
         }

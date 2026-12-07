@@ -7,15 +7,23 @@
 //! WP-0.3 provided the base: members, sessions and encrypted secrets. WP-0.7
 //! added consistent snapshots for backups. WP-1.2 adds the record store
 //! plugins use ([`Records`]), WP-1.6 the plugin registry state
-//! ([`Plugins`]). Files and the audit log arrive in later packages.
+//! ([`Plugins`]), WP-1.9 attachments ([`Files`]). WP-2.1 adds households,
+//! guardian links, delegate grants, enrolled devices and PIN state
+//! ([`Households`], [`Relations`], [`Delegations`], [`Devices`], [`Pins`]).
+//! The audit log arrives in a later package.
 
 mod crypto;
+mod delegations;
+mod devices;
 mod error;
 mod files;
 mod filter;
+mod households;
 mod members;
+mod pins;
 mod plugins;
 mod records;
+mod relations;
 mod secrets;
 mod sessions;
 mod snapshot;
@@ -29,17 +37,22 @@ use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 
 pub use crypto::{MASTER_KEY_LEN, MasterKey};
+pub use delegations::{Delegation, Delegations, NewDelegation};
+pub use devices::{Device, DeviceKind, DeviceToken, Devices, NewDevice};
 pub use error::StoreError;
 pub use files::{
     Files, MAX_FILE_BYTES, MAX_NAME_CHARS, NewFile, PENDING_HOURS, StoredFile, clean_name, sniff,
 };
 pub use filter::{Condition, DEFAULT_LIMIT, Dir, Filter, MAX_LIMIT, Op, OrderBy};
+pub use households::{Household, Households};
 pub use members::{Member, Members, NewMember};
+pub use pins::{PinState, Pins};
 pub use plugins::{InstalledPlugin, PluginVersion, Plugins, Switch, VersionState};
 pub use records::{
     MAX_BODY_BYTES, MAX_RECORDS_PER_COLLECTION, PutOptions, RawRecord, Record, RecordScope,
     Records, Visibility,
 };
+pub use relations::Relations;
 pub use secrets::Secrets;
 pub use sessions::{NewSession, Session, SessionToken, Sessions};
 pub use snapshot::{check_database, snapshot_database};
@@ -158,6 +171,36 @@ impl Store {
         Plugins::new(&self.pool)
     }
 
+    /// Households and their members.
+    #[must_use]
+    pub fn households(&self) -> Households<'_> {
+        Households::new(&self.pool)
+    }
+
+    /// Guardian links and the relationship questions other packages ask.
+    #[must_use]
+    pub fn relations(&self) -> Relations<'_> {
+        Relations::new(&self.pool)
+    }
+
+    /// Delegate grants.
+    #[must_use]
+    pub fn delegations(&self) -> Delegations<'_> {
+        Delegations::new(&self.pool)
+    }
+
+    /// Enrolled devices.
+    #[must_use]
+    pub fn devices(&self) -> Devices<'_> {
+        Devices::new(&self.pool)
+    }
+
+    /// PIN lockout state and the "PIN allowed" flag.
+    #[must_use]
+    pub fn pins(&self) -> Pins<'_> {
+        Pins::new(&self.pool)
+    }
+
     /// Closes all connections.
     pub async fn close(&self) {
         self.pool.close().await;
@@ -203,9 +246,15 @@ mod tests {
         assert_eq!(
             names,
             [
+                "delegations",
+                "devices",
                 "file_links",
                 "files",
+                "guardianships",
+                "household_members",
+                "households",
                 "members",
+                "pin_state",
                 "plugin_snapshot_records",
                 "plugin_snapshots",
                 "plugin_versions",

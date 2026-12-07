@@ -7,6 +7,7 @@
 #   sudo deploy/fa-cli.sh backup                # one backup now, then prune
 #   sudo deploy/fa-cli.sh restore --from FILE   # FILE must be inside FA_BACKUP_DIR
 #   sudo deploy/fa-cli.sh key restore           # master key file from the sheet
+#   sudo deploy/fa-cli.sh admin grant EMAIL     # make EMAIL an admin when every admin is locked out
 #   sudo deploy/fa-cli.sh --help
 #
 # Settings are read from deploy/.env (or FA_ENV_FILE); without it the

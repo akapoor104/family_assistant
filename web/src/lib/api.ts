@@ -27,9 +27,22 @@ export function getJson<T>(path: string): Promise<T> {
 	return send(path) as Promise<T>;
 }
 
+export interface NameRef {
+	id: string;
+	name: string;
+}
+
 export interface Me {
 	member: { id: string; name: string; role: 'admin' | 'adult' | 'child'; mode: string };
 	csrf_token: string;
+	/** The households the member belongs to. */
+	households?: NameRef[];
+	/** The children the member is a guardian of. */
+	children?: NameRef[];
+	/** Signed in with a PIN on an enrolled device. */
+	pin_session?: boolean;
+	/** ...and that device is shared: keep no offline copy. */
+	shared_device?: boolean;
 }
 
 let me: Promise<Me> | null = null;
@@ -49,6 +62,26 @@ export async function postJson<T>(path: string, body: unknown = {}): Promise<T> 
 	return send(path, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json', 'x-csrf-token': token },
+		body: JSON.stringify(body)
+	}) as Promise<T>;
+}
+
+/** `DELETE` with the cross-site token. */
+export async function deleteJson<T>(path: string): Promise<T> {
+	csrf ??= getMe().then((m) => m.csrf_token);
+	csrf.catch(() => (csrf = null));
+	const token = await csrf;
+	return send(path, { method: 'DELETE', headers: { 'x-csrf-token': token } }) as Promise<T>;
+}
+
+/**
+ * `POST` JSON with no session: for PIN sign-in, which starts the session.
+ * The server still checks the request's origin.
+ */
+export function postAnon<T>(path: string, body: unknown = {}): Promise<T> {
+	return send(path, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify(body)
 	}) as Promise<T>;
 }
@@ -88,6 +121,25 @@ export function explain(e: unknown): string {
 			return 'Only photos, PDF and plain text files can be attached.';
 		case 'conflict':
 			return 'That could not be done right now.';
+		case 'invalid_pin':
+			return 'That PIN is not right. Please try again.';
+		case 'locked':
+			return 'This profile is locked after too many wrong PINs. A parent can unlock it.';
+		case 'rate_limited':
+			return 'Too many tries. Please wait a minute.';
+		case 'guardian_only':
+			return 'Only a parent of this child can do that.';
+		case 'pin_not_allowed':
+			return 'An admin has not allowed a PIN for you yet.';
+		case 'adults_only':
+			return 'This is for adults.';
+		case 'recent_sign_in_required':
+		case 'google_sign_in_required':
+			return 'Please sign in with Google again, then try once more.';
+		case 'last_admin':
+			return 'There must always be at least one admin.';
+		case 'last_guardian':
+			return 'A child needs at least one parent linked.';
 		default:
 			return 'Something went wrong. Please try again.';
 	}

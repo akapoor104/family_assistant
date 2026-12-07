@@ -4,6 +4,7 @@
 //! Output meant for the admin goes to standard output; prompts go to
 //! standard error, so the recovery sheet can be piped to a printer.
 
+mod admin;
 mod archive;
 mod backup;
 mod fsutil;
@@ -100,6 +101,26 @@ enum Command {
     /// Plugin tasks: validate, test and install a plugin folder.
     #[command(subcommand)]
     Plugin(PluginCommand),
+    /// Family admin tasks, run from the server's console.
+    #[command(subcommand)]
+    Admin(AdminCommand),
+}
+
+#[derive(Subcommand)]
+enum AdminCommand {
+    /// Makes the member with this email an admin, adding them if they are not
+    /// a member yet. For when every admin is locked out. They then sign in
+    /// with Google as usual.
+    Grant {
+        /// The Google account email.
+        email: String,
+        /// The server's data folder.
+        #[arg(long, env = "FA_DATA_DIR", default_value = "./data")]
+        data_dir: PathBuf,
+        /// The master key file.
+        #[arg(long, env = "FA_MASTER_KEY_FILE")]
+        key_file: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -269,6 +290,18 @@ async fn run(command: Command) -> Result<()> {
             Ok(())
         }
         Command::Plugin(command) => run_plugin(command).await,
+        Command::Admin(AdminCommand::Grant {
+            email,
+            data_dir,
+            key_file,
+        }) => {
+            match admin::run(&data_dir, &key_file, &email).await? {
+                admin::Outcome::Created(id) => println!("added {email} as an admin ({id})"),
+                admin::Outcome::Promoted(id) => println!("{email} is now an admin ({id})"),
+                admin::Outcome::AlreadyAdmin(id) => println!("{email} is already an admin ({id})"),
+            }
+            Ok(())
+        }
     }
 }
 
