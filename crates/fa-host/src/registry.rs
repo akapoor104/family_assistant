@@ -328,11 +328,13 @@ impl Registry {
             return found;
         };
         let mut dirs: Vec<PathBuf> = Vec::new();
-        for p in plugins.flatten() {
+        // Names starting with a dot are staging or hidden folders.
+        let visible = |e: &std::fs::DirEntry| !e.file_name().to_string_lossy().starts_with('.');
+        for p in plugins.flatten().filter(visible) {
             let Ok(versions) = std::fs::read_dir(p.path()) else {
                 continue;
             };
-            for v in versions.flatten() {
+            for v in versions.flatten().filter(visible) {
                 if v.file_type().is_ok_and(|t| t.is_dir()) {
                     dirs.push(v.path());
                 }

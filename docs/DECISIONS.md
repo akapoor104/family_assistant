@@ -155,6 +155,14 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 92 | The watcher polls the plugins folder (`Registry::watch`, interval chosen by the server) instead of using file-system notifications. Folders that fail to load are retried on each scan | No new dependency; dropping a folder is rare and a few seconds' delay is fine |
 | 93 | The fake Google provider in `fa-server/tests/google_login.rs` generates its RSA keys during setup instead of inside its request handlers | Under load (the wasm tests running in parallel) key generation inside a request exceeded the server's 10 s HTTP timeout and failed every sign-in test |
 
+## Added 2026-12-06, during WP-1.8 (plugin CLI)
+
+| # | Decision | Reason |
+|---|---|---|
+| 94 | Installed versions live in `<FA_DATA_DIR>/plugins/<id>/<version>/` rather than a `plugins/installed/` folder beside the code. `fa-cli plugin install` copies `manifest.toml`, `plugin.wasm` and `assets/` (not sources or tests) into a `.staging-*` folder there and renames it into place; the registry ignores names starting with a dot | Backups already archive the whole data folder, so installed code is backed up and restored with the records whose hashes refer to it; the rename means the watcher never sees a half-copied folder |
+| 95 | `fa-cli plugin validate` loads the component in an in-memory host and renders every declared view (with empty params, in each mode it is offered in) and the summary; schema failures are errors, while a view refusing empty params is a note. It also checks scenario files against the scenario schema and that asset `.json` files parse. `plugin test` runs `fa_host::scenario` for each file in `tests/` | One host implementation for the server, the tests and the CLI |
+| 96 | The CLI does not build plugins; it finds the component as `plugin.wasm`, the workspace's `target/wasm32-wasip2/release/<crate>.wasm`, or `--wasm` | Building stays a plain `cargo` step |
+
 ## Open items
 
 | Item | Needed by |

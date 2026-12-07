@@ -218,15 +218,17 @@ An archetype is a pattern, not a base class: it tells an author which exports ma
 
 ## 8. Building and testing
 
-Planned commands (to be confirmed when the tooling lands in milestone M1):
+Commands (`fa-cli` is `cargo run -p fa-cli --` in a checkout):
 
 ```
-cp -r plugins/_template plugins/my-plugin
-cargo build -p my-plugin --target wasm32-wasip2 --release
-fa-cli plugin validate plugins/my-plugin        # manifest, exports, view samples against schemas
+cp -r plugins/_template plugins/my-plugin        # then add it to the workspace members
+cargo build -p fa-plugin-my-plugin --target wasm32-wasip2 --release
+fa-cli plugin validate plugins/my-plugin        # manifest, component, every view and the summary against the schemas
 fa-cli plugin test plugins/my-plugin            # runs the plugin's scenario files against an in-memory host
-fa-cli plugin install plugins/my-plugin         # copies into plugins/installed/, triggers hot-swap
+fa-cli plugin install plugins/my-plugin         # copies into <FA_DATA_DIR>/plugins/<id>/<version>/; the server picks it up
 ```
+
+The commands find the component as `plugin.wasm` in the folder, the workspace's release build, or the file given with `--wasm`. An installed version goes live once an admin approves any new permissions (DECISIONS 90, 94).
 
 **Scenario tests** are JSON files in `plugins/<id>/tests/`: a starting set of records, a sequence of calls (`action`, `handle-event`, `render`), and the expected records, tasks, events and view fragments. They run without a server, which keeps plugin work cheap to verify.
 

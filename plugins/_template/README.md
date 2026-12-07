@@ -36,10 +36,10 @@ Build and test:
 
 ```
 cargo build -p fa-plugin-my-plugin --target wasm32-wasip2 --release
+cargo run -p fa-cli -- plugin validate plugins/my-plugin
+cargo run -p fa-cli -- plugin test plugins/my-plugin
+cargo run -p fa-cli -- plugin install plugins/my-plugin --data-dir ./data
 ```
-
-Until `fa-cli plugin test` lands (WP-1.8), scenarios run through
-`fa_host::scenario::run_scenario`; see `crates/fa-host/tests/template.rs`.
 
 ## Using the decision table
 
