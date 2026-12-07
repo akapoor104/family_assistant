@@ -69,6 +69,20 @@ async fn world() -> World {
         .link_guardian(&mid(MOM), &mid(KID), t(NOW))
         .await
         .unwrap();
+    // The test plugin is on for everyone: a plugin's tasks show only then.
+    let plugin = fa_core::PluginId::parse("car-care").unwrap();
+    store
+        .enablement()
+        .make_available(&plugin, &mid(MOM), t(NOW))
+        .await
+        .unwrap();
+    for id in [MOM, DAD, KID, GRAN, STRANGER, "h_home"] {
+        store
+            .enablement()
+            .enable(&plugin, &Subject::parse(id).unwrap(), &mid(MOM), t(NOW))
+            .await
+            .unwrap();
+    }
     let tasks = Tasks::new(store, chrono_tz::America::New_York);
     tasks.attach_bus(rig.bus.clone());
     World { rig, tasks }
@@ -230,8 +244,8 @@ async fn sensitive_title_is_sealed_and_has_a_safe_public_title() {
     let task = get(&w, &id).await;
     assert_eq!(task.title, "Blood pressure check: 150/95");
     assert_eq!(outward_title(&task), "Health reminder");
-    assert_eq!(title_for(&task, &mid(MOM)), "Blood pressure check: 150/95");
-    assert_eq!(title_for(&task, &mid(DAD)), "Health reminder");
+    assert_eq!(title_for(&task, true), "Blood pressure check: 150/95");
+    assert_eq!(title_for(&task, false), "Health reminder");
 
     // No public title: the generic one.
     with_public.as_object_mut().unwrap().remove("public_title");
@@ -803,4 +817,42 @@ async fn reminders_use_the_outward_title_and_go_out_once() {
     let sent = spy.0.lock().unwrap().clone();
     assert_eq!(sent.last().unwrap().kind, ReminderKind::Request);
     assert_eq!(sent.last().unwrap().member, mid(GRAN));
+}
+
+#[tokio::test]
+async fn date_only_reminders_fire_at_eight_family_time_across_dst() {
+    let w = world().await;
+    let spy = Arc::new(Spy::default());
+    w.tasks.set_reminders(spy.clone());
+    let mom = mid(MOM);
+    // New York: EST (UTC-5) before 14 March 2027, EDT (UTC-4) from that day.
+    for (title, due) in [("Winter", "2027-01-10"), ("Spring", "2027-03-14")] {
+        w.tasks
+            .create_plain(&mom, &json!({ "title": title, "due": due }), t(NOW))
+            .await
+            .unwrap();
+    }
+    // Midnight and before 08:00 stay quiet; 08:00 EST is 13:00Z.
+    assert_eq!(
+        w.tasks.remind_due(t("2027-01-10T05:00:00Z")).await.unwrap(),
+        0
+    );
+    assert_eq!(
+        w.tasks.remind_due(t("2027-01-10T12:59:00Z")).await.unwrap(),
+        0
+    );
+    assert_eq!(
+        w.tasks.remind_due(t("2027-01-10T13:00:00Z")).await.unwrap(),
+        1
+    );
+    // The DST day: 08:00 EDT is 12:00Z, so 12:00Z fires and 11:59Z does not.
+    assert_eq!(
+        w.tasks.remind_due(t("2027-03-14T11:59:00Z")).await.unwrap(),
+        0
+    );
+    assert_eq!(
+        w.tasks.remind_due(t("2027-03-14T12:00:00Z")).await.unwrap(),
+        1
+    );
+    assert_eq!(spy.0.lock().unwrap().len(), 2);
 }

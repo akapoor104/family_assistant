@@ -24,7 +24,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use fa_bus::{Bucket, Scope, TaskError, Tasks, title_for};
-use fa_core::MemberId;
+use fa_core::{HouseholdId, MemberId, Subject};
 use fa_store::{Task, TaskState};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -61,15 +61,24 @@ fn api_error(e: TaskError) -> ApiError {
 struct Lens {
     viewer: MemberId,
     children: Vec<MemberId>,
+    /// Households the viewer is an adult of.
+    adult_households: Vec<HouseholdId>,
     names: HashMap<MemberId, String>,
 }
 
 impl Lens {
     async fn new(state: &AppState, viewer: &MemberId) -> Result<Self, ApiError> {
         let store = state.store();
+        let mut adult_households = Vec::new();
+        for h in store.relations().households_of(viewer).await? {
+            if store.relations().is_adult_of_household(viewer, &h).await? {
+                adult_households.push(h);
+            }
+        }
         Ok(Self {
             viewer: viewer.clone(),
             children: store.relations().children_of(viewer).await?,
+            adult_households,
             names: store
                 .members()
                 .list()
@@ -84,19 +93,32 @@ impl Lens {
         json!({ "id": id, "name": self.names.get(id).cloned().unwrap_or_default() })
     }
 
+    /// The task is the viewer's own: it belongs to them, or to a household
+    /// they are an adult of.
+    fn owns(&self, t: &Task) -> bool {
+        match &t.owner {
+            Subject::Member(m) => m == &self.viewer,
+            Subject::Household(h) => self.adult_households.contains(h),
+        }
+    }
+
     /// A task as the viewer sees it, with what they may do to it.
     fn view(&self, t: &Task) -> Value {
         let me = &self.viewer;
         let mine = &t.assignee == me;
+        let owns = self.owns(t);
+        // `source` names the plugin, so it goes only to those who see the
+        // real title of a sensitive task.
+        let source = (owns || !t.data_class.is_sensitive()).then_some(&t.source);
         json!({
             "id": t.id,
-            "title": title_for(t, me),
+            "title": title_for(t, owns),
             "state": t.state.as_str(),
             "due": t.due,
             "recurrence": t.recurrence,
             "severity": t.severity,
             "data_class": t.data_class,
-            "source": t.source,
+            "source": source,
             "assignee": self.person(&t.assignee),
             "approver": t.approver.as_ref().map(|a| self.person(a)),
             "requester": t.requester.as_ref().map(|a| self.person(a)),

@@ -366,10 +366,24 @@ async fn set(
                 "not_eligible",
             ));
         }
-        store
+        let newly = store
             .enablement()
             .enable(&id, &subject, &current.member.id, state.now())
             .await?;
+        // Only "on" is announced: an off plugin cannot receive an event.
+        if newly
+            && let Some(bus) = crate::plugin_api::plugins(&state)?.bus()
+            && let Err(e) = bus
+                .publish_core(
+                    "member.plugin.enabled",
+                    subject.clone(),
+                    fa_core::DataClass::Public,
+                    json!({ "plugin": id }),
+                )
+                .await
+        {
+            tracing::warn!(plugin, error = %e, "member.plugin.enabled was not published");
+        }
         tracing::info!(plugin, subject = %subject, by = %current.member.id, "plugin turned on");
         return Ok(Json(
             json!({ "plugin": id, "subject": subject, "on": true }),

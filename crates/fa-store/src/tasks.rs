@@ -174,6 +174,11 @@ const COLUMNS: &str = "id, owner, source, source_ref, occurrence, assignee, requ
     title, title_sealed, public_title, data_class, severity, due, anchor_due, recurrence, link, \
     state, external_calendar_id, reminded_at, completed_at, created_at, updated_at";
 
+/// A task counts only while its source is core or its plugin is on for the
+/// task's owner (CLAUDE.md rule 8). Stored data stays; it is just not shown.
+const SOURCE_ON: &str = "(tasks.source = 'core' OR EXISTS (SELECT 1 FROM plugin_enablement e \
+     WHERE e.plugin = tasks.source AND e.subject = tasks.owner))";
+
 fn aad(id: &str, owner: &str) -> Vec<u8> {
     format!("task\0{id}\0{owner}").into_bytes()
 }
@@ -352,7 +357,7 @@ impl<'a> Tasks<'a> {
 
     /// One task by id.
     pub async fn get(&self, id: &TaskId) -> Result<Option<Task>, StoreError> {
-        let sql = format!("SELECT {COLUMNS} FROM tasks WHERE id = ?");
+        let sql = format!("SELECT {COLUMNS} FROM tasks WHERE id = ? AND {SOURCE_ON}");
         Ok(self.fetch(&sql, &[id.as_str()]).await?.pop())
     }
 
@@ -409,8 +414,8 @@ impl<'a> Tasks<'a> {
             .collect::<Vec<_>>()
             .join(", ");
         let sql = format!(
-            "SELECT {COLUMNS} FROM tasks WHERE assignee IN ({marks}) OR approver = ? \
-             OR (source = 'core' AND owner = ?) ORDER BY created_at, id"
+            "SELECT {COLUMNS} FROM tasks WHERE (assignee IN ({marks}) OR approver = ? \
+             OR (source = 'core' AND owner = ?)) AND {SOURCE_ON} ORDER BY created_at, id"
         );
         let mut binds: Vec<&str> = vec![member.as_str()];
         binds.extend(children.iter().map(MemberId::as_str));
@@ -423,7 +428,7 @@ impl<'a> Tasks<'a> {
     pub async fn unreminded(&self) -> Result<Vec<Task>, StoreError> {
         let sql = format!(
             "SELECT {COLUMNS} FROM tasks WHERE state = 'open' AND reminded_at IS NULL \
-             AND due IS NOT NULL ORDER BY due, id"
+             AND due IS NOT NULL AND {SOURCE_ON} ORDER BY due, id"
         );
         self.fetch(&sql, &[]).await
     }
@@ -559,5 +564,47 @@ mod tests {
         // A second writer that still thinks it is open loses.
         assert!(!store.tasks().save(&t, TaskState::Open).await.unwrap());
         assert!(store.tasks().insert(&t).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_plugins_tasks_follow_its_switch() {
+        use fa_core::PluginId;
+        let store = store().await;
+        let plugin = PluginId::parse("chores").unwrap();
+        let me = MemberId::parse("m_a").unwrap();
+        let owner = Subject::parse("m_a").unwrap();
+        let mut t = task("tsk_p", DataClass::Personal);
+        t.source = "chores".into();
+        t.due = Some("2027-01-04".into());
+        store.tasks().insert(&t).await.unwrap();
+        let core = task("tsk_c", DataClass::Personal);
+        store.tasks().insert(&core).await.unwrap();
+        let ids = |v: Vec<Task>| v.into_iter().map(|t| t.id.to_string()).collect::<Vec<_>>();
+
+        // Off: hidden everywhere and never reminded; core tasks unaffected.
+        assert!(store.tasks().get(&t.id).await.unwrap().is_none());
+        assert_eq!(
+            ids(store.tasks().visible_to(&me, &[]).await.unwrap()),
+            ["tsk_c"]
+        );
+        assert!(store.tasks().unreminded().await.unwrap().is_empty());
+
+        let en = store.enablement();
+        en.make_available(&plugin, &me, now()).await.unwrap();
+        en.enable(&plugin, &owner, &me, now()).await.unwrap();
+        assert!(store.tasks().get(&t.id).await.unwrap().is_some());
+        assert_eq!(store.tasks().visible_to(&me, &[]).await.unwrap().len(), 2);
+        assert_eq!(ids(store.tasks().unreminded().await.unwrap()), ["tsk_p"]);
+
+        // Off and delete: the rows go; core tasks stay.
+        en.disable(&plugin, &owner).await.unwrap();
+        assert!(store.tasks().get(&t.id).await.unwrap().is_none());
+        en.erase(&plugin, &owner).await.unwrap();
+        en.enable(&plugin, &owner, &me, now()).await.unwrap();
+        assert!(store.tasks().get(&t.id).await.unwrap().is_none());
+        assert_eq!(
+            ids(store.tasks().visible_to(&me, &[]).await.unwrap()),
+            ["tsk_c"]
+        );
     }
 }

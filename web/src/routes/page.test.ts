@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mode } from '#lib/mode.svelte.ts';
-import { fakeFetch } from '#lib/test-fetch.ts';
+import { ME, fakeFetch } from '#lib/test-fetch.ts';
 import Home from './+page.svelte';
 import Settings from './settings/+page.svelte';
 
@@ -69,6 +69,29 @@ describe('Settings', () => {
 		mode.current = 'standard';
 		mode.load();
 		expect(mode.current).toBe('senior');
+	});
+
+	it('gives a child no mode picker, whatever their mode is called', async () => {
+		fakeFetch({
+			'GET /api/me': {
+				body: { member: { id: 'm_kit', name: 'Kit', role: 'child', mode: 'standard' }, csrf_token: 'tok' }
+			}
+		});
+		render(Settings);
+		await vi.waitFor(() => expect(screen.queryByRole('radio', { name: 'Senior' })).toBeNull());
+	});
+
+	it('goes back to the earlier mode when the server refuses the change', async () => {
+		const calls = fakeFetch({
+			'GET /api/me': ME,
+			'POST /api/members/m_ana/mode': { status: 403, body: { error: 'forbidden' } }
+		});
+		render(Settings);
+		await screen.findByRole('radio', { name: 'Senior' });
+		screen.getByRole('radio', { name: 'Senior' }).click();
+		flushSync();
+		await vi.waitFor(() => expect(calls.some((c) => c.path === '/api/members/m_ana/mode')).toBe(true));
+		await vi.waitFor(() => expect(mode.current).toBe('standard'));
 	});
 
 	it('ignores an unknown saved mode', () => {

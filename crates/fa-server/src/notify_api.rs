@@ -3,7 +3,7 @@
 //! member's item answers `404`.
 
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use fa_notify::{InboxPage, Notifier, NotifyError, Prefs, PushSubscription};
@@ -189,8 +189,17 @@ struct Keys {
 async fn subscribe(
     State(state): State<AppState>,
     current: CurrentSession,
+    headers: HeaderMap,
     Json(body): Json<SubscribeBody>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
+    // A shared tablet or a PIN session must not leave push registered for the
+    // next person to pick the device up (DESIGN_SPEC section 3).
+    let shared = crate::devices_api::device_from(&state, &headers)
+        .await?
+        .is_some_and(|d| d.kind == fa_store::DeviceKind::Shared);
+    if shared || current.session.google_auth_at.is_none() {
+        return Err(ApiError::Forbidden("shared_device"));
+    }
     let sub = PushSubscription {
         endpoint: body.endpoint,
         p256dh: body.keys.p256dh,

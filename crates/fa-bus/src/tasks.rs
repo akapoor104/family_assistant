@@ -208,6 +208,9 @@ impl std::fmt::Debug for Tasks {
     }
 }
 
+/// When a task due on a date (no time) is reminded, in the family time zone.
+const DATE_ONLY_REMINDER: chrono::NaiveTime = chrono::NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+
 /// The title that may leave the server: the real one unless the task is
 /// sensitive, then its public title or [`GENERIC_TITLE`].
 #[must_use]
@@ -221,13 +224,13 @@ pub fn outward_title(task: &Task) -> String {
     }
 }
 
-/// The title `viewer` sees on a screen: the real one for the assignee and the
-/// owner, the outward one for anyone else (an approver or a guardian does not
-/// get a sensitive title through this route).
+/// The title a viewer sees on a screen: the real one unless the task is
+/// sensitive and the viewer is not its owner (`is_owner`: the member it
+/// belongs to, or an adult of the household that owns it). Everyone else, the
+/// assignee, approver or guardian included, gets the outward title.
 #[must_use]
-pub fn title_for(task: &Task, viewer: &MemberId) -> String {
-    let own = &task.assignee == viewer || task.owner.as_str() == viewer.as_str();
-    if own || !task.data_class.is_sensitive() {
+pub fn title_for(task: &Task, is_owner: bool) -> String {
+    if is_owner || !task.data_class.is_sensitive() {
         task.title.clone()
     } else {
         outward_title(task)
@@ -319,10 +322,12 @@ impl Tasks {
             else {
                 continue;
             };
-            let reached = match due.time {
-                None => self.today(now) >= due.date,
-                Some(_) => due_instant(due, self.inner.timezone).is_some_and(|i| now >= i),
+            // A date-only due is reminded at 08:00 family time, not at midnight.
+            let at = crate::recurrence::Due {
+                time: due.time.or(Some(DATE_ONLY_REMINDER)),
+                ..due
             };
+            let reached = due_instant(at, self.inner.timezone).is_some_and(|i| now >= i);
             if !reached {
                 continue;
             }

@@ -117,7 +117,7 @@ impl World {
         self.notifier
             .subscribe_push(
                 &self.parent,
-                &valid_subscription("https://push.example.net/abc"),
+                &valid_subscription("https://fcm.googleapis.com/abc"),
                 "Phone",
             )
             .await
@@ -500,14 +500,14 @@ async fn preferences_and_subscriptions_are_validated() {
     prefs.quiet_hours.start = "bad".into();
     assert!(w.notifier.set_prefs(&w.parent, &prefs).await.is_err());
 
-    let mut bad = valid_subscription("http://push.example.net/x");
+    let mut bad = valid_subscription("http://fcm.googleapis.com/x");
     assert!(
         w.notifier
             .subscribe_push(&w.parent, &bad, "p")
             .await
             .is_err()
     );
-    bad = valid_subscription("https://push.example.net/x");
+    bad = valid_subscription("https://fcm.googleapis.com/x");
     bad.auth = "short".into();
     assert!(
         w.notifier
@@ -516,7 +516,7 @@ async fn preferences_and_subscriptions_are_validated() {
             .is_err()
     );
 
-    let good = valid_subscription("https://push.example.net/x");
+    let good = valid_subscription("https://fcm.googleapis.com/x");
     let a = w
         .notifier
         .subscribe_push(&w.parent, &good, "Phone")

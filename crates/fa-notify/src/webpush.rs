@@ -221,25 +221,33 @@ impl WebPushSender {
     }
 }
 
-/// An endpoint must be HTTPS to a named host, never an address literal or a
-/// local name, so a registered subscription cannot aim the server at the
-/// home network.
+/// Push services browsers use: an exact name, or any name under a suffix
+/// (matched on whole labels).
+const PUSH_HOSTS: &[&str] = &["fcm.googleapis.com"];
+const PUSH_SUFFIXES: &[&str] = &[
+    "push.services.mozilla.com",
+    "push.apple.com",
+    "notify.windows.com",
+];
+
+fn known_push_host(host: &str) -> bool {
+    PUSH_HOSTS.contains(&host)
+        || PUSH_SUFFIXES.iter().any(|s| {
+            host.strip_suffix(s)
+                .is_some_and(|rest| rest.len() > 1 && rest.ends_with('.'))
+        })
+}
+
+/// An endpoint must be HTTPS to a known push service. An allow-list, because
+/// a public name can resolve to a private address, so a registered
+/// subscription cannot aim the server at the home network.
 pub fn check_endpoint(endpoint: &str) -> Result<url::Url, &'static str> {
     let url = url::Url::parse(endpoint).map_err(|_| "endpoint is not a URL")?;
     if url.scheme() != "https" {
         return Err("endpoint must be https");
     }
     match url.host() {
-        Some(url::Host::Domain(d)) => {
-            let d = d.to_ascii_lowercase();
-            if d == "localhost"
-                || d.ends_with(".localhost")
-                || d.ends_with(".local")
-                || !d.contains('.')
-            {
-                return Err("endpoint host is not allowed");
-            }
-        }
+        Some(url::Host::Domain(d)) if known_push_host(&d.to_ascii_lowercase()) => {}
         _ => return Err("endpoint host is not allowed"),
     }
     if !url.username().is_empty() || url.password().is_some() {
@@ -360,6 +368,26 @@ mod tests {
         assert!(check_endpoint("https://localhost/x").is_err());
         assert!(check_endpoint("https://[::1]/x").is_err());
         assert!(check_endpoint("https://nas/x").is_err());
+        for ok in [
+            "https://updates.push.services.mozilla.com/wpush/v2/x",
+            "https://web.push.apple.com/x",
+            "https://db5.notify.windows.com/?token=x",
+            "https://FCM.googleapis.com/x",
+        ] {
+            assert!(check_endpoint(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "https://10.0.0.1.nip.io/x",
+            "https://router.lan/x",
+            "https://example.com/x",
+            "https://push.example.net/x",
+            "https://evilpush.apple.com.evil.net/x",
+            "https://notpush.apple.com/x",
+            "https://fcm.googleapis.com.evil.net/x",
+            "https://10.0.0.1/x",
+        ] {
+            assert!(check_endpoint(bad).is_err(), "{bad}");
+        }
         assert!(check_endpoint("https://u:p@fcm.googleapis.com/x").is_err());
     }
 

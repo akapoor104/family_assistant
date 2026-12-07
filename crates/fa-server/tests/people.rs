@@ -1501,3 +1501,45 @@ async fn me_lists_households_and_children() {
     assert_eq!(me.body["shared_device"], false);
     assert_eq!(me.body["member"]["role"], "admin");
 }
+
+#[tokio::test]
+async fn push_is_not_registered_from_a_shared_device_or_a_pin_session() {
+    let Family { env } = family().await;
+    let ana = env.sign_in("m_ana").await;
+    let device = env.enrol_shared(&ana).await;
+    let body =
+        json!({"endpoint": "https://fcm.googleapis.com/x", "keys": {"p256dh": "a", "auth": "b"}});
+    let path = "/api/notifications/push/subscriptions";
+
+    // A Google session in a browser enrolled as a shared device.
+    let on_tablet = Who {
+        cookie: format!("{}; {device}", ana.cookie),
+        csrf: ana.csrf.clone(),
+    };
+    let r = env.post(&on_tablet, path, body.clone()).await;
+    assert_eq!(
+        (r.status, r.body["error"].as_str()),
+        (StatusCode::FORBIDDEN, Some("shared_device"))
+    );
+
+    // A PIN session, even without the device cookie in the request.
+    env.post(
+        &ana,
+        "/api/members/m_ana/pin-allowed",
+        json!({"allowed": true}),
+    )
+    .await;
+    env.post(&ana, "/api/members/m_ana/pin", json!({"pin": "9999"}))
+        .await;
+    let ok = env.pin_login(&device, "m_ana", "9999").await;
+    let pin_ana = env.who_from_cookie(session_cookie(&ok)).await;
+    let r = env.post(&pin_ana, path, body.clone()).await;
+    assert_eq!(
+        (r.status, r.body["error"].as_str()),
+        (StatusCode::FORBIDDEN, Some("shared_device"))
+    );
+
+    // An ordinary Google session is not refused for this reason.
+    let r = env.post(&ana, path, body).await;
+    assert_ne!(r.body["error"].as_str(), Some("shared_device"));
+}
