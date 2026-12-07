@@ -163,6 +163,15 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 95 | `fa-cli plugin validate` loads the component in an in-memory host and renders every declared view (with empty params, in each mode it is offered in) and the summary; schema failures are errors, while a view refusing empty params is a note. It also checks scenario files against the scenario schema and that asset `.json` files parse. `plugin test` runs `fa_host::scenario` for each file in `tests/` | One host implementation for the server, the tests and the CLI |
 | 96 | The CLI does not build plugins; it finds the component as `plugin.wasm`, the workspace's `target/wasm32-wasip2/release/<crate>.wasm`, or `--wasm` | Building stays a plain `cargo` step |
 
+## Added 2026-12-06, during WP-1.5 (view renderer)
+
+| # | Decision | Reason |
+|---|---|---|
+| 97 | The renderer (`web/src/lib/view/`) is one `View` component taking a screen, a mode and handlers (`action`, `navigate`, optional `upload` and `fileUrl`); the page hosting it talks to the server. It sets the mode's CSS variables on its own wrapper, so several modes can be shown side by side. Status colours (`ok`, `attention`, `urgent`) are new palette tokens, held to 4.5:1 in every mode, and status is always also written as text | One renderer for every plugin; no mode names in components |
+| 98 | Mode rules in the renderer: `hide_in` hides components and fields; `simple_text` replaces a component's main text (page subtitle, section and card title, callout, empty and pending text, stat and progress note, field help, button label, interview step text) where the mode wants simple wording; money fields are not shown where the mode hides money; read-only modes (Hub) draw no forms, interviews or buttons, show checklists as ticks, confirm cards without buttons and files without links; lists, tables, checklists and timelines show the mode's items per screen, then "Show N more" (or "and N more" when read-only) | DESIGN_SPEC section 2 through tokens only |
+| 99 | Buttons with `confirm` ask inline rather than with a browser dialog; checklists tick at once and undo on failure; forms check required fields before sending and send only the fields shown, trimmed; interviews send `{step, values}` to `save_action` on each Next and every answer to `action` on Finish. Only https links are drawn for sources. The renderer never inserts HTML | Predictable, accessible behaviour; plugin text stays text |
+| 100 | The gallery (`/gallery`, linked from Settings) shows the contract's example screens in all four modes. The web app keeps copies of those examples, and a test fails if they drift from `schemas/examples/view/` | The Docker web build sees only `web/` |
+
 ## Open items
 
 | Item | Needed by |

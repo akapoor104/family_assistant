@@ -34,6 +34,9 @@ describe('mode tokens', () => {
 				expect(contrastRatio(p.muted, bg), `${m} muted`).toBeGreaterThanOrEqual(4.5);
 				expect(contrastRatio(p.accent, bg), `${m} accent`).toBeGreaterThanOrEqual(4.5);
 				expect(contrastRatio(p.border, bg), `${m} border`).toBeGreaterThanOrEqual(3);
+				for (const status of ['ok', 'attention', 'urgent'] as const) {
+					expect(contrastRatio(p[status], bg), `${m} ${status}`).toBeGreaterThanOrEqual(4.5);
+				}
 			}
 			expect(contrastRatio(p.onAccent, p.accent), `${m} on accent`).toBeGreaterThanOrEqual(4.5);
 		}

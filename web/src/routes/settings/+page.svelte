@@ -34,6 +34,11 @@
 	</ul>
 </section>
 
+<section class="card" aria-labelledby="authors-heading">
+	<h2 id="authors-heading">For plugin authors</h2>
+	<p><a href="/gallery">View gallery</a>: every screen component in every mode.</p>
+</section>
+
 <style>
 	section + section {
 		margin-top: calc(var(--fa-space) * 2);
