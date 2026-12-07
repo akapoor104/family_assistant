@@ -1,0 +1,9 @@
+{
+  "id": "evt_06",
+  "topic": "vehicle.service.due",
+  "owner": "h_home1",
+  "source": "car-care",
+  "data_class": "personal",
+  "at": "2027-03-01T07:00:00",
+  "payload": {}
+}

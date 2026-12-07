@@ -1,0 +1,245 @@
+/// The contract between the Family Assistant core and a plugin.
+///
+/// Contract version 0.1 (see `docs/PLUGIN_SDK.md` and `docs/DECISIONS.md`).
+/// A plugin states the contract it was built against in its manifest
+/// (`contract = "0.1"`); the host refuses versions it does not support.
+///
+/// Structured values cross the boundary as JSON strings, each described by
+/// a schema in `schemas/`. Only small, fixed things are WIT types.
+///
+/// This file is frozen: change it only through an entry in
+/// `docs/DECISIONS.md` (see CLAUDE.md, hard rule 1).
+package family:assistant@0.1.0;
+
+/// Types shared by the host services and the plugin exports.
+interface types {
+    /// How sensitive a piece of data is. Every `put`, `publish`, `decide`
+    /// call, task and notification carries one.
+    enum data-class {
+        /// May go anywhere, including hosted AI unchanged.
+        public,
+        /// About a person; redacted before any hosted service.
+        personal,
+        /// Financial or health data: encrypted at rest, never leaves the server.
+        sensitive,
+    }
+
+    /// Who is calling, about whom, and when. Built by the host for every call.
+    record ctx {
+        /// Member id (`m_...`) of who is acting, or `system` for events,
+        /// schedules and migrations.
+        viewer: string,
+        /// Member id (`m_...`) or household id (`h_...`) whose data this
+        /// call concerns. Every `store`, `files` and `peer` call is scoped to it.
+        subject: string,
+        /// The viewer's role: `admin`, `adult`, `child`, or `system`.
+        role: string,
+        /// The viewer's mode: `standard`, `kid`, `senior` or `hub`.
+        mode: string,
+        /// The current time, ISO 8601 with offset. Plugins have no other clock.
+        now: string,
+        /// IANA time zone name of the family, for example `America/Los_Angeles`.
+        timezone: string,
+    }
+
+    /// An event delivered to `handle-event` (`schemas/event.schema.json`).
+    record event {
+        /// `evt_...`; subscribers drop duplicates by id.
+        id: string,
+        /// For example `event.birthday.upcoming` or `schedule.car-care.daily`.
+        topic: string,
+        /// Member or household id the event concerns.
+        owner: string,
+        /// Plugin id that published it, or `core`.
+        source: string,
+        /// `public` or `personal`; events are never `sensitive`.
+        data-class: data-class,
+        /// Topic-specific JSON object.
+        payload: string,
+        /// When it happened, ISO 8601 with offset.
+        at: string,
+    }
+
+    /// Why a call failed. The string is a short message for the log; it must
+    /// not contain stored values.
+    variant error {
+        /// The input was malformed or failed validation.
+        invalid(string),
+        /// The manifest does not grant this, or the rules forbid it.
+        denied(string),
+        /// Not possible right now (budget, privacy, a service is down).
+        /// Plugins must have a fallback.
+        unavailable(string),
+        /// Anything else.
+        failed(string),
+    }
+}
+
+/// The plugin's own records for `ctx.subject` (`schemas/record.schema.json`).
+interface store {
+    use types.{data-class, error};
+
+    /// Options for `put`.
+    record put-options {
+        /// Must not be stricter than the manifest's `data_class_max`.
+        data-class: data-class,
+        /// Hidden from everyone but the subject (and the subject's guardians).
+        private: bool,
+        /// The record body's schema number, for `migrate`.
+        schema: u32,
+    }
+
+    /// One record as JSON (`record.schema.json`), or none.
+    get: func(collection: string, id: string) -> result<option<string>, error>;
+    /// Creates or replaces a record. `body` is a JSON object.
+    put: func(collection: string, id: string, body: string, opts: put-options) -> result<_, error>;
+    /// Deletes a record and its attachments. True if it existed.
+    delete: func(collection: string, id: string) -> result<bool, error>;
+    /// Records matching a filter (`store-filter.schema.json`), as a JSON array.
+    query: func(collection: string, filter: string) -> result<string, error>;
+}
+
+/// Publish events. The topic must be listed under `[events] publishes`.
+interface bus {
+    use types.{data-class, error};
+
+    /// Publishes a JSON object payload about `ctx.subject`. `sensitive` is
+    /// refused. Returns the event id.
+    publish: func(topic: string, payload: string, data-class: data-class) -> result<string, error>;
+}
+
+/// Tasks and reminders (`task-input.schema.json`, `task.schema.json`).
+interface tasks {
+    use types.{error};
+
+    /// Creates or updates the task with this `source_ref`. Returns its id.
+    upsert: func(task: string) -> result<string, error>;
+    /// Marks a task done (or awaiting approval when it has an approver).
+    complete: func(id: string) -> result<_, error>;
+    /// Removes a task this plugin created.
+    remove: func(id: string) -> result<_, error>;
+    /// This plugin's tasks for `ctx.subject` matching a filter
+    /// (`store-filter.schema.json`), as a JSON array.
+    %list: func(filter: string) -> result<string, error>;
+}
+
+/// Notifications. The host picks channels from the member's preferences.
+interface notify {
+    use types.{data-class, error};
+
+    /// How urgent a notification is.
+    enum severity {
+        info,
+        action-needed,
+        urgent,
+    }
+
+    /// Sends a notification to `ctx.subject` (or its household's adults).
+    /// `link` is a JSON link object (`task.schema.json#/$defs/link`) or empty.
+    /// A `sensitive` notification leaves the server only under a generic title.
+    send: func(severity: severity, title: string, body: string, link: option<string>, data-class: data-class) -> result<_, error>;
+}
+
+/// The decision ladder. Any call may return `unavailable`.
+interface decide {
+    use types.{data-class, error};
+
+    /// Evaluates a decision table from the plugin's `assets/`. JSON in, JSON out.
+    rules: func(table: string, input: string) -> result<string, error>;
+    /// Chooses one of `options`; answered in the call. `state` is JSON.
+    classify: func(question: string, options: list<string>, state: string, data-class: data-class) -> result<string, error>;
+    /// Queues text generation. Returns a request id (`req_...`); the answer
+    /// arrives later as a `decide.result` event. `opts` is JSON
+    /// (`decide-options.schema.json`).
+    generate: func(prompt: string, data-class: data-class, opts: string) -> result<string, error>;
+    /// Queues web research. Public or personal (redacted) questions only;
+    /// `sensitive` is refused. Answer arrives as `decide.result`.
+    research: func(question: string, data-class: data-class, opts: string) -> result<string, error>;
+}
+
+/// Another plugin's summary card for `ctx.subject`.
+interface peer {
+    use types.{error};
+
+    /// The summary card JSON (`summary-card.schema.json`), or none when the
+    /// peer is not enabled or consent does not allow it. The peer must be
+    /// listed under `[permissions] peers`.
+    summary: func(plugin-id: string) -> result<option<string>, error>;
+}
+
+/// Fetches from allow-listed hosts. Public data only.
+interface web {
+    use types.{error};
+
+    /// A request. Only `GET` and `POST`.
+    record request {
+        method: string,
+        url: string,
+        headers: list<tuple<string, string>>,
+        body: option<string>,
+    }
+
+    /// A response. Bodies are text; at most 2 MB.
+    record response {
+        status: u16,
+        headers: list<tuple<string, string>>,
+        body: string,
+    }
+
+    fetch: func(req: request) -> result<response, error>;
+}
+
+/// Diagnostic lines. Never sensitive data.
+interface log {
+    info: func(msg: string);
+    warn: func(msg: string);
+}
+
+/// Attachments uploaded to this plugin for `ctx.subject`.
+interface files {
+    use types.{error};
+
+    /// File reference JSON (`file-ref.schema.json`), or none.
+    info: func(id: string) -> result<option<string>, error>;
+    /// Extracted text, where the host can produce it locally; none otherwise.
+    text: func(id: string) -> result<option<string>, error>;
+    /// Deletes the file. True if it existed.
+    delete: func(id: string) -> result<bool, error>;
+}
+
+/// What a plugin is: the host services it may import and the functions it
+/// exports. Every import is present in the world; the manifest's
+/// `[permissions] services` decides which ones answer instead of `denied`.
+world plugin {
+    use types.{ctx, event, error};
+
+    import store;
+    import bus;
+    import tasks;
+    import notify;
+    import decide;
+    import peer;
+    import web;
+    import log;
+    import files;
+
+    /// A screen description (`view.schema.json`) for a member with Full access.
+    /// `params` is a JSON object.
+    export render: func(c: ctx, view: string, params: string) -> result<string, error>;
+    /// Runs an action. `payload` is a JSON object. Returns an action result
+    /// (`action-result.schema.json`).
+    export action: func(c: ctx, name: string, payload: string) -> result<string, error>;
+    /// A subscribed event, schedule, `decide.result` or `feedback.received`.
+    export handle-event: func(c: ctx, e: event) -> result<_, error>;
+    /// Intake text routed to this plugin (`intake-result.schema.json`).
+    export intake: func(c: ctx, text: string) -> result<string, error>;
+    /// A summary card (`summary-card.schema.json`) using only `safe_fields`.
+    export summary: func(c: ctx) -> result<string, error>;
+    /// A report section (`report-section.schema.json`) for a period such as
+    /// `2026-12`, `2026-Q4` or `2026`.
+    export report: func(c: ctx, period: string) -> result<string, error>;
+    /// Upgrades this subject's records written by `from-version`. Called once
+    /// per subject that has records, with viewer `system`, before the new
+    /// version goes live. A failure keeps the old version live.
+    export migrate: func(c: ctx, from-version: string) -> result<_, error>;
+}

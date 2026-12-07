@@ -1,0 +1,7 @@
+{
+  "ask": "Which car?",
+  "options": [
+    "Family car",
+    "Van"
+  ]
+}

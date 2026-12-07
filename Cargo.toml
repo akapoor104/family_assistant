@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/fa-core",
+    "crates/fa-contract",
     "crates/fa-store",
     "crates/fa-host",
     "crates/fa-bus",

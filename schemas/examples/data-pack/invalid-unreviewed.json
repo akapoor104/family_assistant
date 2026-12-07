@@ -1,0 +1,13 @@
+{
+  "format": "family-assistant/data-pack",
+  "pack": "us-federal-tax",
+  "applies_to": "2026",
+  "source": [
+    {
+      "title": "Publication",
+      "url": "https://example.org/p"
+    }
+  ],
+  "prepared_on": "2026-12-01",
+  "data": {}
+}

@@ -62,7 +62,7 @@ The manifest is validated against `schemas/manifest.schema.json`. Anything in `[
 
 ## 3. What a plugin exports
 
-Sketch of the contract (the final form is `wit/family-assistant.wit`). Structured values cross the boundary as JSON strings to keep the contract small and stable.
+Sketch of the contract. The final form is `wit/family-assistant.wit`, which differs in a few details listed in [DECISIONS.md](DECISIONS.md) entry 69. Structured values cross the boundary as JSON strings to keep the contract small and stable.
 
 ```wit
 package family:assistant@0.1.0;

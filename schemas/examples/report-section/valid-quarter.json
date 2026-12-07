@@ -1,0 +1,16 @@
+{
+  "period": "2026-Q4",
+  "title": "Vehicles",
+  "highlights": [
+    "Oil change done in October"
+  ],
+  "numbers": [
+    {
+      "label": "Services completed",
+      "value": "2"
+    }
+  ],
+  "next_steps": [
+    "Rotate tires by 3 March"
+  ]
+}

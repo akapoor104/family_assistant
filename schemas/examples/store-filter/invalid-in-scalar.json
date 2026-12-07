@@ -1,0 +1,9 @@
+{
+  "where": [
+    {
+      "field": "status",
+      "op": "in",
+      "value": "open"
+    }
+  ]
+}

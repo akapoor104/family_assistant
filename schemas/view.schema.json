@@ -1,0 +1,517 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/view.schema.json",
+  "title": "Screen description",
+  "description": "What render returns (PLUGIN_SDK section 5): a page built from a fixed component set, drawn by the shared renderer in the viewer's mode. Contract 0.1.",
+  "$ref": "#/$defs/page",
+  "$defs": {
+    "text": { "type": "string", "maxLength": 2000 },
+    "short_text": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "payload": { "description": "Sent to the action with the member's input.", "type": "object" },
+    "base": {
+      "description": "Properties every component accepts.",
+      "properties": {
+        "type": { "type": "string" },
+        "id": { "description": "Optional stable id, for tests and focus.", "type": "string", "pattern": "^[A-Za-z0-9_:.-]{1,64}$" },
+        "hide_in": {
+          "description": "Modes in which this component is not shown.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/mode" }
+        },
+        "simple_text": {
+          "description": "Simpler wording used in Kid and Senior modes in place of the main text.",
+          "type": "string",
+          "maxLength": 500
+        }
+      }
+    },
+    "component": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": ["page", "section", "card", "stat", "list", "table", "checklist", "timeline", "progress", "chart", "form", "button", "callout", "interview", "confirm", "empty", "file", "pending", "sources"]
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "page" } } }, "then": { "$ref": "#/$defs/page" } },
+        { "if": { "properties": { "type": { "const": "section" } } }, "then": { "$ref": "#/$defs/section" } },
+        { "if": { "properties": { "type": { "const": "card" } } }, "then": { "$ref": "#/$defs/card" } },
+        { "if": { "properties": { "type": { "const": "stat" } } }, "then": { "$ref": "#/$defs/stat" } },
+        { "if": { "properties": { "type": { "const": "list" } } }, "then": { "$ref": "#/$defs/list" } },
+        { "if": { "properties": { "type": { "const": "table" } } }, "then": { "$ref": "#/$defs/table" } },
+        { "if": { "properties": { "type": { "const": "checklist" } } }, "then": { "$ref": "#/$defs/checklist" } },
+        { "if": { "properties": { "type": { "const": "timeline" } } }, "then": { "$ref": "#/$defs/timeline" } },
+        { "if": { "properties": { "type": { "const": "progress" } } }, "then": { "$ref": "#/$defs/progress" } },
+        { "if": { "properties": { "type": { "const": "chart" } } }, "then": { "$ref": "#/$defs/chart" } },
+        { "if": { "properties": { "type": { "const": "form" } } }, "then": { "$ref": "#/$defs/form" } },
+        { "if": { "properties": { "type": { "const": "button" } } }, "then": { "$ref": "#/$defs/button" } },
+        { "if": { "properties": { "type": { "const": "callout" } } }, "then": { "$ref": "#/$defs/callout" } },
+        { "if": { "properties": { "type": { "const": "interview" } } }, "then": { "$ref": "#/$defs/interview" } },
+        { "if": { "properties": { "type": { "const": "confirm" } } }, "then": { "$ref": "#/$defs/confirm" } },
+        { "if": { "properties": { "type": { "const": "empty" } } }, "then": { "$ref": "#/$defs/empty" } },
+        { "if": { "properties": { "type": { "const": "file" } } }, "then": { "$ref": "#/$defs/file" } },
+        { "if": { "properties": { "type": { "const": "pending" } } }, "then": { "$ref": "#/$defs/pending" } },
+        { "if": { "properties": { "type": { "const": "sources" } } }, "then": { "$ref": "#/$defs/sources" } }
+      ]
+    },
+    "children": {
+      "type": "array",
+      "maxItems": 200,
+      "items": { "$ref": "#/$defs/component" }
+    },
+    "page": {
+      "description": "Root: title, optional subtitle, children.",
+      "type": "object",
+      "required": ["type", "title", "children"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "page" },
+        "title": { "$ref": "#/$defs/short_text" },
+        "subtitle": { "$ref": "#/$defs/text" },
+        "children": { "$ref": "#/$defs/children" }
+      },
+      "unevaluatedProperties": false
+    },
+    "section": {
+      "description": "Titled group.",
+      "type": "object",
+      "required": ["type", "title", "children"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "section" },
+        "title": { "$ref": "#/$defs/short_text" },
+        "children": { "$ref": "#/$defs/children" }
+      },
+      "unevaluatedProperties": false
+    },
+    "card": {
+      "description": "Boxed content with optional status colour.",
+      "type": "object",
+      "required": ["type", "children"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "card" },
+        "title": { "$ref": "#/$defs/short_text" },
+        "status": { "$ref": "common.schema.json#/$defs/status" },
+        "children": { "$ref": "#/$defs/children" }
+      },
+      "unevaluatedProperties": false
+    },
+    "stat": {
+      "description": "One number with a label and optional trend.",
+      "type": "object",
+      "required": ["type", "label", "value"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "stat" },
+        "label": { "$ref": "#/$defs/short_text" },
+        "value": { "type": ["string", "number"] },
+        "unit": { "type": "string", "maxLength": 20 },
+        "note": { "$ref": "#/$defs/text" },
+        "trend": { "enum": ["up", "down", "flat"] },
+        "status": { "$ref": "common.schema.json#/$defs/status" }
+      },
+      "unevaluatedProperties": false
+    },
+    "list": {
+      "description": "Rows of items; rows may open a view or carry buttons.",
+      "type": "object",
+      "required": ["type", "items"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "list" },
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "required": ["title"],
+            "properties": {
+              "id": { "type": "string", "maxLength": 128 },
+              "title": { "$ref": "#/$defs/short_text" },
+              "subtitle": { "$ref": "#/$defs/text" },
+              "note": { "$ref": "#/$defs/text" },
+              "status": { "$ref": "common.schema.json#/$defs/status" },
+              "view": { "$ref": "common.schema.json#/$defs/name" },
+              "params": { "type": "object" },
+              "actions": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/button" } }
+            },
+            "additionalProperties": false
+          }
+        },
+        "empty_text": { "$ref": "#/$defs/text" }
+      },
+      "unevaluatedProperties": false
+    },
+    "table": {
+      "description": "Columns and rows; rows may carry buttons.",
+      "type": "object",
+      "required": ["type", "columns", "rows"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "table" },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "required": ["key", "label"],
+            "properties": {
+              "key": { "$ref": "common.schema.json#/$defs/name" },
+              "label": { "$ref": "#/$defs/short_text" },
+              "align": { "enum": ["start", "end", "center"] }
+            },
+            "additionalProperties": false
+          }
+        },
+        "rows": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "required": ["cells"],
+            "properties": {
+              "cells": {
+                "type": "object",
+                "additionalProperties": { "type": ["string", "number", "null"] }
+              },
+              "actions": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/button" } }
+            },
+            "additionalProperties": false
+          }
+        },
+        "empty_text": { "$ref": "#/$defs/text" }
+      },
+      "unevaluatedProperties": false
+    },
+    "checklist": {
+      "description": "Tickable items. Ticking runs `action` with the payload plus `item` (the item id) and `checked`.",
+      "type": "object",
+      "required": ["type", "action", "items"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "checklist" },
+        "title": { "$ref": "#/$defs/short_text" },
+        "action": { "$ref": "common.schema.json#/$defs/name" },
+        "payload": { "$ref": "#/$defs/payload" },
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": ["id", "label", "checked"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "label": { "$ref": "#/$defs/short_text" },
+              "checked": { "type": "boolean" },
+              "note": { "$ref": "#/$defs/text" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "timeline": {
+      "description": "Dated items, past and upcoming.",
+      "type": "object",
+      "required": ["type", "items"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "timeline" },
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": ["date", "title"],
+            "properties": {
+              "date": {
+                "anyOf": [
+                  { "$ref": "common.schema.json#/$defs/date" },
+                  { "$ref": "common.schema.json#/$defs/timestamp" }
+                ]
+              },
+              "title": { "$ref": "#/$defs/short_text" },
+              "note": { "$ref": "#/$defs/text" },
+              "status": { "$ref": "common.schema.json#/$defs/status" },
+              "done": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "progress": {
+      "description": "Progress toward a goal.",
+      "type": "object",
+      "required": ["type", "label", "value", "max"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "progress" },
+        "label": { "$ref": "#/$defs/short_text" },
+        "value": { "type": "number", "minimum": 0 },
+        "max": { "type": "number", "exclusiveMinimum": 0 },
+        "unit": { "type": "string", "maxLength": 20 },
+        "note": { "$ref": "#/$defs/text" }
+      },
+      "unevaluatedProperties": false
+    },
+    "chart": {
+      "description": "A line, bar or donut chart from supplied series. A donut uses the first series only.",
+      "type": "object",
+      "required": ["type", "kind", "series"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "chart" },
+        "kind": { "enum": ["line", "bar", "donut"] },
+        "title": { "$ref": "#/$defs/short_text" },
+        "unit": { "type": "string", "maxLength": 20 },
+        "series": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": ["label", "points"],
+            "properties": {
+              "label": { "$ref": "#/$defs/short_text" },
+              "points": {
+                "type": "array",
+                "maxItems": 400,
+                "items": {
+                  "type": "object",
+                  "required": ["x", "y"],
+                  "properties": {
+                    "x": { "type": "string", "maxLength": 40 },
+                    "y": { "type": "number" }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "field": {
+      "description": "One form or interview field. The member's input is sent to the action under `name`.",
+      "type": "object",
+      "required": ["name", "label", "kind"],
+      "properties": {
+        "name": { "$ref": "common.schema.json#/$defs/name" },
+        "label": { "$ref": "#/$defs/short_text" },
+        "kind": { "enum": ["text", "number", "money", "date", "select", "toggle", "slider", "longtext", "upload"] },
+        "required": { "type": "boolean" },
+        "value": { "description": "Starting value.", "type": ["string", "number", "boolean", "null"] },
+        "placeholder": { "type": "string", "maxLength": 120 },
+        "help": { "$ref": "#/$defs/text" },
+        "options": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "required": ["value", "label"],
+            "properties": {
+              "value": { "type": "string", "maxLength": 128 },
+              "label": { "$ref": "#/$defs/short_text" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "step": { "type": "number", "exclusiveMinimum": 0 },
+        "max_length": { "type": "integer", "minimum": 1, "maximum": 20000 },
+        "accept": {
+          "description": "Upload only: allowed media types, within the host's limits.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z]+/[a-z0-9.+*-]+$" }
+        },
+        "data_class": {
+          "description": "Upload only: data class of the stored file. Defaults to personal.",
+          "$ref": "common.schema.json#/$defs/data_class"
+        },
+        "hide_in": { "type": "array", "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/mode" } },
+        "simple_text": { "type": "string", "maxLength": 500 }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "select" } } }, "then": { "required": ["options"] } },
+        { "if": { "properties": { "kind": { "const": "slider" } } }, "then": { "required": ["min", "max"] } }
+      ]
+    },
+    "form": {
+      "description": "Fields that submit to an action, with `payload` merged in.",
+      "type": "object",
+      "required": ["type", "action", "fields"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "form" },
+        "title": { "$ref": "#/$defs/short_text" },
+        "action": { "$ref": "common.schema.json#/$defs/name" },
+        "payload": { "$ref": "#/$defs/payload" },
+        "submit_label": { "$ref": "#/$defs/short_text" },
+        "fields": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "$ref": "#/$defs/field" } }
+      },
+      "unevaluatedProperties": false
+    },
+    "button": {
+      "description": "Runs an action, or opens a view of the same plugin.",
+      "type": "object",
+      "required": ["type", "label"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "button" },
+        "label": { "$ref": "#/$defs/short_text" },
+        "action": { "$ref": "common.schema.json#/$defs/name" },
+        "payload": { "$ref": "#/$defs/payload" },
+        "view": { "$ref": "common.schema.json#/$defs/name" },
+        "params": { "type": "object" },
+        "style": { "enum": ["primary", "secondary", "danger"] },
+        "confirm": { "description": "Ask this question before running the action.", "type": "string", "maxLength": 200 }
+      },
+      "oneOf": [
+        { "required": ["action"], "not": { "required": ["view"] } },
+        { "required": ["view"], "not": { "required": ["action"] } }
+      ],
+      "unevaluatedProperties": false
+    },
+    "callout": {
+      "description": "Info, tip, warning or disclaimer text.",
+      "type": "object",
+      "required": ["type", "kind", "text"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "callout" },
+        "kind": { "enum": ["info", "tip", "warning", "disclaimer"] },
+        "title": { "$ref": "#/$defs/short_text" },
+        "text": { "$ref": "#/$defs/text" }
+      },
+      "unevaluatedProperties": false
+    },
+    "interview": {
+      "description": "A multi-step question flow. Each step's answers are sent to `save_action` (if given) so progress survives; the last step submits everything to `action`.",
+      "type": "object",
+      "required": ["type", "action", "steps"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "interview" },
+        "title": { "$ref": "#/$defs/short_text" },
+        "action": { "$ref": "common.schema.json#/$defs/name" },
+        "save_action": { "$ref": "common.schema.json#/$defs/name" },
+        "payload": { "$ref": "#/$defs/payload" },
+        "values": { "description": "Answers saved so far, by field name.", "type": "object" },
+        "start_step": { "type": "string", "maxLength": 64 },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "type": "object",
+            "required": ["id", "title", "fields"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+              "title": { "$ref": "#/$defs/short_text" },
+              "text": { "$ref": "#/$defs/text" },
+              "simple_text": { "type": "string", "maxLength": 500 },
+              "fields": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "$ref": "#/$defs/field" } }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "confirm": {
+      "description": "Intake confirmation card: what will be saved, a confirm button that runs `action`, and an edit link.",
+      "type": "object",
+      "required": ["type", "title", "lines", "action"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "confirm" },
+        "title": { "$ref": "#/$defs/short_text" },
+        "lines": { "type": "array", "maxItems": 20, "items": { "$ref": "common.schema.json#/$defs/label_value" } },
+        "action": { "$ref": "common.schema.json#/$defs/name" },
+        "payload": { "$ref": "#/$defs/payload" },
+        "confirm_label": { "$ref": "#/$defs/short_text" },
+        "edit": {
+          "type": "object",
+          "required": ["view"],
+          "properties": {
+            "view": { "$ref": "common.schema.json#/$defs/name" },
+            "params": { "type": "object" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "empty": {
+      "description": "Friendly empty state with a first action.",
+      "type": "object",
+      "required": ["type", "title"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "empty" },
+        "title": { "$ref": "#/$defs/short_text" },
+        "text": { "$ref": "#/$defs/text" },
+        "button": { "$ref": "#/$defs/button" }
+      },
+      "unevaluatedProperties": false
+    },
+    "file": {
+      "description": "A stored attachment: name, type, open and (optionally) delete.",
+      "type": "object",
+      "required": ["type", "file"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "file" },
+        "file": {
+          "type": "object",
+          "required": ["id", "name", "type", "size"],
+          "properties": {
+            "id": { "$ref": "common.schema.json#/$defs/file_id" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+            "type": { "type": "string", "maxLength": 100 },
+            "size": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": true
+        },
+        "delete_action": { "$ref": "common.schema.json#/$defs/name" },
+        "payload": { "$ref": "#/$defs/payload" }
+      },
+      "unevaluatedProperties": false
+    },
+    "pending": {
+      "description": "\"Working on it\" placeholder for an asynchronous result.",
+      "type": "object",
+      "required": ["type"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "pending" },
+        "text": { "$ref": "#/$defs/text" },
+        "request": { "$ref": "common.schema.json#/$defs/request_id" }
+      },
+      "unevaluatedProperties": false
+    },
+    "sources": {
+      "description": "Links backing a research answer.",
+      "type": "object",
+      "required": ["type", "items"],
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "sources" },
+        "title": { "$ref": "#/$defs/short_text" },
+        "items": { "type": "array", "maxItems": 50, "items": { "$ref": "common.schema.json#/$defs/source_link" } }
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}

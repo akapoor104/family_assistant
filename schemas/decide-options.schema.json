@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/decide-options.schema.json",
+  "title": "decide options",
+  "description": "The `opts` JSON of decide.generate and decide.research. `{}` is valid. Contract 0.1.",
+  "type": "object",
+  "properties": {
+    "tag": {
+      "description": "Any short string the plugin chooses; returned with the result.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_:.-]*$"
+    },
+    "quality": {
+      "description": "generate only. `high` allows a cloud model for public or redacted text while budget remains.",
+      "enum": ["standard", "high"],
+      "default": "standard"
+    },
+    "max_words": { "type": "integer", "minimum": 1, "maximum": 2000 }
+  },
+  "additionalProperties": false
+}

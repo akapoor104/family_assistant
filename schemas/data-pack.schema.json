@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/data-pack.schema.json",
+  "title": "Data pack",
+  "description": "A file of yearly or reference figures in a plugin's assets/ (DATA_FORMATS section 7). The host refuses a pack without a source and a reviewer. Contract 0.1.",
+  "type": "object",
+  "required": ["format", "pack", "applies_to", "source", "prepared_on", "reviewed_by", "reviewed_on", "data"],
+  "properties": {
+    "format": { "const": "family-assistant/data-pack" },
+    "pack": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
+    "applies_to": {
+      "description": "The year, or the year range (2026-2027), the figures apply to.",
+      "type": "string",
+      "pattern": "^\\d{4}(-\\d{4})?$"
+    },
+    "source": {
+      "description": "The official publications the figures come from.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "common.schema.json#/$defs/source_link" }
+    },
+    "prepared_on": { "$ref": "common.schema.json#/$defs/date" },
+    "reviewed_by": {
+      "description": "The person who checked the figures against the sources.",
+      "$ref": "common.schema.json#/$defs/member_id"
+    },
+    "reviewed_on": { "$ref": "common.schema.json#/$defs/date" },
+    "data": { "type": "object" }
+  },
+  "additionalProperties": false
+}

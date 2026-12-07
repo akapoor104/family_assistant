@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/record.schema.json",
+  "title": "Record",
+  "description": "What store.get and store.query return (DATA_FORMATS section 3). The plugin supplies collection, id, body and options; the host fills in the rest. Contract 0.1.",
+  "type": "object",
+  "required": ["plugin", "collection", "id", "subject", "data_class", "private", "schema", "body", "created_at", "updated_at"],
+  "properties": {
+    "plugin": { "$ref": "common.schema.json#/$defs/plugin_id" },
+    "collection": { "$ref": "common.schema.json#/$defs/name" },
+    "id": { "$ref": "common.schema.json#/$defs/record_id" },
+    "subject": { "$ref": "common.schema.json#/$defs/subject" },
+    "data_class": { "$ref": "common.schema.json#/$defs/data_class" },
+    "private": { "type": "boolean" },
+    "schema": { "type": "integer", "minimum": 1 },
+    "body": { "type": "object" },
+    "created_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "updated_at": { "$ref": "common.schema.json#/$defs/timestamp" }
+  },
+  "additionalProperties": false
+}

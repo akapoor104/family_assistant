@@ -1,0 +1,9 @@
+{
+  "id": "fb_02",
+  "plugin": "career-skill-coach",
+  "view": "plan",
+  "subject": "m_kid1",
+  "from": "m_parent1",
+  "kind": "cheer",
+  "at": "2026-12-06T10:00:00Z"
+}

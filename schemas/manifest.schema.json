@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/manifest.schema.json",
+  "title": "Plugin manifest",
+  "description": "A plugin's manifest.toml, read as JSON (PLUGIN_SDK section 2). Contract 0.1.",
+  "type": "object",
+  "required": ["id", "contract", "name", "version", "family", "archetypes", "audience", "scope", "description", "permissions"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/plugin_id" },
+    "contract": {
+      "description": "Contract version the plugin was built against, MAJOR.MINOR.",
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "version": { "$ref": "common.schema.json#/$defs/semver" },
+    "family": {
+      "description": "Plugin family from PLUGIN_CATALOG section 1.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$"
+    },
+    "archetypes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": ["tracker", "scheduler", "reminder", "planner", "coach", "advisor", "shopper", "recommender", "monitor", "reporter"]
+      }
+    },
+    "audience": { "enum": ["everyone", "adults", "guardian-managed"] },
+    "scope": {
+      "description": "Who owns this plugin's data, and so what ctx.subject is.",
+      "enum": ["member", "household", "both"]
+    },
+    "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "permissions": {
+      "type": "object",
+      "required": ["services", "data_class_max"],
+      "properties": {
+        "services": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["store", "bus", "tasks", "notify", "decide", "peer", "web", "log", "files"] }
+        },
+        "web_hosts": {
+          "description": "Host names the web service may reach. No schemes, paths or ports.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/host" }
+        },
+        "web_credentials": {
+          "description": "Stored secrets the host attaches to requests for a host; the plugin never sees them.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["host", "secret"],
+            "properties": {
+              "host": { "$ref": "#/$defs/host" },
+              "secret": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "data_class_max": { "$ref": "common.schema.json#/$defs/data_class" },
+        "decide": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["rules", "classify", "generate", "research"] }
+        },
+        "peers": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/plugin_id" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "events": {
+      "type": "object",
+      "properties": {
+        "publishes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/topic" }
+        },
+        "subscribes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/topic" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "schedules": {
+      "description": "Each fires the event `schedule.<id>.<name>`, which must be listed under subscribes.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "every"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "every": {
+            "description": "Interval: a number and a unit (m minutes, h hours, d days, w weeks). At least 15m.",
+            "type": "string",
+            "pattern": "^[1-9]\\d{0,3}(m|h|d|w)$"
+          },
+          "at": {
+            "description": "Local time of day (family time zone) for intervals of a day or more.",
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "intents": {
+      "description": "Used by intake routing.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "examples": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+          "keywords": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 60 } }
+        },
+        "additionalProperties": false
+      }
+    },
+    "views": {
+      "description": "The views render accepts. The first is the plugin's home view.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "title"],
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/name" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+          "hide_in": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "$ref": "common.schema.json#/$defs/mode" }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "safe_fields": {
+          "description": "What Summary-level sharing may show.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/name" }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "host": {
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+    }
+  }
+}

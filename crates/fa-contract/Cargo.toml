@@ -1,0 +1,24 @@
+[package]
+name = "fa-contract"
+description = "The plugin contract in code: embedded WIT and JSON Schemas, validators, and the typed manifest."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fa-core = { version = "0.1.0", path = "../fa-core" }
+jsonschema = { version = "0.64.1", default-features = false }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.155"
+thiserror = "2.0.21"
+toml = "1.2.3"
+
+[dev-dependencies]
+serde_yaml_ng = "0.10.0"
+wit-parser = "0.263.0"

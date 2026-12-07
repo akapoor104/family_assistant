@@ -1,0 +1,9 @@
+{
+  "id": "evt_04",
+  "topic": "finance.plan.updated",
+  "owner": "h_home1",
+  "source": "retirement-tax-planner",
+  "data_class": "sensitive",
+  "at": "2026-12-06T07:00:00Z",
+  "payload": {}
+}

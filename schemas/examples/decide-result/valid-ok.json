@@ -1,0 +1,12 @@
+{
+  "request": "req_01J",
+  "tag": "gift-ideas:b_42",
+  "ok": true,
+  "text": "...",
+  "sources": [
+    {
+      "title": "Guide",
+      "url": "https://example.org/g"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "name": "first use",
+  "ctx": {
+    "viewer": "m_test",
+    "subject": "m_test"
+  },
+  "records": [
+    {
+      "collection": "notes",
+      "id": "n1",
+      "body": {
+        "text": "hi"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "call": "render",
+      "view": "home",
+      "expect": {
+        "contains": [
+          {
+            "type": "list"
+          }
+        ]
+      }
+    },
+    {
+      "call": "action",
+      "name": "add",
+      "payload": {
+        "text": "milk"
+      },
+      "expect": {
+        "result": {
+          "ok": true
+        },
+        "records": [
+          {
+            "collection": "notes",
+            "id": "n2"
+          }
+        ],
+        "events": []
+      }
+    },
+    {
+      "call": "handle_event",
+      "event": {
+        "topic": "schedule.notes.daily"
+      }
+    },
+    {
+      "call": "summary",
+      "expect": {
+        "result": {
+          "status": "ok"
+        }
+      }
+    },
+    {
+      "call": "migrate",
+      "from": "0.1.0"
+    }
+  ],
+  "expect": {
+    "record_count": 2
+  }
+}

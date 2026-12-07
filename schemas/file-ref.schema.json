@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/file-ref.schema.json",
+  "title": "File reference",
+  "description": "What an action receives for an upload field, and what files.info returns (DATA_FORMATS section 8). At most 20 MB; images, PDF and plain text only. Contract 0.1.",
+  "type": "object",
+  "required": ["id", "name", "type", "size", "data_class", "uploaded_by", "at"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/file_id" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+    "type": {
+      "type": "string",
+      "enum": ["image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "application/pdf", "text/plain"]
+    },
+    "size": { "type": "integer", "minimum": 0, "maximum": 20971520 },
+    "data_class": { "$ref": "common.schema.json#/$defs/data_class" },
+    "uploaded_by": { "$ref": "common.schema.json#/$defs/member_id" },
+    "at": { "$ref": "common.schema.json#/$defs/timestamp" }
+  },
+  "additionalProperties": false
+}

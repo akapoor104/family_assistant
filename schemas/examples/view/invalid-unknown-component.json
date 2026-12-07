@@ -1,0 +1,7 @@
+{
+  "type": "page",
+  "title": "Bad",
+  "children": [
+    { "type": "html", "content": "<script>alert(1)</script>" }
+  ]
+}

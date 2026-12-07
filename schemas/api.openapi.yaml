@@ -1,0 +1,403 @@
+openapi: 3.1.0
+info:
+  title: Family Assistant web API
+  version: "0.1"
+  description: |
+    The API between the web app and fa-server. Contract 0.1, frozen with
+    `wit/` and the other files in `schemas/` (DECISIONS 30).
+
+    Conventions:
+
+    - Every `/api/*` route except `/api/health` needs a session cookie
+      (`fa_session`, or `__Host-fa_session` over HTTPS). Without one the answer
+      is `401 {"error": "unauthorized"}`.
+    - Every request other than GET and HEAD that carries a session must send
+      the token from `GET /api/me` in `X-CSRF-Token`, and an `Origin` equal to
+      the public URL's origin (or `Sec-Fetch-Site: same-origin` when there is
+      no `Origin`). Otherwise `403 {"error": "csrf"}`.
+    - Errors are `{"error": "<code>"}` with a short, stable code. Details go to
+      the server log only.
+    - Responses carry `Cache-Control: no-store`.
+    - `subject` is a member id (`m_...`) or a household id (`h_...`). When it
+      is omitted the viewer is the subject.
+    - A plugin, view or subject the viewer may not see is answered `404`, the
+      same as one that does not exist, so nothing is revealed.
+    - Routes for members, households, consent, tasks, inbox and the rest are
+      added by the packages that build them (M2 onward), as additions to this
+      file; additions do not change the contract version.
+servers:
+  - url: /
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: fa_session
+  parameters:
+    plugin:
+      name: plugin
+      in: path
+      required: true
+      schema: { $ref: "common.schema.json#/$defs/plugin_id" }
+    subject:
+      name: subject
+      in: query
+      required: false
+      description: Whose data. Defaults to the viewer.
+      schema: { $ref: "common.schema.json#/$defs/subject" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: |
+            One of: unauthorized, csrf, forbidden, not_admin, not_found,
+            rate_limited, invalid, too_large, unsupported_type,
+            plugin_failed, plugin_suspended, plugin_timeout, conflict,
+            internal, and the `unavailable` family (`google_not_configured`,
+            `database_unavailable`).
+      additionalProperties: false
+    Me:
+      type: object
+      required: [member, csrf_token]
+      properties:
+        member:
+          type: object
+          required: [id, name, role, mode]
+          properties:
+            id: { $ref: "common.schema.json#/$defs/member_id" }
+            name: { type: string }
+            role: { $ref: "common.schema.json#/$defs/role" }
+            mode: { $ref: "common.schema.json#/$defs/mode" }
+        csrf_token:
+          type: string
+          description: Send back in `X-CSRF-Token`.
+    PluginInfo:
+      type: object
+      required: [id, name, version, family, scope, description, views]
+      properties:
+        id: { $ref: "common.schema.json#/$defs/plugin_id" }
+        name: { type: string }
+        version: { $ref: "common.schema.json#/$defs/semver" }
+        family: { type: string }
+        scope: { enum: [member, household, both] }
+        description: { type: string }
+        views:
+          type: array
+          description: The first view is the plugin's home view.
+          items:
+            type: object
+            required: [id, title]
+            properties:
+              id: { $ref: "common.schema.json#/$defs/name" }
+              title: { type: string }
+              hide_in:
+                type: array
+                items: { $ref: "common.schema.json#/$defs/mode" }
+    ViewResponse:
+      type: object
+      required: [plugin, version, subject, level]
+      properties:
+        plugin: { $ref: "common.schema.json#/$defs/plugin_id" }
+        version: { $ref: "common.schema.json#/$defs/semver" }
+        subject: { $ref: "common.schema.json#/$defs/subject" }
+        level:
+          enum: [full, summary]
+          description: Full gives `screen`; Summary gives `summary` only.
+        screen: { $ref: "view.schema.json" }
+        summary: { $ref: "summary-card.schema.json" }
+    ActionRequest:
+      type: object
+      properties:
+        payload:
+          type: object
+          description: The form values and the component's `payload`, merged.
+      additionalProperties: false
+    ActionResponse:
+      type: object
+      required: [plugin, version, subject, result]
+      properties:
+        plugin: { $ref: "common.schema.json#/$defs/plugin_id" }
+        version: { $ref: "common.schema.json#/$defs/semver" }
+        subject: { $ref: "common.schema.json#/$defs/subject" }
+        result: { $ref: "action-result.schema.json" }
+    SummaryResponse:
+      type: object
+      required: [plugin, subject, summary]
+      properties:
+        plugin: { $ref: "common.schema.json#/$defs/plugin_id" }
+        subject: { $ref: "common.schema.json#/$defs/subject" }
+        summary: { $ref: "summary-card.schema.json" }
+    PluginVersion:
+      type: object
+      required: [version, state, contract, installed_at]
+      properties:
+        version: { $ref: "common.schema.json#/$defs/semver" }
+        state:
+          enum: [pending_approval, ready, active, previous, failed, retired]
+          description: |
+            pending_approval: asks for permissions the live version lacks.
+            ready: approved, waiting to be switched in.
+            active: the live version.
+            previous: kept for rollback.
+            failed: refused at install or its migrate failed (see `error`).
+            retired: older versions no longer kept for rollback.
+        contract: { type: string }
+        installed_at: { $ref: "common.schema.json#/$defs/timestamp" }
+        new_permissions:
+          type: array
+          description: Permissions this version asks for that the live one does not have.
+          items: { type: string }
+        error: { type: string }
+    AdminPlugin:
+      type: object
+      required: [id, name, state, versions]
+      properties:
+        id: { $ref: "common.schema.json#/$defs/plugin_id" }
+        name: { type: string }
+        live_version:
+          anyOf:
+            - $ref: "common.schema.json#/$defs/semver"
+            - type: "null"
+        state: { enum: [active, pending_approval, suspended, disabled, none] }
+        versions:
+          type: array
+          items: { $ref: "#/components/schemas/PluginVersion" }
+    RollbackPreview:
+      type: object
+      required: [plugin, from, to, records_lost]
+      properties:
+        plugin: { $ref: "common.schema.json#/$defs/plugin_id" }
+        from: { $ref: "common.schema.json#/$defs/semver" }
+        to: { $ref: "common.schema.json#/$defs/semver" }
+        records_lost:
+          type: integer
+          minimum: 0
+          description: Records saved or changed since the upgrade, which rollback discards.
+security:
+  - session: []
+paths:
+  /auth/google/start:
+    get:
+      summary: Start Google sign-in
+      security: []
+      description: Rate limited per client address. Redirects to Google with state, nonce and PKCE.
+      responses:
+        "303": { description: Redirect to Google. Sets the login cookie. }
+        "429": { description: Rate limited., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: Google sign-in not configured., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /auth/google/callback:
+    get:
+      summary: Finish Google sign-in
+      security: []
+      description: |
+        On success sets a fresh session cookie and redirects to `/`. On failure
+        redirects to `/?login_error=cancelled|expired|not_allowed|failed`.
+      responses:
+        "303": { description: Redirect to the web app. }
+        "429": { description: Rate limited., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /auth/logout:
+    post:
+      summary: Sign out
+      description: Ends the session and sends `Clear-Site-Data` for cache and storage.
+      responses:
+        "204": { description: Signed out. }
+  /api/health:
+    get:
+      summary: Health check
+      security: []
+      responses:
+        "200":
+          description: The database answers.
+          content: { application/json: { schema: { type: object, properties: { status: { const: ok } } } } }
+        "503":
+          description: The database does not answer.
+          content: { application/json: { schema: { type: object, properties: { status: { const: unavailable } } } } }
+  /api/me:
+    get:
+      summary: The signed-in member
+      responses:
+        "200": { description: The member and the CSRF token., content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "401": { description: Not signed in., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/plugins:
+    get:
+      summary: Plugins the viewer can use
+      description: Active plugins enabled for the viewer. A disabled or suspended plugin is not listed.
+      responses:
+        "200":
+          description: The plugins.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plugins]
+                properties:
+                  plugins: { type: array, items: { $ref: "#/components/schemas/PluginInfo" } }
+  /api/plugins/{plugin}/view/{view}:
+    get:
+      summary: Open a plugin view
+      description: |
+        The server decides the viewer's level for the subject. Full calls the
+        plugin's `render`; Summary calls `summary`; Private is `404`.
+      parameters:
+        - $ref: "#/components/parameters/plugin"
+        - name: view
+          in: path
+          required: true
+          schema: { $ref: "common.schema.json#/$defs/name" }
+        - $ref: "#/components/parameters/subject"
+        - name: params
+          in: query
+          required: false
+          description: View parameters as a JSON object, URL-encoded. Defaults to `{}`.
+          schema: { type: string, maxLength: 4096 }
+      responses:
+        "200": { description: The screen or summary., content: { application/json: { schema: { $ref: "#/components/schemas/ViewResponse" } } } }
+        "400": { description: "`invalid`: bad params, or the plugin refused them.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such plugin, view or subject for this viewer., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "502": { description: "`plugin_failed` or `plugin_timeout`: the plugin call failed; show an error card.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: "`plugin_suspended`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/plugins/{plugin}/action/{action}:
+    post:
+      summary: Run a plugin action
+      description: |
+        The viewer must be allowed to act for the subject (ARCHITECTURE 5.2).
+        Calls the plugin's `action` with the payload.
+      parameters:
+        - $ref: "#/components/parameters/plugin"
+        - name: action
+          in: path
+          required: true
+          schema: { $ref: "common.schema.json#/$defs/name" }
+        - $ref: "#/components/parameters/subject"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ActionRequest" } } }
+      responses:
+        "200": { description: The action's result., content: { application/json: { schema: { $ref: "#/components/schemas/ActionResponse" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`csrf`, or `forbidden` when the viewer may see but not act.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not visible to this viewer., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "502": { description: "`plugin_failed` or `plugin_timeout`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: "`plugin_suspended`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/plugins/{plugin}/summary:
+    get:
+      summary: A plugin's summary card for a subject
+      parameters:
+        - $ref: "#/components/parameters/plugin"
+        - $ref: "#/components/parameters/subject"
+      responses:
+        "200": { description: The card., content: { application/json: { schema: { $ref: "#/components/schemas/SummaryResponse" } } } }
+        "404": { description: Not visible to this viewer., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "502": { description: "`plugin_failed` or `plugin_timeout`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/stream:
+    get:
+      summary: Live updates (server-sent events)
+      description: |
+        A `text/event-stream` the renderer keeps open (ARCHITECTURE 5.6).
+        Messages, each with a JSON `data` line:
+
+        - `event: record` `{"plugin": "...", "subject": "..."}`: a plugin
+          wrote a record for a subject the viewer may see; reload open views
+          of that plugin for that subject.
+        - `event: plugin` `{"plugin": "...", "version": "..."}`: a plugin
+          was switched to another version; reload its open views.
+
+        A comment line is sent every 30 seconds to keep the stream open.
+      responses:
+        "200":
+          description: The stream.
+          content: { text/event-stream: { schema: { type: string } } }
+  /api/files:
+    post:
+      summary: Upload an attachment
+      description: |
+        `multipart/form-data` with fields `plugin`, optional `subject`,
+        optional `data_class` (default `personal`, never stricter than the
+        plugin's `data_class_max`) and one `file`. At most 20 MB; images, PDF
+        and plain text only, checked by content as well as by declared type.
+        The returned reference is what the form sends to the action.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [plugin, file]
+              properties:
+                plugin: { $ref: "common.schema.json#/$defs/plugin_id" }
+                subject: { $ref: "common.schema.json#/$defs/subject" }
+                data_class: { $ref: "common.schema.json#/$defs/data_class" }
+                file: { type: string, contentMediaType: application/octet-stream }
+      responses:
+        "201": { description: Stored., content: { application/json: { schema: { $ref: "file-ref.schema.json" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Plugin or subject not visible., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "413": { description: "`too_large`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "415": { description: "`unsupported_type`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/files/{file}:
+    parameters:
+      - name: file
+        in: path
+        required: true
+        schema: { $ref: "common.schema.json#/$defs/file_id" }
+    get:
+      summary: Open an attachment
+      description: |
+        The file's bytes with its stored type, `Content-Disposition:
+        attachment` (inline for images and PDF), and
+        `Content-Security-Policy: sandbox`.
+      responses:
+        "200": { description: The file., content: { application/octet-stream: { schema: { type: string } } } }
+        "404": { description: Not visible to this viewer., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      summary: Delete an attachment
+      responses:
+        "204": { description: Deleted. }
+        "404": { description: Not visible to this viewer., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/admin/plugins:
+    get:
+      summary: Installed plugins and versions (admins)
+      responses:
+        "200":
+          description: Every installed plugin.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plugins]
+                properties:
+                  plugins: { type: array, items: { $ref: "#/components/schemas/AdminPlugin" } }
+        "403": { description: "`not_admin`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/admin/plugins/{plugin}/versions/{version}/approve:
+    post:
+      summary: Approve a version's new permissions and switch to it (admins)
+      parameters:
+        - $ref: "#/components/parameters/plugin"
+        - name: version
+          in: path
+          required: true
+          schema: { $ref: "common.schema.json#/$defs/semver" }
+      responses:
+        "200": { description: The plugin after the switch., content: { application/json: { schema: { $ref: "#/components/schemas/AdminPlugin" } } } }
+        "403": { description: "`not_admin`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such pending version., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`conflict`: migrate failed; the old version stays live.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/admin/plugins/{plugin}/rollback:
+    parameters:
+      - $ref: "#/components/parameters/plugin"
+    get:
+      summary: Preview a rollback (admins)
+      responses:
+        "200": { description: What rolling back would do., content: { application/json: { schema: { $ref: "#/components/schemas/RollbackPreview" } } } }
+        "403": { description: "`not_admin`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No previous version to roll back to., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    post:
+      summary: Roll back to the previous version (admins)
+      description: Restores the plugin's records from the snapshot taken before the upgrade.
+      responses:
+        "200": { description: The plugin after the rollback., content: { application/json: { schema: { $ref: "#/components/schemas/AdminPlugin" } } } }
+        "403": { description: "`not_admin`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No previous version., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }

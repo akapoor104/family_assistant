@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/task.schema.json",
+  "title": "Task",
+  "description": "A stored task (DATA_FORMATS section 4), as tasks.list returns it. Contract 0.1.",
+  "type": "object",
+  "required": ["id", "source", "source_ref", "assignee", "title", "due", "recurrence", "severity", "data_class", "public_title", "approver", "state", "link"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/task_id" },
+    "source": { "$ref": "common.schema.json#/$defs/source" },
+    "source_ref": { "$ref": "task-input.schema.json#/$defs/source_ref" },
+    "assignee": { "$ref": "common.schema.json#/$defs/member_id" },
+    "title": { "$ref": "task-input.schema.json#/$defs/title" },
+    "due": { "anyOf": [{ "$ref": "task-input.schema.json#/$defs/due" }, { "type": "null" }] },
+    "recurrence": { "anyOf": [{ "$ref": "task-input.schema.json#/$defs/recurrence" }, { "type": "null" }] },
+    "severity": { "$ref": "common.schema.json#/$defs/severity" },
+    "data_class": { "$ref": "common.schema.json#/$defs/data_class" },
+    "public_title": { "anyOf": [{ "$ref": "task-input.schema.json#/$defs/title" }, { "type": "null" }] },
+    "approver": { "anyOf": [{ "$ref": "common.schema.json#/$defs/member_id" }, { "type": "null" }] },
+    "state": { "enum": ["requested", "open", "awaiting_approval", "done", "declined"] },
+    "link": { "anyOf": [{ "$ref": "common.schema.json#/$defs/link" }, { "type": "null" }] }
+  },
+  "additionalProperties": false
+}

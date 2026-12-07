@@ -1,0 +1,29 @@
+{
+  "where": [
+    {
+      "field": "status",
+      "op": "eq",
+      "value": "open"
+    },
+    {
+      "field": "next.due",
+      "op": "lt",
+      "value": "2027-04-01"
+    },
+    {
+      "field": "tags",
+      "op": "exists",
+      "value": true
+    }
+  ],
+  "order_by": [
+    {
+      "field": "next.due"
+    },
+    {
+      "field": "$updated_at",
+      "dir": "desc"
+    }
+  ],
+  "limit": 20
+}

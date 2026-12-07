@@ -1,0 +1,11 @@
+{
+  "request": "req_01J",
+  "ok": true,
+  "text": "x",
+  "sources": [
+    {
+      "title": "Guide",
+      "url": "http://example.org/g"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "format": "family-assistant/data-pack",
+  "pack": "car-service-intervals",
+  "applies_to": "2027",
+  "source": [
+    {
+      "title": "Owner's manual maintenance schedule",
+      "url": "https://example.org/manual"
+    }
+  ],
+  "prepared_on": "2026-12-01",
+  "reviewed_by": "m_parent1",
+  "reviewed_on": "2026-12-05",
+  "data": {}
+}

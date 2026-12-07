@@ -1,0 +1,11 @@
+{
+  "id": "fd_02",
+  "kind": "ask_to_see",
+  "from": "m_grandparent1",
+  "to": "m_parent1",
+  "plugin": "health-coach",
+  "level": "summary",
+  "state": "pending",
+  "text": "",
+  "at": "2026-12-06T10:00:00Z"
+}

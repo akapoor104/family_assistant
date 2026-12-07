@@ -1,0 +1,6 @@
+{
+  "source_ref": "v1:oil",
+  "title": "Oil change",
+  "data_class": "personal",
+  "recurrence": "every:6m"
+}

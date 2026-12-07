@@ -1,0 +1,12 @@
+{
+  "id": "evt_02",
+  "topic": "vehicle.service.due",
+  "owner": "h_home1",
+  "source": "car-care",
+  "data_class": "personal",
+  "at": "2027-03-01T07:00:00Z",
+  "payload": {
+    "vehicle": "v1",
+    "service": "tire_rotation"
+  }
+}

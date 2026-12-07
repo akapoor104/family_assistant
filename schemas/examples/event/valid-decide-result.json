@@ -1,0 +1,20 @@
+{
+  "id": "evt_03",
+  "topic": "decide.result",
+  "owner": "m_parent1",
+  "source": "core",
+  "data_class": "public",
+  "at": "2026-12-06T07:00:00Z",
+  "payload": {
+    "request": "req_01J",
+    "tag": "gift-ideas:b_42",
+    "ok": true,
+    "text": "Ideas...",
+    "sources": [
+      {
+        "title": "Guide",
+        "url": "https://example.org/g"
+      }
+    ]
+  }
+}

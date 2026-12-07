@@ -1,0 +1,14 @@
+{
+  "type": "confirm",
+  "title": "Add tire rotation, 3 March?",
+  "lines": [
+    {
+      "label": "Due",
+      "value": "3 March"
+    }
+  ],
+  "action": "add_service",
+  "payload": {
+    "service": "tire_rotation"
+  }
+}

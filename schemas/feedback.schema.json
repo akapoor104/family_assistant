@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/feedback.schema.json",
+  "title": "Feedback",
+  "description": "A comment or cheer left under a shared screen (DATA_FORMATS section 9). Delivered to the plugin as the payload of `feedback.received`. Contract 0.1.",
+  "type": "object",
+  "required": ["id", "plugin", "view", "subject", "from", "kind", "at"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/feedback_id" },
+    "plugin": { "$ref": "common.schema.json#/$defs/plugin_id" },
+    "view": { "$ref": "common.schema.json#/$defs/name" },
+    "subject": { "$ref": "common.schema.json#/$defs/subject" },
+    "from": { "$ref": "common.schema.json#/$defs/member_id" },
+    "kind": { "enum": ["comment", "cheer"] },
+    "text": { "type": "string", "maxLength": 1000 },
+    "at": { "$ref": "common.schema.json#/$defs/timestamp" }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    { "if": { "properties": { "kind": { "const": "comment" } } }, "then": { "required": ["text"] } }
+  ]
+}

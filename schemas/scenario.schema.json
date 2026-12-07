@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/scenario.schema.json",
+  "title": "Plugin scenario test",
+  "description": "A JSON file in plugins/<id>/tests/ run by `fa-cli plugin test` against an in-memory host (PLUGIN_SDK section 8): starting records, a sequence of calls, and what is expected. In the in-memory host decide always answers `unavailable`, so scenarios also prove the plugin's fallbacks. Contract 0.1.",
+  "type": "object",
+  "required": ["name", "steps"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "ctx": {
+      "description": "Defaults for every call. Missing fields get viewer and subject `m_test`, role `adult`, mode `standard`, now `2027-01-01T09:00:00Z`, timezone `UTC`.",
+      "$ref": "#/$defs/ctx"
+    },
+    "records": {
+      "description": "Records present before the first step.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["collection", "id", "body"],
+        "properties": {
+          "subject": { "$ref": "common.schema.json#/$defs/subject" },
+          "collection": { "$ref": "common.schema.json#/$defs/name" },
+          "id": { "$ref": "common.schema.json#/$defs/record_id" },
+          "body": { "type": "object" },
+          "data_class": { "$ref": "common.schema.json#/$defs/data_class", "default": "personal" },
+          "private": { "type": "boolean", "default": false },
+          "schema": { "type": "integer", "minimum": 1, "default": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/step" }
+    },
+    "expect": {
+      "description": "Checked after the last step.",
+      "$ref": "#/$defs/state_expectation"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "ctx": {
+      "type": "object",
+      "properties": {
+        "viewer": { "anyOf": [{ "$ref": "common.schema.json#/$defs/member_id" }, { "const": "system" }] },
+        "subject": { "$ref": "common.schema.json#/$defs/subject" },
+        "role": { "enum": ["admin", "adult", "child", "system"] },
+        "mode": { "$ref": "common.schema.json#/$defs/mode" },
+        "now": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "additionalProperties": false
+    },
+    "step": {
+      "type": "object",
+      "required": ["call"],
+      "properties": {
+        "call": { "enum": ["render", "action", "handle_event", "intake", "summary", "report", "migrate"] },
+        "ctx": { "description": "Overrides for this call only.", "$ref": "#/$defs/ctx" },
+        "view": { "$ref": "common.schema.json#/$defs/name" },
+        "params": { "type": "object" },
+        "name": { "$ref": "common.schema.json#/$defs/name" },
+        "payload": { "type": "object" },
+        "event": {
+          "description": "The event to deliver. Missing id, owner, source, data_class and at are filled in (owner is the subject, source is `core`, data_class `personal`, at is ctx.now).",
+          "type": "object",
+          "required": ["topic"],
+          "properties": {
+            "id": { "$ref": "common.schema.json#/$defs/event_id" },
+            "topic": { "$ref": "common.schema.json#/$defs/topic" },
+            "owner": { "$ref": "common.schema.json#/$defs/subject" },
+            "source": { "$ref": "common.schema.json#/$defs/source" },
+            "data_class": { "$ref": "common.schema.json#/$defs/event_data_class" },
+            "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+            "payload": { "type": "object", "default": {} }
+          },
+          "additionalProperties": false
+        },
+        "text": { "type": "string" },
+        "period": { "type": "string" },
+        "from": { "$ref": "common.schema.json#/$defs/semver" },
+        "expect": { "$ref": "#/$defs/step_expectation" }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        { "if": { "properties": { "call": { "const": "render" } } }, "then": { "required": ["view"] } },
+        { "if": { "properties": { "call": { "const": "action" } } }, "then": { "required": ["name"] } },
+        { "if": { "properties": { "call": { "const": "handle_event" } } }, "then": { "required": ["event"] } },
+        { "if": { "properties": { "call": { "const": "intake" } } }, "then": { "required": ["text"] } },
+        { "if": { "properties": { "call": { "const": "report" } } }, "then": { "required": ["period"] } },
+        { "if": { "properties": { "call": { "const": "migrate" } } }, "then": { "required": ["from"] } }
+      ]
+    },
+    "step_expectation": {
+      "description": "Matching is by subset: every key given must be present with an equal value; arrays must have equal length and match element by element. Unmentioned keys are ignored.",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/state_expectation" }],
+      "properties": {
+        "error": {
+          "description": "The call must fail with this kind of error.",
+          "enum": ["invalid", "denied", "unavailable", "failed"]
+        },
+        "result": { "description": "Subset match against the call's JSON result." },
+        "contains": {
+          "description": "Each fragment must subset-match some object anywhere in the result tree.",
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "not_contains": {
+          "description": "No object in the result tree may subset-match any of these.",
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "events": {
+          "description": "Events published during this step, in order: topic, data_class and a payload subset.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["topic"],
+            "properties": {
+              "topic": { "$ref": "common.schema.json#/$defs/topic" },
+              "data_class": { "$ref": "common.schema.json#/$defs/event_data_class" },
+              "payload": { "type": "object" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "state_expectation": {
+      "type": "object",
+      "properties": {
+        "records": {
+          "description": "Records that must exist, matched by collection and id (and subject when given); body and options by subset.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["collection", "id"],
+            "properties": {
+              "subject": { "$ref": "common.schema.json#/$defs/subject" },
+              "collection": { "$ref": "common.schema.json#/$defs/name" },
+              "id": { "$ref": "common.schema.json#/$defs/record_id" },
+              "body": { "type": "object" },
+              "data_class": { "$ref": "common.schema.json#/$defs/data_class" },
+              "private": { "type": "boolean" },
+              "schema": { "type": "integer", "minimum": 1 }
+            },
+            "additionalProperties": false
+          }
+        },
+        "absent_records": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["collection", "id"],
+            "properties": {
+              "subject": { "$ref": "common.schema.json#/$defs/subject" },
+              "collection": { "$ref": "common.schema.json#/$defs/name" },
+              "id": { "$ref": "common.schema.json#/$defs/record_id" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "record_count": {
+          "description": "Total number of this plugin's records, all subjects.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "tasks": {
+          "description": "Open tasks that must exist, matched by source_ref; other fields by subset.",
+          "type": "array",
+          "items": { "type": "object", "required": ["source_ref"] }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/store-filter.schema.json",
+  "title": "Store filter",
+  "description": "The filter of store.query and tasks.list: simple field comparisons, all of which must hold, then ordering and a limit. `{}` matches everything. Contract 0.1.",
+  "type": "object",
+  "properties": {
+    "where": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "required": ["field", "op"],
+        "properties": {
+          "field": { "$ref": "#/$defs/field" },
+          "op": {
+            "description": "eq and ne compare any JSON values; lt, le, gt and ge compare two numbers or two strings (other pairs never match); in matches any of an array; exists matches when the field is present (value true) or absent (value false).",
+            "enum": ["eq", "ne", "lt", "le", "gt", "ge", "in", "exists"]
+          },
+          "value": {}
+        },
+        "additionalProperties": false,
+        "allOf": [
+          { "if": { "properties": { "op": { "const": "in" } } }, "then": { "required": ["value"], "properties": { "value": { "type": "array", "maxItems": 100 } } } },
+          { "if": { "properties": { "op": { "const": "exists" } } }, "then": { "properties": { "value": { "type": "boolean" } } } },
+          { "if": { "properties": { "op": { "enum": ["eq", "ne", "lt", "le", "gt", "ge"] } } }, "then": { "required": ["value"] } }
+        ]
+      }
+    },
+    "order_by": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["field"],
+        "properties": {
+          "field": { "$ref": "#/$defs/field" },
+          "dir": { "enum": ["asc", "desc"], "default": "asc" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100 }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "field": {
+      "description": "A field of the record body, with dots for nested objects (`odometer`, `next.due`), or one of the record's own fields `$id`, `$created_at`, `$updated_at`. For tasks.list, the task's fields by name.",
+      "type": "string",
+      "pattern": "^(\\$(id|created_at|updated_at)|[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,3})$"
+    }
+  }
+}

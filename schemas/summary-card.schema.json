@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/summary-card.schema.json",
+  "title": "Summary card",
+  "description": "What summary returns (DATA_FORMATS section 5). Shown to other people: only the manifest's safe_fields, no amounts in money plugins, no clinical detail in health plugins. Contract 0.1.",
+  "type": "object",
+  "required": ["status", "headline"],
+  "properties": {
+    "status": { "$ref": "common.schema.json#/$defs/status" },
+    "headline": { "type": "string", "maxLength": 120 },
+    "metrics": {
+      "type": "array",
+      "maxItems": 6,
+      "items": { "$ref": "common.schema.json#/$defs/label_value" }
+    }
+  },
+  "additionalProperties": false
+}

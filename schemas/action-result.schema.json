@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/action-result.schema.json",
+  "title": "Action result",
+  "description": "What action returns: a screen description to show next, or a short result. A short result may name a view of the same plugin to open next. Contract 0.1.",
+  "oneOf": [
+    { "$ref": "view.schema.json" },
+    {
+      "type": "object",
+      "required": ["ok"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "message": { "type": "string", "maxLength": 300 },
+        "view": { "$ref": "common.schema.json#/$defs/name" },
+        "params": { "type": "object" }
+      },
+      "additionalProperties": false
+    }
+  ]
+}
