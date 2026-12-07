@@ -7,9 +7,10 @@
 //! (CLAUDE.md rule 6). Channels sit behind the [`EmailSender`] and
 //! [`PushSender`] traits so tests use fakes.
 //!
-//! Google Calendar and Tasks sync (also listed in ARCHITECTURE section 2) is
-//! a later package; it must build its text with [`outbound::outbound`] too.
+//! Google Calendar and Tasks sync (WP-3.3) lives in [`google_sync`]; it builds
+//! its text with [`outbound::outbound`] too.
 
+pub mod google_sync;
 mod model;
 mod notifier;
 pub mod outbound;

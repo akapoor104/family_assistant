@@ -1327,10 +1327,13 @@ name = "fa-notify"
 version = "0.1.0"
 dependencies = [
  "aes-gcm",
+ "axum",
  "base64 0.23.1",
  "chrono",
  "chrono-tz",
+ "fa-bus",
  "fa-core",
+ "fa-google",
  "fa-store",
  "getrandom 0.4.4",
  "hkdf",
