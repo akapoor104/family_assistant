@@ -1277,6 +1277,26 @@ name = "fa-gateway"
 version = "0.1.0"
 
 [[package]]
+name = "fa-google"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "chrono",
+ "fa-core",
+ "fa-store",
+ "getrandom 0.4.4",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "fa-host"
 version = "0.1.0"
 dependencies = [
