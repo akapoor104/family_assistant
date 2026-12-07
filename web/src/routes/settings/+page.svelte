@@ -1,0 +1,41 @@
+<script lang="ts">
+	import ModePicker from '#lib/components/ModePicker.svelte';
+	import { mode } from '#lib/mode.svelte.ts';
+
+	// Sections from ARCHITECTURE section 12; each arrives with its own work package.
+	const upcoming = [
+		'Members',
+		'Households',
+		'Plugins',
+		'Sharing',
+		'Delegates',
+		'Devices',
+		'Budget',
+		'Backup'
+	];
+</script>
+
+<svelte:head>
+	<title>Settings · Family Assistant</title>
+</svelte:head>
+
+<h1>Settings</h1>
+
+<section class="card">
+	<ModePicker value={mode.current} onchange={(m) => mode.set(m)} />
+</section>
+
+<section class="card" aria-labelledby="later-heading">
+	<h2 id="later-heading">Coming later</h2>
+	<ul>
+		{#each upcoming as name (name)}
+			<li class="muted">{name}</li>
+		{/each}
+	</ul>
+</section>
+
+<style>
+	section + section {
+		margin-top: calc(var(--fa-space) * 2);
+	}
+</style>

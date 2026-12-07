@@ -1,0 +1,59 @@
+/* Base styles. Every value that differs by mode is a --fa-* variable set by applyMode(). */
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	font-size: var(--fa-text-base, 16px);
+	background: var(--fa-bg);
+	color: var(--fa-text);
+	font-family:
+		system-ui,
+		-apple-system,
+		'Segoe UI',
+		Roboto,
+		sans-serif;
+	line-height: 1.5;
+}
+
+body {
+	margin: 0;
+}
+
+a {
+	color: var(--fa-accent);
+}
+
+:focus-visible {
+	outline: var(--fa-focus-width) solid var(--fa-accent);
+	outline-offset: 2px;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	min-height: var(--fa-touch);
+}
+
+.muted {
+	color: var(--fa-muted);
+}
+
+.card {
+	background: var(--fa-surface);
+	border: 1px solid var(--fa-border);
+	border-radius: var(--fa-radius);
+	padding: calc(var(--fa-space) * 2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	* {
+		transition: none !important;
+		animation: none !important;
+	}
+}
