@@ -1,5 +1,5 @@
-//! `/api/*` routes of this package. The full web-to-server API is specified
-//! in WP-1.1 (`schemas/api.openapi.yaml`); these two are its starting point.
+//! `/api/*` routes. The full web-to-server API is specified in
+//! `schemas/api.openapi.yaml`; plugin routes are in `plugin_api`.
 //!
 //! | Route | Answer |
 //! |---|---|
@@ -22,6 +22,7 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/health", get(health))
         .route("/me", get(me))
+        .merge(crate::plugin_api::routes())
         .fallback(|| async { ApiError::NotFound })
 }
 

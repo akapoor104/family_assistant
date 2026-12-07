@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use anyhow::Context;
+use fa_server::plugins::Plugins;
 use fa_server::{AppState, Settings, bootstrap, keyfile, router, system_clock};
 use fa_store::Store;
 use tracing_subscriber::EnvFilter;
@@ -64,7 +65,18 @@ async fn main() -> anyhow::Result<()> {
         })
     };
 
+    let plugins = Plugins::open(
+        store.clone(),
+        &settings.data_dir,
+        settings.server.timezone.name(),
+    )
+    .await
+    .context("starting the plugin host")?;
+    plugins.scan(&clock).await;
+    let watcher = plugins.spawn_watcher(clock.clone());
+
     let state = AppState::new(store.clone(), settings.server.clone(), clock)?;
+    state.set_plugins(plugins);
     let listener = tokio::net::TcpListener::bind(settings.listen)
         .await
         .with_context(|| format!("binding {}", settings.listen))?;
@@ -82,6 +94,7 @@ async fn main() -> anyhow::Result<()> {
     .await?;
 
     sweeper.abort();
+    watcher.abort();
     store.close().await;
     tracing::info!("stopped");
     Ok(())

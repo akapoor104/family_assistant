@@ -101,6 +101,10 @@ pub struct VersionStatus {
     pub error: Option<String>,
     /// For a pending version: the permission items awaiting approval.
     pub new_permissions: Vec<String>,
+    /// The contract version its manifest names.
+    pub contract: String,
+    /// When the host first saw it (UTC RFC 3339).
+    pub installed_at: String,
 }
 
 /// One plugin as the admin screen shows it.
@@ -660,6 +664,11 @@ impl Registry {
                 state: v.state.as_str(),
                 error: v.error,
                 new_permissions,
+                contract: manifest
+                    .as_ref()
+                    .map(|m| m.contract.clone())
+                    .unwrap_or_default(),
+                installed_at: v.installed_at,
             });
         }
         Ok(out.into_values().collect())

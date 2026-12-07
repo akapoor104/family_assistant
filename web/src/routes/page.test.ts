@@ -1,27 +1,58 @@
 import { render, screen } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mode } from '#lib/mode.svelte.ts';
+import { fakeFetch } from '#lib/test-fetch.ts';
 import Home from './+page.svelte';
 import Settings from './settings/+page.svelte';
+
+beforeEach(() => {
+	fakeFetch({ 'GET /api/plugins': { body: { plugins: [] } } });
+});
 
 afterEach(() => {
 	mode.set('standard');
 	localStorage.clear();
+	vi.unstubAllGlobals();
 });
 
 describe('Home', () => {
-	it('shows full wording in Standard mode', () => {
+	it('shows full wording in Standard mode', async () => {
 		render(Home);
 		expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
-		expect(screen.getByText(/No plugins are turned on yet/)).toBeInTheDocument();
+		expect(await screen.findByText(/No plugins are turned on yet/)).toBeInTheDocument();
 	});
 
-	it('shows simple wording in Kid and Senior modes', () => {
+	it('links to each plugin\'s home view', async () => {
+		fakeFetch({
+			'GET /api/plugins': {
+				body: {
+					plugins: [
+						{
+							id: 'template',
+							name: 'Notes',
+							version: '0.1.0',
+							family: 'examples',
+							scope: 'member',
+							description: 'Short notes.',
+							views: [
+								{ id: 'home', title: 'Notes' },
+								{ id: 'note', title: 'Note' }
+							]
+						}
+					]
+				}
+			}
+		});
+		render(Home);
+		expect(await screen.findByRole('link', { name: 'Notes' })).toHaveAttribute('href', '/p/template/home');
+	});
+
+	it('shows simple wording in Kid and Senior modes', async () => {
 		for (const m of ['kid', 'senior'] as const) {
 			mode.set(m);
 			const { unmount } = render(Home);
-			expect(screen.getByText('Nothing here yet.')).toBeInTheDocument();
+			expect(await screen.findByText('Nothing here yet.')).toBeInTheDocument();
 			unmount();
 		}
 	});

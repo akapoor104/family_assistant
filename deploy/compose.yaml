@@ -22,6 +22,7 @@ services:
       FA_ADMIN_NAME: ${FA_ADMIN_NAME:-}
       FA_GOOGLE_CLIENT_ID: ${FA_GOOGLE_CLIENT_ID:-}
       FA_GOOGLE_CLIENT_SECRET: ${FA_GOOGLE_CLIENT_SECRET:-}
+      FA_TIMEZONE: ${FA_TIMEZONE:-UTC}
       # Set by Cloudflare on every request through the tunnel.
       FA_CLIENT_IP_HEADER: CF-Connecting-IP
       RUST_LOG: ${RUST_LOG:-info}

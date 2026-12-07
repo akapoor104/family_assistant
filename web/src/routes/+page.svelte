@@ -1,5 +1,18 @@
 <script lang="ts">
+	import { explain, listPlugins, pluginHref, type PluginInfo } from '#lib/api.ts';
 	import { mode } from '#lib/mode.svelte.ts';
+
+	let plugins: PluginInfo[] | null = $state(null);
+	let error = $state('');
+
+	$effect(() => {
+		listPlugins()
+			.then((p) => (plugins = p))
+			.catch((e) => {
+				plugins = [];
+				error = explain(e);
+			});
+	});
 
 	// Wording differs by mode only through the `wording` token.
 	const emptyText = $derived(
@@ -7,6 +20,11 @@
 			? 'Nothing here yet.'
 			: 'No plugins are turned on yet. An admin can turn them on in Settings.'
 	);
+
+	/** The first view not hidden in the current mode is the plugin's home. */
+	function home(p: PluginInfo) {
+		return p.views.find((v) => !v.hide_in?.includes(mode.current));
+	}
 </script>
 
 <svelte:head>
@@ -16,6 +34,40 @@
 <h1>Home</h1>
 
 <section class="card" aria-labelledby="cards-heading">
-	<h2 id="cards-heading">Your cards</h2>
-	<p class="muted">{emptyText}</p>
+	<h2 id="cards-heading">Your plugins</h2>
+	{#if plugins === null}
+		<p class="muted">Loading…</p>
+	{:else if error}
+		<p class="muted">{error}</p>
+	{:else if plugins.length === 0}
+		<p class="muted">{emptyText}</p>
+	{:else}
+		<ul class="plugins">
+			{#each plugins as p (p.id)}
+				{@const v = home(p)}
+				{#if v}
+					<li>
+						<a href={pluginHref(p.id, v.id)}>{p.name}</a>
+						{#if mode.tokens.wording !== 'simple'}
+							<span class="muted">{p.description}</span>
+						{/if}
+					</li>
+				{/if}
+			{/each}
+		</ul>
+	{/if}
 </section>
+
+<style>
+	.plugins {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: grid;
+		gap: var(--fa-space);
+	}
+	.plugins a {
+		font-weight: 600;
+		margin-right: var(--fa-space);
+	}
+</style>

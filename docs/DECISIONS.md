@@ -172,6 +172,17 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 99 | Buttons with `confirm` ask inline rather than with a browser dialog; checklists tick at once and undo on failure; forms check required fields before sending and send only the fields shown, trimmed; interviews send `{step, values}` to `save_action` on each Next and every answer to `action` on Finish. Only https links are drawn for sources. The renderer never inserts HTML | Predictable, accessible behaviour; plugin text stays text |
 | 100 | The gallery (`/gallery`, linked from Settings) shows the contract's example screens in all four modes. The web app keeps copies of those examples, and a test fails if they drift from `schemas/examples/view/` | The Docker web build sees only `web/` |
 
+## Added 2026-12-06, during WP-1.7 (plugin API routes)
+
+| # | Decision | Why |
+|---|---|---|
+| 101 | Until enablement (WP-2.2) and consent (WP-2.3) exist, a live plugin is available to every member its manifest's `audience` admits, for the viewer's own data only. Any other `subject` and any household-scoped plugin answer `404`, as if absent. The check is in `fa-server` (`plugin_api.rs`) | The strictest rule that lets M1 be used; WP-2.2 and WP-2.3 replace it in the same place |
+| 102 | The server keeps `/api/plugins/*` routes `503 plugins_unavailable` until the plugin host is attached, and `main` scans `<FA_DATA_DIR>/plugins/` once at start and every 30 seconds after | Tests can build the router without a runtime; new versions go live without a restart |
+| 103 | `FA_TIMEZONE` (IANA name, default `UTC`) is the family's time zone. Plugins receive `ctx.now` in it, so "today" is the family's day | Plugins have no clock of their own (rule 3) |
+| 104 | `/api/stream` sends `record` only for the viewer's own subject, with the plugin id and subject and no record content; `plugin` messages announce version switches to everyone | Live reload without leaking whose data changed |
+| 105 | Admin version states map onto the API's: `pending` is `pending_approval`; `rolled_back` is `retired` with the error "rolled back" | The store keeps the finer state for the audit trail; the API enum is frozen |
+| 106 | Plugin screens open at `/p/<plugin>/<view>?params=<json>` in the web app, served by the `200.html` fallback | Plugin ids are not known when the web app is built |
+
 ## Open items
 
 | Item | Needed by |
