@@ -18,7 +18,9 @@
 //! (`/api/plugins/*`, `/api/stream`, `/api/admin/plugins/*`); WP-1.9 adds
 //! attachments (`/api/files`). WP-2.1 adds members, households and guardian
 //! links ([`people`]), enrolled devices and PIN login (`devices_api`) and
-//! delegate grants (`delegates_api`); WP-2.4 adds the event bus glue ([`bus`]).
+//! delegate grants (`delegates_api`); WP-2.4 adds the event bus glue ([`bus`]);
+//! WP-2.8 adds failure handling ([`health`]) and the System screen's routes
+//! (`/api/admin/system`, `/api/admin/dead-letters`, plugin resume).
 
 mod api;
 mod auth;
@@ -32,6 +34,7 @@ mod delegates_api;
 mod devices_api;
 mod error;
 mod files_api;
+pub mod health;
 pub mod keyfile;
 mod oidc;
 mod people;
@@ -40,6 +43,7 @@ mod plugin_api;
 pub mod plugins;
 mod rate_limit;
 mod session;
+mod system_api;
 mod web;
 
 use std::sync::Arc;

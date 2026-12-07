@@ -122,6 +122,10 @@ pub enum Admission {
     Allow,
     /// Do not deliver; the reason is recorded on the delivery.
     Refuse(String),
+    /// Do not deliver yet and do not count an attempt: the delivery stays
+    /// queued and is asked again after [`HOLD_FOR`]. For a suspended
+    /// subscriber (WP-2.8): nothing is lost or dead-lettered while it is paused.
+    Hold(String),
 }
 
 /// The consent filter hook (ARCHITECTURE section 6): may this plugin receive
@@ -140,6 +144,9 @@ pub trait ScheduleSubjects: Send + Sync {
     /// Subjects `plugin` should be woken for.
     fn subjects<'a>(&'a self, plugin: &'a Manifest) -> BoxFuture<'a, Vec<Subject>>;
 }
+
+/// How long a held delivery waits before the filter is asked again.
+pub const HOLD_FOR: Duration = Duration::from_secs(60);
 
 /// How failed deliveries are retried.
 #[derive(Debug, Clone, PartialEq, Eq)]

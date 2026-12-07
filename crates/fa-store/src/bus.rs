@@ -313,6 +313,26 @@ impl<'a> Bus<'a> {
         Ok(())
     }
 
+    /// Holds a pending delivery until `until` without counting an attempt
+    /// (the subscriber is suspended, DECISIONS 186).
+    pub async fn defer(
+        &self,
+        event_id: &str,
+        subscriber: &PluginId,
+        until: Timestamp,
+    ) -> Result<(), StoreError> {
+        sqlx::query(
+            "UPDATE event_deliveries SET next_attempt_at = ? \
+             WHERE event_id = ? AND subscriber = ? AND state = 'pending'",
+        )
+        .bind(to_db(&until))
+        .bind(event_id)
+        .bind(subscriber.as_str())
+        .execute(self.pool)
+        .await?;
+        Ok(())
+    }
+
     /// Records a failed attempt. With `retry_at` the delivery stays pending
     /// until then; without it the delivery is dead and listed in
     /// `dead_letters`. `attempts` is the number made including this one.

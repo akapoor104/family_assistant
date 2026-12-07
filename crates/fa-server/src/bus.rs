@@ -143,6 +143,44 @@ impl ScheduleSubjects for MemberSubjects {
     }
 }
 
+/// Wraps the consent filter: a suspended subscriber (WP-2.8) gets nothing,
+/// and its deliveries are held, not refused or dead-lettered, so they go out
+/// after an admin resumes it (DECISIONS 186). Consent is still decided by the
+/// wrapped filter; this only adds the hold.
+pub struct HoldWhileSuspended<F> {
+    inner: F,
+    registry: Registry,
+}
+
+impl<F: DeliveryFilter> DeliveryFilter for HoldWhileSuspended<F> {
+    fn admit<'a>(&'a self, subscriber: &'a Manifest, event: &'a Event) -> BoxFuture<'a, Admission> {
+        Box::pin(async move {
+            if self.registry.runtime().is_suspended(&subscriber.id) {
+                return Admission::Hold("plugin is suspended".into());
+            }
+            self.inner.admit(subscriber, event).await
+        })
+    }
+}
+
+/// Wraps the schedule subjects: a suspended plugin's schedules fire for
+/// nobody (the slot passes; nothing piles up for after the resume).
+pub struct NoneWhileSuspended<S> {
+    inner: S,
+    registry: Registry,
+}
+
+impl<S: ScheduleSubjects> ScheduleSubjects for NoneWhileSuspended<S> {
+    fn subjects<'a>(&'a self, plugin: &'a Manifest) -> BoxFuture<'a, Vec<Subject>> {
+        Box::pin(async move {
+            if self.registry.runtime().is_suspended(&plugin.id) {
+                return Vec::new();
+            }
+            self.inner.subjects(plugin).await
+        })
+    }
+}
+
 /// Builds the bus over the plugin host. The caller attaches it to the
 /// plugins (`Plugins::attach_bus`) and starts it (`Bus::spawn`).
 #[must_use]
@@ -151,12 +189,21 @@ pub fn build(store: Store, registry: Registry, timezone: chrono_tz::Tz, clock: C
         directory: Arc::new(HostDirectory {
             registry: registry.clone(),
         }),
-        deliver: Arc::new(HostDeliver { registry, timezone }),
-        filter: Arc::new(StrictFilter {
-            store: store.clone(),
+        deliver: Arc::new(HostDeliver {
+            registry: registry.clone(),
+            timezone,
         }),
-        subjects: Arc::new(MemberSubjects {
-            store: store.clone(),
+        filter: Arc::new(HoldWhileSuspended {
+            inner: StrictFilter {
+                store: store.clone(),
+            },
+            registry: registry.clone(),
+        }),
+        subjects: Arc::new(NoneWhileSuspended {
+            inner: MemberSubjects {
+                store: store.clone(),
+            },
+            registry: registry.clone(),
         }),
     };
     Bus::new(store, Config::new(timezone), clock, wiring)

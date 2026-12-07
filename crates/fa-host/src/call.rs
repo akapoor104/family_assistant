@@ -107,4 +107,25 @@ pub enum CallError {
     /// The host could not run the call.
     #[error("host error: {0}")]
     Host(String),
+    /// The system has paused the plugin after repeated failures (WP-2.8);
+    /// no plugin code ran.
+    #[error("plugin is suspended")]
+    Suspended,
+}
+
+impl CallError {
+    /// Whether this error counts toward suspending the plugin (DECISIONS
+    /// 185): traps, time-outs, results that break the contract, and the
+    /// plugin's own `failed` error. Not counted: bad input (`invalid`),
+    /// refusals (`denied`), `unavailable` (plugins must cope with it),
+    /// requests for something undeclared, host-side errors, and calls
+    /// refused because the plugin is already suspended.
+    #[must_use]
+    pub fn counts_as_failure(&self) -> bool {
+        match self {
+            Self::Timeout | Self::Trap(_) | Self::BadOutput(_) => true,
+            Self::Plugin { kind, .. } => *kind == PluginErrorKind::Failed,
+            Self::Undeclared(_) | Self::Host(_) | Self::Suspended => false,
+        }
+    }
 }

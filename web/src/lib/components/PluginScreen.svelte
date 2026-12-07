@@ -5,7 +5,7 @@
 	plugin changed, or that the plugin switched version.
 -->
 <script lang="ts">
-	import { explain, getJson, postForm, postJson, pluginHref } from '#lib/api.ts';
+	import { ApiError, explain, getJson, postForm, postJson, pluginHref } from '#lib/api.ts';
 	import { mode } from '#lib/mode.svelte.ts';
 	import View from '#lib/view/View.svelte';
 	import type { Component, Field, FileRef, Payload, ViewHandlers } from '#lib/view/types.ts';
@@ -30,6 +30,8 @@
 
 	let screen: Component | null = $state(null);
 	let error = $state('');
+	/** The system paused this plugin; members see why, not data. */
+	let paused = $state(false);
 	let message = $state('');
 	let busy = 0;
 
@@ -43,9 +45,11 @@
 			const r = await getJson<ViewResponse>(`${base}/view/${encodeURIComponent(view)}${query}`);
 			screen = r.screen;
 			error = '';
+			paused = false;
 		} catch (e) {
 			screen = null;
-			error = explain(e);
+			paused = e instanceof ApiError && e.code === 'plugin_suspended';
+			error = paused ? '' : explain(e);
 		}
 	}
 
@@ -71,6 +75,7 @@
 		};
 		source.addEventListener('record', reload);
 		source.addEventListener('plugin', reload);
+		source.addEventListener('plugin_state', reload);
 		return () => source.close();
 	});
 
@@ -122,6 +127,14 @@
 <p class="status" role="status" aria-live="polite">{message}</p>
 {#if screen}
 	<View view={screen} mode={mode.current} {handlers} />
+{:else if paused}
+	<section class="paused card" role="status" aria-labelledby="paused-heading">
+		<h2 id="paused-heading">Paused by the system</h2>
+		<p>
+			This stopped working several times in a row, so it has been switched off for now. Your
+			information is safe. An admin has been told and will turn it back on.
+		</p>
+	</section>
 {:else if error}
 	<p class="error" role="alert">{error}</p>
 {:else}
@@ -134,5 +147,8 @@
 	}
 	.error {
 		color: var(--fa-urgent);
+	}
+	.paused {
+		border-left: calc(var(--fa-space) / 2) solid var(--fa-urgent);
 	}
 </style>

@@ -73,6 +73,22 @@ pub trait Observer: Send + Sync {
         self.published(event);
         Box::pin(std::future::ready(Ok(())))
     }
+    /// Whether the system has paused `plugin` (WP-2.8). A paused plugin's
+    /// calls are refused with [`CallError::Suspended`] before any code runs.
+    /// Sync and cheap: it is asked before every call.
+    fn is_suspended(&self, _plugin: &PluginId) -> bool {
+        false
+    }
+    /// A call to `plugin` failed in a way that counts against it
+    /// ([`CallError::counts_as_failure`]). The server keeps the failure
+    /// window and decides on suspension.
+    fn call_failed<'a>(
+        &'a self,
+        _plugin: &'a PluginId,
+        _error: &'a CallError,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(std::future::ready(()))
+    }
 }
 
 /// An observer that ignores everything.
@@ -329,10 +345,13 @@ impl Runtime {
             return Err(CallError::Undeclared(format!("view {view} in this mode")));
         }
         let params = object_json(params, "params")?;
-        let out = self
-            .invoke(plugin, ctx, Call::Render { view, params })
-            .await?;
-        checked(out, Schema::View)
+        self.guarded(plugin, async {
+            let out = self
+                .invoke(plugin, ctx, Call::Render { view, params })
+                .await?;
+            checked(out, Schema::View)
+        })
+        .await
     }
 
     /// `action`: runs a named action.
@@ -344,10 +363,13 @@ impl Runtime {
         payload: &Value,
     ) -> Result<Value, CallError> {
         let payload = object_json(payload, "payload")?;
-        let out = self
-            .invoke(plugin, ctx, Call::Action { name, payload })
-            .await?;
-        checked(out, Schema::ActionResult)
+        self.guarded(plugin, async {
+            let out = self
+                .invoke(plugin, ctx, Call::Action { name, payload })
+                .await?;
+            checked(out, Schema::ActionResult)
+        })
+        .await
     }
 
     /// `handle-event`: delivers an event.
@@ -369,9 +391,12 @@ impl Runtime {
             payload: event.payload().to_string(),
             at: event.at().to_rfc3339(),
         };
-        self.invoke(plugin, ctx, Call::HandleEvent { event })
-            .await
-            .map(|_| ())
+        self.guarded(plugin, async {
+            self.invoke(plugin, ctx, Call::HandleEvent { event })
+                .await
+                .map(|_| ())
+        })
+        .await
     }
 
     /// `intake`: a confirm card, a question, or no claim.
@@ -381,8 +406,11 @@ impl Runtime {
         ctx: &CallContext,
         text: &str,
     ) -> Result<Value, CallError> {
-        let out = self.invoke(plugin, ctx, Call::Intake { text }).await?;
-        checked(out, Schema::IntakeResult)
+        self.guarded(plugin, async {
+            let out = self.invoke(plugin, ctx, Call::Intake { text }).await?;
+            checked(out, Schema::IntakeResult)
+        })
+        .await
     }
 
     /// `summary`: the summary card.
@@ -391,8 +419,11 @@ impl Runtime {
         plugin: &LoadedPlugin,
         ctx: &CallContext,
     ) -> Result<Value, CallError> {
-        let out = self.invoke(plugin, ctx, Call::Summary).await?;
-        checked(out, Schema::SummaryCard)
+        self.guarded(plugin, async {
+            let out = self.invoke(plugin, ctx, Call::Summary).await?;
+            checked(out, Schema::SummaryCard)
+        })
+        .await
     }
 
     /// `report`: a report section for a period.
@@ -402,8 +433,11 @@ impl Runtime {
         ctx: &CallContext,
         period: &str,
     ) -> Result<Value, CallError> {
-        let out = self.invoke(plugin, ctx, Call::Report { period }).await?;
-        checked(out, Schema::ReportSection)
+        self.guarded(plugin, async {
+            let out = self.invoke(plugin, ctx, Call::Report { period }).await?;
+            checked(out, Schema::ReportSection)
+        })
+        .await
     }
 
     /// `migrate`: upgrades one subject's records from `from`.
@@ -422,6 +456,34 @@ impl Runtime {
         )
         .await
         .map(|_| ())
+    }
+
+    /// Whether the system has paused this plugin (WP-2.8).
+    #[must_use]
+    pub fn is_suspended(&self, plugin: &PluginId) -> bool {
+        self.inner.observer.is_suspended(plugin)
+    }
+
+    /// Runs one call for a member, event or schedule: refused while the
+    /// plugin is suspended, and a failure that counts is reported to the
+    /// observer (DECISIONS 185). `migrate` is not guarded: a failing
+    /// migration already stops the switch.
+    async fn guarded<T>(
+        &self,
+        plugin: &LoadedPlugin,
+        call: impl Future<Output = Result<T, CallError>>,
+    ) -> Result<T, CallError> {
+        let id = &plugin.manifest().id;
+        if self.inner.observer.is_suspended(id) {
+            return Err(CallError::Suspended);
+        }
+        let result = call.await;
+        if let Err(e) = &result
+            && e.counts_as_failure()
+        {
+            self.inner.observer.call_failed(id, e).await;
+        }
+        result
     }
 
     async fn invoke(

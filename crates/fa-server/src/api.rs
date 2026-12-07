@@ -27,6 +27,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/me", get(me))
         .merge(crate::plugin_api::routes())
         .merge(crate::files_api::routes())
+        .merge(crate::system_api::routes())
         .merge(crate::people::routes())
         .merge(crate::devices_api::routes())
         .merge(crate::delegates_api::routes())
