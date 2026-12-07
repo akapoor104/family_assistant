@@ -20,7 +20,7 @@ const TOKEN_BYTES: usize = 32;
 pub struct SessionToken(Zeroizing<String>);
 
 impl SessionToken {
-    fn generate() -> Result<Self, StoreError> {
+    pub(crate) fn generate() -> Result<Self, StoreError> {
         let mut bytes = Zeroizing::new([0u8; TOKEN_BYTES]);
         getrandom::fill(bytes.as_mut()).map_err(|_| StoreError::Random)?;
         Ok(Self(Zeroizing::new(URL_SAFE_NO_PAD.encode(*bytes))))
@@ -39,7 +39,7 @@ impl SessionToken {
         &self.0
     }
 
-    fn hash(&self) -> String {
+    pub(crate) fn hash(&self) -> String {
         let digest = Sha256::digest(self.0.as_bytes());
         digest.iter().map(|b| format!("{b:02x}")).collect()
     }
@@ -114,11 +114,41 @@ impl<'a> Sessions<'a> {
         new: NewSession,
         now: Timestamp,
     ) -> Result<(SessionToken, Session), StoreError> {
+        self.insert(new, None, now).await
+    }
+
+    /// Starts a PIN session that came from the enrolled device `device_id`.
+    /// Revoking the device ends it.
+    pub async fn create_for_device(
+        &self,
+        new: NewSession,
+        device_id: &str,
+        now: Timestamp,
+    ) -> Result<(SessionToken, Session), StoreError> {
+        self.insert(new, Some(device_id), now).await
+    }
+
+    /// The device a session came from, if it is a PIN session.
+    pub async fn device_of(&self, token: &SessionToken) -> Result<Option<String>, StoreError> {
+        let row: Option<(Option<String>,)> =
+            sqlx::query_as("SELECT device_id FROM sessions WHERE token_hash = ?")
+                .bind(token.hash())
+                .fetch_optional(self.pool)
+                .await?;
+        Ok(row.and_then(|(d,)| d))
+    }
+
+    async fn insert(
+        &self,
+        new: NewSession,
+        device_id: Option<&str>,
+        now: Timestamp,
+    ) -> Result<(SessionToken, Session), StoreError> {
         let token = SessionToken::generate()?;
         let now_db = time::to_db(&now);
         sqlx::query(
-            "INSERT INTO sessions (token_hash, member_id, created_at, last_seen_at, expires_at, google_auth_at)
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO sessions (token_hash, member_id, created_at, last_seen_at, expires_at, google_auth_at, device_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(token.hash())
         .bind(new.member_id.as_str())
@@ -126,6 +156,7 @@ impl<'a> Sessions<'a> {
         .bind(&now_db)
         .bind(time::to_db(&new.expires_at))
         .bind(new.google_auth_at.as_ref().map(time::to_db))
+        .bind(device_id)
         .execute(self.pool)
         .await?;
         let session = Session {

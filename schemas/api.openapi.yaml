@@ -74,6 +74,20 @@ components:
         csrf_token:
           type: string
           description: Send back in `X-CSRF-Token`.
+        households:
+          type: array
+          description: The households the member belongs to (added by WP-2.1).
+          items: { $ref: "#/components/schemas/NameRef" }
+        children:
+          type: array
+          description: The children the member is a guardian of (added by WP-2.1).
+          items: { $ref: "#/components/schemas/NameRef" }
+        pin_session:
+          type: boolean
+          description: The session came from a PIN on an enrolled device (added by WP-2.1).
+        shared_device:
+          type: boolean
+          description: A PIN session on a shared device; keep no offline copy and clear caches on sign-out (added by WP-2.1).
     PluginInfo:
       type: object
       required: [id, name, version, family, scope, description, views]
@@ -176,6 +190,69 @@ components:
           type: integer
           minimum: 0
           description: Records saved or changed since the upgrade, which rollback discards.
+    NameRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    PinInfo:
+      type: object
+      required: [allowed, set, locked]
+      properties:
+        allowed: { type: boolean, description: An admin allowed PIN login (adults only; children always may). }
+        set: { type: boolean, description: A PIN has been set. }
+        locked: { type: boolean, description: Five wrong PINs; a guardian (an admin for adults) unlocks. }
+    Member:
+      type: object
+      required: [id, name, role, mode, guardians, households, pin]
+      properties:
+        id: { $ref: "common.schema.json#/$defs/member_id" }
+        name: { type: string }
+        role: { $ref: "common.schema.json#/$defs/role" }
+        mode: { $ref: "common.schema.json#/$defs/mode" }
+        birth_year: { type: [integer, "null"] }
+        email: { type: [string, "null"], description: Only shown to admins; null for children. }
+        guardians: { type: array, items: { $ref: "common.schema.json#/$defs/member_id" } }
+        households: { type: array, items: { $ref: "common.schema.json#/$defs/household_id" } }
+        pin: { $ref: "#/components/schemas/PinInfo" }
+    Household:
+      type: object
+      required: [id, name, members]
+      properties:
+        id: { $ref: "common.schema.json#/$defs/household_id" }
+        name: { type: string }
+        members:
+          type: array
+          items:
+            type: object
+            required: [id, name, role]
+            properties:
+              id: { $ref: "common.schema.json#/$defs/member_id" }
+              name: { type: string }
+              role: { $ref: "common.schema.json#/$defs/role" }
+    Device:
+      type: object
+      required: [id, name, kind, member_id, created_at, last_seen_at, revoked_at, current]
+      properties:
+        id: { type: string, pattern: "^dev_[A-Za-z0-9_-]+$" }
+        name: { type: string }
+        kind: { enum: [personal, shared] }
+        member_id: { type: [string, "null"], description: The owner of a personal device. }
+        created_at: { type: string, format: date-time }
+        last_seen_at: { type: string, format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+        current: { type: boolean, description: This browser is this device. }
+    Delegation:
+      type: object
+      required: [id, plugin, created_at]
+      description: A grant given (`delegate` is set) or received (`owner` is set).
+      properties:
+        id: { type: string, pattern: "^dlg_[A-Za-z0-9_-]+$" }
+        plugin: { $ref: "common.schema.json#/$defs/plugin_id" }
+        delegate: { $ref: "#/components/schemas/NameRef" }
+        owner: { $ref: "#/components/schemas/NameRef" }
+        created_at: { type: string, format: date-time }
 security:
   - session: []
 paths:
@@ -401,3 +478,320 @@ paths:
         "200": { description: The plugin after the rollback., content: { application/json: { schema: { $ref: "#/components/schemas/AdminPlugin" } } } }
         "403": { description: "`not_admin`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { description: No previous version., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  # ---- Added by WP-2.1: members, households, devices, PIN login, delegates.
+  # Additions only (DECISIONS 75). Admin changes need a session that began with
+  # Google sign-in (`403 google_sign_in_required` for a PIN session). A member a
+  # viewer may not see is answered 404. Error codes added: `google_sign_in_required`,
+  # `recent_sign_in_required`, `guardian_only`, `pin_not_allowed`, `adults_only`,
+  # `last_admin`, `last_guardian`, `invalid_pin`, `locked`.
+  /api/members:
+    get:
+      summary: Members the viewer may see
+      description: Admins see everyone, with emails. Other members see themselves and their children.
+      responses:
+        "200":
+          description: The members.
+          content: { application/json: { schema: { type: object, required: [members], properties: { members: { type: array, items: { $ref: "#/components/schemas/Member" } } } } } }
+    post:
+      summary: Invite a member (admins)
+      description: |
+        An adult or admin needs an `email`, which goes on the sign-in allow-list.
+        A child gets no email and is signed in with a PIN; `guardians` lists the
+        adults to link. A child cannot be an admin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, role]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                role: { $ref: "common.schema.json#/$defs/role" }
+                email: { type: string }
+                mode: { $ref: "common.schema.json#/$defs/mode" }
+                birth_year: { type: integer }
+                guardians: { type: array, items: { $ref: "common.schema.json#/$defs/member_id" } }
+      responses:
+        "201": { description: The new member., content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`conflict`: the email is already a member's.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/members/{member}/role:
+    post:
+      summary: Change a role between admin and adult (admins)
+      description: A child profile keeps its role. The last admin cannot step down (`409 last_admin`).
+      parameters:
+        - { name: member, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/member_id" } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [role], properties: { role: { $ref: "common.schema.json#/$defs/role" } } } } }
+      responses:
+        "200": { description: The member., content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such member., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`last_admin`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/members/{member}/mode:
+    post:
+      summary: Set a member's interface mode
+      description: Members set their own. A child's mode is set by a guardian only (`403 guardian_only`).
+      parameters:
+        - { name: member, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/member_id" } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [mode], properties: { mode: { $ref: "common.schema.json#/$defs/mode" } } } } }
+      responses:
+        "200": { description: The member., content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }
+        "403": { description: "`forbidden` or `guardian_only`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not visible to this viewer., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/members/{member}/pin-allowed:
+    post:
+      summary: Allow or stop PIN login for an adult (admins)
+      description: Off by default. Children always may use a PIN, so asking for one is `400 invalid`.
+      parameters:
+        - { name: member, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/member_id" } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [allowed], properties: { allowed: { type: boolean } } } } }
+      responses:
+        "200": { description: The member., content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such member., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/members/{member}/pin:
+    post:
+      summary: Set a PIN (4 to 8 digits)
+      description: |
+        A child's PIN is set by a guardian. An adult sets their own, once an
+        admin allowed it (`403 pin_not_allowed`), and needs a Google sign-in
+        within the last 15 minutes (`403 recent_sign_in_required`). The PIN is
+        stored only as an Argon2id hash.
+      parameters:
+        - { name: member, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/member_id" } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [pin], properties: { pin: { type: string, pattern: "^[0-9]{4,8}$" } } } } }
+      responses:
+        "200": { description: The member., content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`forbidden`, `guardian_only`, `pin_not_allowed` or `recent_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not visible to this viewer., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/members/{member}/unlock:
+    post:
+      summary: Unlock a PIN profile
+      description: A child's profile is unlocked by a guardian; an adult's by an admin.
+      parameters:
+        - { name: member, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/member_id" } }
+      responses:
+        "200": { description: The member., content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }
+        "403": { description: "`guardian_only`, `not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not visible to this viewer., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/members/{member}/guardians:
+    post:
+      summary: Link a guardian to a child (admins)
+      parameters:
+        - { name: member, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/member_id" } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [guardian_id], properties: { guardian_id: { $ref: "common.schema.json#/$defs/member_id" } } } } }
+      responses:
+        "200": { description: The child., content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }
+        "400": { description: "`invalid`: not a child, or the guardian is not an adult.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such member., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/members/{member}/guardians/{guardian}:
+    delete:
+      summary: Unlink a guardian (admins)
+      description: A child keeps at least one guardian (`409 last_guardian`).
+      parameters:
+        - { name: member, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/member_id" } }
+        - { name: guardian, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/member_id" } }
+      responses:
+        "200": { description: The child., content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not linked., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`last_guardian`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/households:
+    get:
+      summary: Households the viewer may see
+      description: Admins see all. Other members see the households they belong to.
+      responses:
+        "200":
+          description: The households.
+          content: { application/json: { schema: { type: object, required: [households], properties: { households: { type: array, items: { $ref: "#/components/schemas/Household" } } } } } }
+    post:
+      summary: Create a household (admins)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, minLength: 1, maxLength: 80 } } } } }
+      responses:
+        "201": { description: The household., content: { application/json: { schema: { $ref: "#/components/schemas/Household" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/households/{household}/rename:
+    post:
+      summary: Rename a household (admins)
+      parameters:
+        - { name: household, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/household_id" } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, minLength: 1, maxLength: 80 } } } } }
+      responses:
+        "200": { description: The household., content: { application/json: { schema: { $ref: "#/components/schemas/Household" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such household., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/households/{household}/members:
+    post:
+      summary: Add a member to a household (admins)
+      parameters:
+        - { name: household, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/household_id" } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [member_id], properties: { member_id: { $ref: "common.schema.json#/$defs/member_id" } } } } }
+      responses:
+        "200": { description: The household., content: { application/json: { schema: { $ref: "#/components/schemas/Household" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such household or member., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/households/{household}/members/{member}:
+    delete:
+      summary: Remove a member from a household (admins)
+      parameters:
+        - { name: household, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/household_id" } }
+        - { name: member, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/member_id" } }
+      responses:
+        "200": { description: The household., content: { application/json: { schema: { $ref: "#/components/schemas/Household" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such household, or the member does not belong., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/devices:
+    get:
+      summary: Enrolled devices (admins)
+      responses:
+        "200":
+          description: Every device, revoked ones included.
+          content: { application/json: { schema: { type: object, required: [devices], properties: { devices: { type: array, items: { $ref: "#/components/schemas/Device" } } } } } }
+        "403": { description: "`not_admin`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    post:
+      summary: Enrol this browser as a device (admins)
+      description: |
+        Sets the device cookie (`fa_device`, or `__Host-fa_device` over HTTPS):
+        an opaque token, `HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS. Only
+        the token's hash is stored. A personal device needs `member_id`; a
+        shared one must not have it. Shared devices keep no offline copy.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, kind]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                kind: { enum: [personal, shared] }
+                member_id: { $ref: "common.schema.json#/$defs/member_id" }
+      responses:
+        "201": { description: The device., content: { application/json: { schema: { $ref: "#/components/schemas/Device" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such owner., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/devices/current:
+    get:
+      summary: The device this browser is enrolled as
+      responses:
+        "200":
+          description: The device, or null.
+          content: { application/json: { schema: { type: object, required: [device], properties: { device: { type: [object, "null"], properties: { id: { type: string }, name: { type: string }, kind: { enum: [personal, shared] } } } } } } }
+  /api/devices/{device}/revoke:
+    post:
+      summary: Revoke a device (admins)
+      description: PIN login stops working on it and its PIN sessions end.
+      parameters:
+        - { name: device, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The device., content: { application/json: { schema: { $ref: "#/components/schemas/Device" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Unknown or already revoked., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/pin/profiles:
+    get:
+      summary: Profiles that may sign in with a PIN on this device
+      description: |
+        No session needed, but the browser must hold a valid device cookie;
+        otherwise `404`. Shared devices offer every profile with a PIN that may
+        use one; personal devices only their owner's. Rate limited with the
+        Google sign-in routes.
+      security: []
+      responses:
+        "200":
+          description: The device and its profiles.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device, profiles]
+                properties:
+                  device: { type: object, properties: { name: { type: string }, kind: { enum: [personal, shared] } } }
+                  profiles:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, locked]
+                      properties: { id: { $ref: "common.schema.json#/$defs/member_id" }, name: { type: string }, locked: { type: boolean } }
+        "404": { description: Not an enrolled device., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: Rate limited., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/pin/login:
+    post:
+      summary: Sign in with a PIN
+      description: |
+        Needs the device cookie and an `Origin` check, but no `X-CSRF-Token`
+        (it starts the session). The fifth wrong PIN locks the profile (`423
+        locked`) until a guardian, or an admin for an adult, unlocks it. A
+        profile that is unknown, has no PIN, is not allowed or is not offered on
+        this device answers like a wrong PIN. The session is not a recent
+        Google sign-in.
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [member_id, pin], properties: { member_id: { $ref: "common.schema.json#/$defs/member_id" }, pin: { type: string, pattern: "^[0-9]{4,8}$" } } } } }
+      responses:
+        "204": { description: Signed in; the session cookie is set. }
+        "401": { description: "`invalid_pin`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not an enrolled device., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "423": { description: "`locked`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: Rate limited., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/delegates:
+    get:
+      summary: Delegate grants given and received (adults)
+      responses:
+        "200":
+          description: Active grants, and the other adults a grant can go to.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [given, received, adults]
+                properties:
+                  given: { type: array, items: { $ref: "#/components/schemas/Delegation" } }
+                  received: { type: array, items: { $ref: "#/components/schemas/Delegation" } }
+                  adults: { type: array, items: { $ref: "#/components/schemas/NameRef" } }
+        "403": { description: "`adults_only`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    post:
+      summary: Let another adult act for you in one plugin (adults)
+      description: Needs a Google sign-in within the last 15 minutes. A child cannot be a delegate; their guardians already act for them.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [delegate_id, plugin], properties: { delegate_id: { $ref: "common.schema.json#/$defs/member_id" }, plugin: { $ref: "common.schema.json#/$defs/plugin_id" } } } } }
+      responses:
+        "201": { description: The grant., content: { application/json: { schema: { $ref: "#/components/schemas/Delegation" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`adults_only` or `recent_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such member., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`conflict`: already granted.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/delegates/{delegation}:
+    delete:
+      summary: Withdraw a grant you gave (adults)
+      parameters:
+        - { name: delegation, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Withdrawn. }
+        "404": { description: Not your grant, or already withdrawn., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }

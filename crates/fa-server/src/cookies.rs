@@ -9,6 +9,11 @@
 //!
 //! Both are `HttpOnly` and `SameSite=Lax`: Lax (not Strict) so they are sent
 //! on the top-level redirect back from Google.
+//!
+//! - The device cookie (`__Host-fa_device` over HTTPS) holds the opaque token
+//!   of an enrolled device. It lives as long as browsers allow, is `HttpOnly`
+//!   and `SameSite=Strict` (it is only ever needed by the app's own pages),
+//!   and `Secure` over HTTPS.
 
 use axum::http::{HeaderMap, HeaderValue, header};
 
@@ -31,11 +36,35 @@ pub(crate) fn login_name(secure: bool) -> &'static str {
 }
 
 fn build(name: &str, value: &str, path: &str, max_age: i64, secure: bool) -> HeaderValue {
+    build_with(name, value, path, max_age, "Lax", secure)
+}
+
+fn build_with(
+    name: &str,
+    value: &str,
+    path: &str,
+    max_age: i64,
+    same_site: &str,
+    secure: bool,
+) -> HeaderValue {
     let secure = if secure { "; Secure" } else { "" };
-    let text =
-        format!("{name}={value}; Path={path}; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}");
+    let text = format!(
+        "{name}={value}; Path={path}; Max-Age={max_age}; HttpOnly; SameSite={same_site}{secure}"
+    );
     // Values are base64url and names are fixed, so this cannot fail.
     HeaderValue::from_str(&text).unwrap_or_else(|_| HeaderValue::from_static(""))
+}
+
+pub(crate) fn device_name(secure: bool) -> &'static str {
+    if secure {
+        "__Host-fa_device"
+    } else {
+        "fa_device"
+    }
+}
+
+pub(crate) fn set_device(token: &str, max_age: i64, secure: bool) -> HeaderValue {
+    build_with(device_name(secure), token, "/", max_age, "Strict", secure)
 }
 
 pub(crate) fn set_session(token: &str, max_age: i64, secure: bool) -> HeaderValue {
@@ -90,6 +119,14 @@ mod tests {
             "fa_login=st; Path=/auth/google; Max-Age=600; HttpOnly; SameSite=Lax"
         );
         assert!(clear_session(false).to_str().unwrap().contains("Max-Age=0"));
+        assert_eq!(
+            set_device("dev", 60, true).to_str().unwrap(),
+            "__Host-fa_device=dev; Path=/; Max-Age=60; HttpOnly; SameSite=Strict; Secure"
+        );
+        assert_eq!(
+            set_device("dev", 60, false).to_str().unwrap(),
+            "fa_device=dev; Path=/; Max-Age=60; HttpOnly; SameSite=Strict"
+        );
     }
 
     #[test]

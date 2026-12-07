@@ -1,18 +1,25 @@
 <script lang="ts">
+	import { getMe, postJson } from '#lib/api.ts';
+	import Delegates from '#lib/components/Delegates.svelte';
+	import Devices from '#lib/components/Devices.svelte';
+	import Households from '#lib/components/Households.svelte';
+	import Members from '#lib/components/Members.svelte';
 	import ModePicker from '#lib/components/ModePicker.svelte';
 	import PluginAdmin from '#lib/components/PluginAdmin.svelte';
 	import { mode } from '#lib/mode.svelte.ts';
+	import type { Mode } from '#lib/modes.ts';
 
 	// Sections from ARCHITECTURE section 12; each arrives with its own work package.
-	const upcoming = [
-		'Members',
-		'Households',
-		'Sharing',
-		'Delegates',
-		'Devices',
-		'Budget',
-		'Backup'
-	];
+	const upcoming = ['Sharing', 'Budget', 'Backup'];
+
+	/** Applies the mode here at once, and tells the server so it follows the member. */
+	function pick(m: Mode) {
+		mode.set(m);
+		getMe()
+			.then((me) => postJson(`/api/members/${encodeURIComponent(me.member.id)}/mode`, { mode: m }))
+			// A child's mode is set by a guardian, and tests have no server: keep it local.
+			.catch(() => {});
+	}
 </script>
 
 <svelte:head>
@@ -23,8 +30,16 @@
 
 <div class="stack">
 	<section class="card">
-		<ModePicker value={mode.current} onchange={(m) => mode.set(m)} />
+		<ModePicker value={mode.current} onchange={pick} />
 	</section>
+
+	<Members />
+
+	<Households />
+
+	<Devices />
+
+	<Delegates />
 
 	<PluginAdmin />
 

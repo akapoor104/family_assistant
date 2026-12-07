@@ -2,12 +2,20 @@
 	import '../app.css';
 	import { page } from '$app/state';
 	import Nav from '#lib/components/Nav.svelte';
+	import { getMe } from '#lib/api.ts';
 	import { mode } from '#lib/mode.svelte.ts';
-	import { applyMode } from '#lib/modes.ts';
+	import { applyMode, isMode } from '#lib/modes.ts';
 
 	let { children } = $props();
 
 	mode.load();
+	// The member's own mode, kept on the server (a guardian sets a child's), wins
+	// over what this browser remembered. Signed out, the remembered mode stays.
+	getMe()
+		.then((me) => {
+			if (isMode(me.member.mode)) mode.set(me.member.mode);
+		})
+		.catch(() => {});
 
 	$effect(() => {
 		applyMode(document.documentElement, mode.current);

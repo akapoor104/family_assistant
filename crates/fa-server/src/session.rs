@@ -66,7 +66,14 @@ impl FromRequestParts<AppState> for CurrentSession {
             .await?
             .ok_or(ApiError::Unauthorized)?;
         if (now - session.last_seen_at).num_seconds() >= TOUCH_EVERY_SECS {
-            let expires_at = now + state.config().session_ttl;
+            // PIN sessions come from enrolled, possibly shared, devices and
+            // idle out sooner.
+            let ttl = if store.sessions().device_of(&token).await?.is_some() {
+                state.config().pin_session_ttl
+            } else {
+                state.config().session_ttl
+            };
+            let expires_at = now + ttl;
             if store.sessions().touch(&token, now, expires_at).await? {
                 session.last_seen_at = now;
                 session.expires_at = expires_at;

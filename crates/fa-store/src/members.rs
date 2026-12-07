@@ -237,6 +237,23 @@ impl<'a> Members<'a> {
         Ok(done.rows_affected() == 1)
     }
 
+    /// Changes the role. The caller enforces the rules (a child profile is
+    /// never converted here). Returns false if no such member.
+    pub async fn set_role(
+        &self,
+        id: &MemberId,
+        role: Role,
+        now: Timestamp,
+    ) -> Result<bool, StoreError> {
+        let done = sqlx::query("UPDATE members SET role = ?, updated_at = ? WHERE id = ?")
+            .bind(role_to_db(role))
+            .bind(time::to_db(&now))
+            .bind(id.as_str())
+            .execute(self.pool)
+            .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
     /// Removes a member and, through the foreign key, their sessions.
     /// Returns false if no such member.
     pub async fn delete(&self, id: &MemberId) -> Result<bool, StoreError> {
