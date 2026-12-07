@@ -69,6 +69,19 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 46 | Sessions store only the SHA-256 hash of the cookie token | A copy of the database must not be usable to sign in |
 | 47 | `fa-store` takes the master key as bytes; reading and writing the key file is left to WP-0.7 | Key file handling belongs with setup, backup and recovery |
 
+## Added 2026-12-07, during WP-0.5 (server and Google login)
+
+| # | Decision | Reason |
+|---|---|---|
+| 48 | Routes so far: `GET /auth/google/start`, `GET /auth/google/callback`, `POST /auth/logout`, `GET /api/health`, `GET /api/me` (member id, name, role, mode and the cross-site request token). Errors are `{"error": "<code>"}`; a failed sign-in lands on `/?login_error=cancelled\|expired\|not_allowed\|failed`. WP-1.1 should take these into `api.openapi.yaml` | The API spec does not exist yet and the web app needs something to sign in against |
+| 49 | Allow-list rule: the verified Google email must equal a member's email. The Google subject is recorded at first sign-in; afterwards a different Google account with that email is refused | Email is how admins invite; the subject pins the account so a recycled address cannot take over a member |
+| 50 | Cross-site request token = SHA-256 of a label and the session token, returned by `/api/me` and sent back in `X-CSRF-Token` on every non-GET request carrying a session. Such requests also need `Origin` equal to the public URL's origin, or `Sec-Fetch-Site: same-origin` when there is no `Origin` | ARCHITECTURE section 9 asks for a token header and an origin check; deriving the token needs no new column |
+| 51 | Sessions: idle expiry 30 days on the server, extended on use (written back at most every 5 minutes); the cookie itself lives 400 days, the browser maximum, so the server decides. Every sign-in issues a new token and ends the browser's old session. Sign-out sends `Clear-Site-Data: "cache", "storage"` | Family devices stay signed in while used; a fresh token on sign-in prevents session fixation; sign-out must clear caches (DESIGN_SPEC section 10) |
+| 52 | The master key file holds exactly the 32 raw key bytes, must not be readable by group or others, and is named by `FA_MASTER_KEY_FILE`. The server only reads it; WP-0.7 creates it | Fixes the format WP-0.7 must write |
+| 53 | Server settings are `FA_*` environment variables for now (listed in `fa_server::config`). ARCHITECTURE section 10 says "one file plus environment secrets"; a settings file can come with WP-0.6 if Compose needs one | Smallest thing that works; nothing else needs a file yet |
+| 54 | Sign-ins in flight (state, nonce, PKCE verifier) are kept in memory for 10 minutes, at most 256 at once; a restart means signing in again | One process; no table needed for something this short-lived |
+| 55 | Login routes are rate limited per fixed one-minute window: 20 requests per client address, 120 in total. Behind the tunnel the address is read from the header named in `FA_CLIENT_IP_HEADER` (`CF-Connecting-IP`), otherwise the TCP peer is used | Login rate limit (DESIGN_SPEC section 10); the tunnel hides the real peer |
+
 ## Open items
 
 | Item | Needed by |

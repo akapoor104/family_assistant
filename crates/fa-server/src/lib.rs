@@ -1,0 +1,146 @@
+//! HTTP API, Google login, sessions and the web app host.
+//!
+//! The binary (`main.rs`) reads its settings from the environment, opens the
+//! store and serves [`router`]. Everything else lives here so the integration
+//! tests can drive the same router against a fake identity provider.
+//!
+//! This package (WP-0.5) provides:
+//!
+//! - Google sign-in (OpenID Connect code flow with PKCE, state and nonce),
+//!   limited to member emails on the allow-list;
+//! - server-side sessions behind an opaque cookie;
+//! - cross-site request protection on every state-changing request;
+//! - a rate limit on the login routes;
+//! - the built web app from `web/build`, with `200.html` as the fallback;
+//! - `GET /api/health` and `GET /api/me`.
+
+mod api;
+mod auth;
+pub mod bootstrap;
+mod clock;
+pub mod config;
+mod cookies;
+mod csrf;
+mod error;
+pub mod keyfile;
+mod oidc;
+mod rate_limit;
+mod session;
+mod web;
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::http::{HeaderName, HeaderValue, header};
+use axum::middleware;
+use fa_store::Store;
+use tower_http::set_header::SetResponseHeaderLayer;
+
+pub use clock::{Clock, system_clock};
+pub use config::{ConfigError, GoogleConfig, LoginLimits, SecretString, ServerConfig, Settings};
+pub use error::ApiError;
+pub use session::CurrentSession;
+
+use auth::PendingLogins;
+use oidc::OidcClient;
+use rate_limit::RateLimiter;
+
+/// Shared state behind every request. Cheap to clone.
+#[derive(Clone)]
+pub struct AppState {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    store: Store,
+    config: ServerConfig,
+    clock: Clock,
+    oidc: Option<OidcClient>,
+    pending: PendingLogins,
+    login_limiter: RateLimiter,
+    /// `scheme://host[:port]` of the public URL, for the origin check.
+    origin: String,
+    /// Cookies get `Secure` and the `__Host-` prefix when served over HTTPS.
+    secure_cookies: bool,
+}
+
+impl AppState {
+    /// Builds the state. Fails if the configuration is inconsistent.
+    pub fn new(store: Store, config: ServerConfig, clock: Clock) -> Result<Self, ConfigError> {
+        config.validate()?;
+        let origin = config.public_url.origin().ascii_serialization();
+        let secure_cookies = config.public_url.scheme() == "https";
+        let oidc = config
+            .google
+            .clone()
+            .map(|google| OidcClient::new(google, config.callback_url()))
+            .transpose()?;
+        let login_limiter = RateLimiter::new(config.login_limits);
+        Ok(Self {
+            inner: Arc::new(Inner {
+                store,
+                config,
+                clock,
+                oidc,
+                pending: PendingLogins::default(),
+                login_limiter,
+                origin,
+                secure_cookies,
+            }),
+        })
+    }
+
+    /// The store.
+    #[must_use]
+    pub fn store(&self) -> &Store {
+        &self.inner.store
+    }
+
+    fn now(&self) -> fa_core::Timestamp {
+        (self.inner.clock)()
+    }
+
+    fn config(&self) -> &ServerConfig {
+        &self.inner.config
+    }
+}
+
+impl std::fmt::Debug for AppState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppState").finish_non_exhaustive()
+    }
+}
+
+/// The whole HTTP surface: `/auth/*`, `/api/*` and the web app.
+pub fn router(state: AppState) -> Router {
+    let no_store = SetResponseHeaderLayer::overriding(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store"),
+    );
+    let dynamic = Router::new()
+        .nest("/auth", auth::routes())
+        .nest("/api", api::routes())
+        .layer(no_store);
+
+    Router::new()
+        .merge(dynamic)
+        .fallback_service(web::static_files(&state.inner.config.web_dir))
+        .layer(middleware::from_fn_with_state(state.clone(), csrf::protect))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::X_FRAME_OPTIONS,
+            HeaderValue::from_static("DENY"),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("same-origin"),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            HeaderName::from_static("cross-origin-opener-policy"),
+            HeaderValue::from_static("same-origin"),
+        ))
+        .with_state(state)
+}

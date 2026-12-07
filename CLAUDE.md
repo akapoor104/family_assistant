@@ -40,6 +40,11 @@ Web (run in `web/`, Node 24; SvelteKit 3, so config lives in `vite.config.ts` an
 - Component tests: `npm test`
 - Static build into `web/build/` (SPA fallback `200.html`): `npm run build`
 
+Server (settings are `FA_*` environment variables, listed in `crates/fa-server/src/config.rs`; the key file is 32 random bytes with mode 600):
+
+- Run locally: `FA_PUBLIC_URL=http://localhost:8080 FA_MASTER_KEY_FILE=<key> FA_ADMIN_EMAIL=<email> cargo run -p fa-server`
+- Google sign-in also needs `FA_GOOGLE_CLIENT_ID` and `FA_GOOGLE_CLIENT_SECRET`, with `<FA_PUBLIC_URL>/auth/google/callback` registered as a redirect URI
+
 Plugin and deploy commands are added by the packages that create them.
 
 ## When unsure

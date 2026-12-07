@@ -1,5 +1,109 @@
-//! HTTP API, Google login, sessions and the web app host (the server binary).
+//! The `fa-server` binary. Settings come from `FA_*` environment variables;
+//! see `fa_server::config` for the list.
 
-fn main() {
-    println!("fa-server {}", env!("CARGO_PKG_VERSION"));
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use anyhow::Context;
+use fa_server::{AppState, Settings, bootstrap, keyfile, router, system_clock};
+use fa_store::Store;
+use tracing_subscriber::EnvFilter;
+
+/// Expired sessions are swept this often.
+const SWEEP_EVERY: Duration = Duration::from_secs(3600);
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+        )
+        .init();
+
+    let settings = Settings::from_lookup(|name| std::env::var(name).ok())?;
+    let key = keyfile::read_master_key(&settings.master_key_file)
+        .with_context(|| format!("master key {}", settings.master_key_file.display()))?;
+    std::fs::create_dir_all(&settings.data_dir)
+        .with_context(|| format!("data folder {}", settings.data_dir.display()))?;
+    let store = Store::open(&settings.data_dir.join("fa.db"), &key)
+        .await
+        .context("opening the database")?;
+    drop(key);
+
+    let clock = system_clock();
+    match &settings.first_admin {
+        Some((email, name)) => {
+            if let Some(admin) = bootstrap::ensure_first_admin(&store, email, name, clock()).await?
+            {
+                tracing::info!(member = %admin.id, "first admin created");
+            }
+        }
+        None => {
+            if store.members().list().await?.is_empty() {
+                tracing::warn!("no members yet and FA_ADMIN_EMAIL is not set: nobody can sign in");
+            }
+        }
+    }
+    if settings.server.google.is_none() {
+        tracing::warn!("FA_GOOGLE_CLIENT_ID is not set: Google sign-in is off");
+    }
+
+    let sweeper = {
+        let store = store.clone();
+        let clock = clock.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(SWEEP_EVERY);
+            loop {
+                tick.tick().await;
+                match store.sessions().delete_expired(clock()).await {
+                    Ok(n) if n > 0 => tracing::info!(count = n, "expired sessions removed"),
+                    Ok(_) => {}
+                    Err(e) => tracing::error!(error = %e, "session sweep failed"),
+                }
+            }
+        })
+    };
+
+    let state = AppState::new(store.clone(), settings.server.clone(), clock)?;
+    let listener = tokio::net::TcpListener::bind(settings.listen)
+        .await
+        .with_context(|| format!("binding {}", settings.listen))?;
+    tracing::info!(
+        listen = %settings.listen,
+        public_url = %settings.server.public_url,
+        "fa-server {} ready",
+        env!("CARGO_PKG_VERSION")
+    );
+    axum::serve(
+        listener,
+        router(state).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
+
+    sweeper.abort();
+    store.close().await;
+    tracing::info!("stopped");
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(_) => std::future::pending().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! {
+        () = ctrl_c => {},
+        () = term => {},
+    }
 }
