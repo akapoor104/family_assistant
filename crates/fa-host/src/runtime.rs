@@ -1,7 +1,9 @@
 //! The WebAssembly runtime: loading plugins and calling them.
 
 use std::fmt;
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -57,8 +59,131 @@ impl Default for Limits {
 pub trait Observer: Send + Sync {
     /// A plugin wrote or deleted a record for `subject`.
     fn record_changed(&self, _plugin: &PluginId, _subject: &Subject) {}
-    /// A plugin published an event. Until the bus exists, nothing delivers it.
+    /// A plugin published an event. Fire-and-forget notification; the bus
+    /// takes the event through [`Observer::publish`].
     fn published(&self, _event: &Event) {}
+    /// Takes a published event into the bus. The plugin's `bus.publish` call
+    /// returns only after this, so an event the plugin was told about is
+    /// stored. An error makes `bus.publish` fail with `failed`. The default
+    /// accepts and drops the event, for tests and tools without a bus.
+    fn publish<'a>(
+        &'a self,
+        event: &'a Event,
+    ) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>> {
+        self.published(event);
+        Box::pin(std::future::ready(Ok(())))
+    }
+    /// Whether the system has paused `plugin` (WP-2.8). A paused plugin's
+    /// calls are refused with [`CallError::Suspended`] before any code runs.
+    /// Sync and cheap: it is asked before every call.
+    fn is_suspended(&self, _plugin: &PluginId) -> bool {
+        false
+    }
+    /// A call to `plugin` failed in a way that counts against it
+    /// ([`CallError::counts_as_failure`]). The server keeps the failure
+    /// window and decides on suspension.
+    fn call_failed<'a>(
+        &'a self,
+        _plugin: &'a PluginId,
+        _error: &'a CallError,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(std::future::ready(()))
+    }
+    /// Hands a plugin's notification to the notifier (`fa-notify`), which
+    /// stores it in the inbox and picks outside channels. The default has no
+    /// notifier and answers [`NoticeError::Unavailable`], which plugins must
+    /// cope with (CLAUDE.md rule 7).
+    fn notify<'a>(
+        &'a self,
+        _notice: &'a PluginNotice,
+    ) -> Pin<Box<dyn Future<Output = Result<(), NoticeError>> + Send + 'a>> {
+        Box::pin(std::future::ready(Err(NoticeError::Unavailable)))
+    }
+    /// The tasks service behind `tasks.*` (WP-2.5). `None` makes the
+    /// service answer `unavailable`, as in a host without tasks.
+    fn tasks(&self) -> Option<fa_bus::Tasks> {
+        None
+    }
+    /// Answers `peer.summary` (WP-2.3). The host has already checked that
+    /// the caller's manifest grants `peer` and lists the peer. The server
+    /// decides consent and, when allowed, runs the peer's `summary` through
+    /// [`Runtime::peer_summary`]. `Ok(None)` means the peer is off for the
+    /// subject or consent does not allow it (the contract's "none"). The
+    /// default answers [`PeerError::Unavailable`], as a host without peers.
+    fn peer_summary<'a>(
+        &'a self,
+        _request: &'a PeerRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<Value>, PeerError>> + Send + 'a>> {
+        Box::pin(std::future::ready(Err(PeerError::Unavailable)))
+    }
+}
+
+/// A plugin's `peer.summary` call, already checked against its manifest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeerRequest {
+    /// The calling plugin.
+    pub caller: PluginId,
+    /// The plugin whose summary is asked for.
+    pub peer: PluginId,
+    /// `ctx.subject` of the calling plugin.
+    pub subject: Subject,
+    /// The viewer of the calling plugin's call (who consent is decided for).
+    pub viewer: Viewer,
+    /// `ctx.now` of the calling plugin's call.
+    pub now: fa_core::Timestamp,
+    /// `ctx.timezone` of the calling plugin's call.
+    pub timezone: String,
+}
+
+/// Why a peer summary could not be had.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PeerError {
+    /// No peer service, or the peer failed; plugins must cope (rule 7).
+    Unavailable,
+}
+
+/// How urgent a plugin's notification is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeSeverity {
+    /// Nice to know.
+    Info,
+    /// Someone should act.
+    ActionNeeded,
+    /// Now.
+    Urgent,
+}
+
+/// A notification a plugin asked to send, already checked against its
+/// manifest: the service is granted, the data class is within
+/// `data_class_max`, the text is within bounds, and the link (if any) names
+/// the plugin's own view.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PluginNotice {
+    /// The sending plugin.
+    pub plugin: PluginId,
+    /// The plugin's family, for a generic title.
+    pub family: String,
+    /// `ctx.subject`: a member, or a household whose adults are told.
+    pub subject: Subject,
+    /// How urgent.
+    pub severity: NoticeSeverity,
+    /// Headline.
+    pub title: String,
+    /// Detail.
+    pub body: String,
+    /// Link object, if any.
+    pub link: Option<serde_json::Value>,
+    /// Data class label.
+    pub data_class: fa_core::DataClass,
+}
+
+/// Why the host could not take a notification.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoticeError {
+    /// No notification service is attached.
+    Unavailable,
+    /// The notification was refused, with a short reason.
+    Failed(String),
 }
 
 /// An observer that ignores everything.
@@ -168,13 +293,30 @@ impl fmt::Debug for Runtime {
 
 /// One call to make.
 enum Call<'a> {
-    Render { view: &'a str, params: String },
-    Action { name: &'a str, payload: String },
-    HandleEvent { event: WitEvent },
-    Intake { text: &'a str },
+    Render {
+        view: &'a str,
+        params: String,
+    },
+    Action {
+        name: &'a str,
+        payload: String,
+    },
+    HandleEvent {
+        event: WitEvent,
+    },
+    Intake {
+        text: &'a str,
+    },
     Summary,
-    Report { period: &'a str },
-    Migrate { from: String },
+    /// `summary` for another plugin's `peer.summary`: that call may not ask
+    /// for peers itself, so summaries never chain or loop.
+    PeerSummary,
+    Report {
+        period: &'a str,
+    },
+    Migrate {
+        from: String,
+    },
 }
 
 impl Runtime {
@@ -315,10 +457,13 @@ impl Runtime {
             return Err(CallError::Undeclared(format!("view {view} in this mode")));
         }
         let params = object_json(params, "params")?;
-        let out = self
-            .invoke(plugin, ctx, Call::Render { view, params })
-            .await?;
-        checked(out, Schema::View)
+        self.guarded(plugin, async {
+            let out = self
+                .invoke(plugin, ctx, Call::Render { view, params })
+                .await?;
+            checked(out, Schema::View)
+        })
+        .await
     }
 
     /// `action`: runs a named action.
@@ -330,10 +475,13 @@ impl Runtime {
         payload: &Value,
     ) -> Result<Value, CallError> {
         let payload = object_json(payload, "payload")?;
-        let out = self
-            .invoke(plugin, ctx, Call::Action { name, payload })
-            .await?;
-        checked(out, Schema::ActionResult)
+        self.guarded(plugin, async {
+            let out = self
+                .invoke(plugin, ctx, Call::Action { name, payload })
+                .await?;
+            checked(out, Schema::ActionResult)
+        })
+        .await
     }
 
     /// `handle-event`: delivers an event.
@@ -355,9 +503,12 @@ impl Runtime {
             payload: event.payload().to_string(),
             at: event.at().to_rfc3339(),
         };
-        self.invoke(plugin, ctx, Call::HandleEvent { event })
-            .await
-            .map(|_| ())
+        self.guarded(plugin, async {
+            self.invoke(plugin, ctx, Call::HandleEvent { event })
+                .await
+                .map(|_| ())
+        })
+        .await
     }
 
     /// `intake`: a confirm card, a question, or no claim.
@@ -367,8 +518,11 @@ impl Runtime {
         ctx: &CallContext,
         text: &str,
     ) -> Result<Value, CallError> {
-        let out = self.invoke(plugin, ctx, Call::Intake { text }).await?;
-        checked(out, Schema::IntakeResult)
+        self.guarded(plugin, async {
+            let out = self.invoke(plugin, ctx, Call::Intake { text }).await?;
+            checked(out, Schema::IntakeResult)
+        })
+        .await
     }
 
     /// `summary`: the summary card.
@@ -377,8 +531,26 @@ impl Runtime {
         plugin: &LoadedPlugin,
         ctx: &CallContext,
     ) -> Result<Value, CallError> {
-        let out = self.invoke(plugin, ctx, Call::Summary).await?;
-        checked(out, Schema::SummaryCard)
+        self.guarded(plugin, async {
+            let out = self.invoke(plugin, ctx, Call::Summary).await?;
+            checked(out, Schema::SummaryCard)
+        })
+        .await
+    }
+
+    /// `summary` on behalf of another plugin's `peer.summary` call. The
+    /// server calls this after deciding consent; inside it, `peer.summary`
+    /// answers `unavailable`, so peer calls never nest.
+    pub async fn peer_summary(
+        &self,
+        plugin: &LoadedPlugin,
+        ctx: &CallContext,
+    ) -> Result<Value, CallError> {
+        self.guarded(plugin, async {
+            let out = self.invoke(plugin, ctx, Call::PeerSummary).await?;
+            checked(out, Schema::SummaryCard)
+        })
+        .await
     }
 
     /// `report`: a report section for a period.
@@ -388,8 +560,11 @@ impl Runtime {
         ctx: &CallContext,
         period: &str,
     ) -> Result<Value, CallError> {
-        let out = self.invoke(plugin, ctx, Call::Report { period }).await?;
-        checked(out, Schema::ReportSection)
+        self.guarded(plugin, async {
+            let out = self.invoke(plugin, ctx, Call::Report { period }).await?;
+            checked(out, Schema::ReportSection)
+        })
+        .await
     }
 
     /// `migrate`: upgrades one subject's records from `from`.
@@ -410,6 +585,34 @@ impl Runtime {
         .map(|_| ())
     }
 
+    /// Whether the system has paused this plugin (WP-2.8).
+    #[must_use]
+    pub fn is_suspended(&self, plugin: &PluginId) -> bool {
+        self.inner.observer.is_suspended(plugin)
+    }
+
+    /// Runs one call for a member, event or schedule: refused while the
+    /// plugin is suspended, and a failure that counts is reported to the
+    /// observer (DECISIONS 185). `migrate` is not guarded: a failing
+    /// migration already stops the switch.
+    async fn guarded<T>(
+        &self,
+        plugin: &LoadedPlugin,
+        call: impl Future<Output = Result<T, CallError>>,
+    ) -> Result<T, CallError> {
+        let id = &plugin.manifest().id;
+        if self.inner.observer.is_suspended(id) {
+            return Err(CallError::Suspended);
+        }
+        let result = call.await;
+        if let Err(e) = &result
+            && e.counts_as_failure()
+        {
+            self.inner.observer.call_failed(id, e).await;
+        }
+        result
+    }
+
     async fn invoke(
         &self,
         plugin: &LoadedPlugin,
@@ -427,7 +630,14 @@ impl Runtime {
                 visibility: ctx.visibility,
             },
             now: ctx.now,
+            actor: match &ctx.viewer {
+                Viewer::Member { id, .. } => Some(id.clone()),
+                Viewer::System => None,
+            },
             log_lines_left: self.inner.limits.log_lines_per_call,
+            viewer: ctx.viewer.clone(),
+            timezone: ctx.timezone.clone(),
+            in_peer: matches!(call, Call::PeerSummary),
         };
         let mut store = wasmtime::Store::new(
             &self.inner.engine,
@@ -460,7 +670,9 @@ impl Runtime {
                     .call_intake(&mut store, &wit_ctx, text)
                     .await?
                     .map(Some),
-                Call::Summary => instance.call_summary(&mut store, &wit_ctx).await?.map(Some),
+                Call::Summary | Call::PeerSummary => {
+                    instance.call_summary(&mut store, &wit_ctx).await?.map(Some)
+                }
                 Call::Report { period } => instance
                     .call_report(&mut store, &wit_ctx, period)
                     .await?

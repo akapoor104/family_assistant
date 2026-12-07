@@ -23,5 +23,6 @@
 	plugin={page.params.plugin ?? ''}
 	view={page.params.view ?? ''}
 	{params}
+	subject={page.url.searchParams.get('subject') ?? ''}
 	go={(href) => goto(href)}
 />

@@ -11,10 +11,20 @@
 //! | `POST /api/admin/plugins/{plugin}/versions/{version}/approve` | Approve and switch (admins) |
 //! | `GET`, `POST /api/admin/plugins/{plugin}/rollback` | Preview, then roll back (admins) |
 //!
-//! Who may see what is decided here and nowhere else (CLAUDE.md rule 4).
-//! Until enablement (WP-2.2) and consent (WP-2.3) land, the rule is the
-//! strictest one: a live plugin is available to the members its manifest's
-//! `audience` allows, for their own data only. Anything else answers `404`.
+//! Who may see what is decided by `consent::level` and nowhere else
+//! (CLAUDE.md rule 4); these routes only act on its answer (ARCHITECTURE
+//! 5.1, 5.2, WP-2.3):
+//!
+//! - Private: `404`, as if the plugin did not exist (DECISIONS 75).
+//! - Summary: `view` answers the summary card with `level: "summary"` and
+//!   no screen; `summary` answers the card; `action` is `403 forbidden`.
+//! - Full: `view` renders the screen. A Full view of someone else's data is
+//!   written to the audit log before the plugin is called.
+//! - Acting needs the subject, an adult of the subject household, a
+//!   guardian or a delegate for the plugin; a guardian's or delegate's
+//!   action is audited. Anyone else who can see the plugin gets `403`.
+//!
+//! A child's summary of a money plugin keeps status words only.
 
 use std::convert::Infallible;
 use std::time::Duration;
@@ -24,15 +34,16 @@ use axum::http::StatusCode;
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use fa_contract::{Audience, Manifest, Scope};
-use fa_core::{MemberId, PluginId, Subject};
+use fa_contract::{Manifest, Scope};
+use fa_core::{ConsentLevel, MemberId, PluginId, Subject};
 use fa_host::{CallContext, CallError, PluginErrorKind, PluginStatus, RegistryError, Viewer};
-use fa_store::{Member, Visibility};
+use fa_store::{AuditAction, Member};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::BroadcastStream;
 
+use crate::consent::{self, Access};
 use crate::plugins::{LiveEvent, Plugins};
 use crate::{ApiError, AppState, CurrentSession};
 
@@ -63,33 +74,58 @@ pub(crate) fn plugins(state: &AppState) -> Result<&Plugins, ApiError> {
         .ok_or(ApiError::Unavailable("plugins_unavailable"))
 }
 
-/// Whether the manifest's audience includes this member.
-fn audience_allows(manifest: &Manifest, member: &Member) -> bool {
-    match manifest.audience {
-        Audience::Adults => member.role.is_adult(),
-        Audience::Everyone | Audience::GuardianManaged => true,
-    }
-}
-
-/// The subject of a call: the viewer, the only subject visible until
-/// consent lands. Household-scoped plugins wait for households.
-pub(crate) fn subject_for(
+/// The subject of a call. Without `requested` it is the viewer, or for a
+/// household-scoped plugin the viewer's only household where it is on.
+pub(crate) async fn subject_for(
+    state: &AppState,
     requested: Option<&str>,
     member: &Member,
     manifest: &Manifest,
 ) -> Result<Subject, ApiError> {
-    let own = member.id.as_str();
-    match requested {
-        Some(s) if s != own => return Err(ApiError::NotFound),
-        _ => {}
+    if let Some(text) = requested {
+        return Subject::parse(text).map_err(|_| ApiError::NotFound);
     }
     if manifest.scope == Scope::Household {
-        return Err(ApiError::NotFound);
+        let mut on = Vec::new();
+        for h in state.store().relations().households_of(&member.id).await? {
+            let subject = Subject::Household(h);
+            if crate::enablement::is_on(state.store(), manifest, &subject).await? {
+                on.push(subject);
+            }
+        }
+        return match on.as_slice() {
+            [only] => Ok(only.clone()),
+            _ => Err(ApiError::NotFound),
+        };
     }
-    Subject::parse(own).map_err(|_| ApiError::NotFound)
+    Subject::parse(member.id.as_str()).map_err(|_| ApiError::NotFound)
 }
 
-fn call_context(state: &AppState, member: &Member, subject: Subject) -> CallContext {
+/// What this viewer may see of the subject in this plugin
+/// (`consent::level`): `404` when Private, indistinguishable from a plugin
+/// that does not exist (DECISIONS 75).
+pub(crate) async fn check_access(
+    state: &AppState,
+    member: &Member,
+    manifest: &Manifest,
+    subject: &Subject,
+) -> Result<Access, ApiError> {
+    let access = consent::level(state.store(), member, subject, manifest).await?;
+    if access.level == ConsentLevel::Private {
+        Err(ApiError::NotFound)
+    } else {
+        Ok(access)
+    }
+}
+
+/// The context of a call for `member`: private records only for owners and
+/// guardians (`Access::visibility`).
+pub(crate) fn call_context(
+    state: &AppState,
+    member: &Member,
+    subject: Subject,
+    access: &Access,
+) -> CallContext {
     let tz = state.config().timezone;
     CallContext {
         viewer: Viewer::Member {
@@ -98,13 +134,13 @@ fn call_context(state: &AppState, member: &Member, subject: Subject) -> CallCont
             mode: member.mode,
         },
         subject,
-        visibility: Visibility::Owner,
+        visibility: access.visibility(),
         now: state.now().with_timezone(&tz).fixed_offset(),
         timezone: tz.name().to_owned(),
     }
 }
 
-fn call_error(e: CallError) -> ApiError {
+pub(crate) fn call_error(e: CallError) -> ApiError {
     match e {
         CallError::Plugin { kind, message } => {
             tracing::info!(kind = kind.as_str(), message, "plugin refused a call");
@@ -121,6 +157,7 @@ fn call_error(e: CallError) -> ApiError {
             ApiError::NotFound
         }
         CallError::Timeout => ApiError::Status(StatusCode::BAD_GATEWAY, "plugin_timeout"),
+        CallError::Suspended => ApiError::Unavailable("plugin_suspended"),
         other => {
             tracing::warn!(error = %other, "plugin call failed");
             ApiError::Status(StatusCode::BAD_GATEWAY, "plugin_failed")
@@ -128,22 +165,47 @@ fn call_error(e: CallError) -> ApiError {
     }
 }
 
-/// The live version of `plugin` if the member may use it.
+/// The live version of `plugin`, whoever asks. Not enough to serve anything.
+pub(crate) async fn live(state: &AppState, plugin: &str) -> Result<fa_host::Active, ApiError> {
+    let id = PluginId::parse(plugin).map_err(|_| ApiError::NotFound)?;
+    plugins(state)?
+        .registry()
+        .active(&id)
+        .await
+        .ok_or(ApiError::NotFound)
+}
+
+/// The live version of `plugin`, the subject and what the member may see
+/// of it, unless that is nothing: the one door every plugin route goes
+/// through.
 pub(crate) async fn usable(
     state: &AppState,
     plugin: &str,
     member: &Member,
-) -> Result<fa_host::Active, ApiError> {
-    let id = PluginId::parse(plugin).map_err(|_| ApiError::NotFound)?;
-    let active = plugins(state)?
+    requested: Option<&str>,
+) -> Result<(fa_host::Active, Subject, Access), ApiError> {
+    let active = live(state, plugin).await?;
+    let subject = subject_for(state, requested, member, active.manifest()).await?;
+    let access = check_access(state, member, active.manifest(), &subject).await?;
+    Ok((active, subject, access))
+}
+
+/// The subject's summary card as this viewer may see it.
+pub(crate) async fn summary_card(
+    state: &AppState,
+    active: &fa_host::Active,
+    member: &Member,
+    subject: &Subject,
+    access: &Access,
+) -> Result<Value, ApiError> {
+    let ctx = call_context(state, member, subject.clone(), access);
+    let card = plugins(state)?
         .registry()
-        .active(&id)
+        .runtime()
+        .summary(active, &ctx)
         .await
-        .ok_or(ApiError::NotFound)?;
-    if !audience_allows(active.manifest(), member) {
-        return Err(ApiError::NotFound);
-    }
-    Ok(active)
+        .map_err(call_error)?;
+    Ok(consent::shape_summary(access, card))
 }
 
 #[derive(Debug, Serialize)]
@@ -162,6 +224,8 @@ struct PluginInfo {
     family: String,
     scope: Scope,
     description: String,
+    /// Where it is on for the viewer: their own id and/or households.
+    subjects: Vec<String>,
     views: Vec<ViewInfo>,
 }
 
@@ -170,13 +234,41 @@ async fn list(
     current: CurrentSession,
 ) -> Result<Json<Value>, ApiError> {
     let plugins = plugins(&state)?;
+    // Where the viewer may use plugins at all: themselves and their households.
+    let mut candidates = vec![Subject::Member(current.member.id.clone())];
+    for h in state
+        .store()
+        .relations()
+        .households_of(&current.member.id)
+        .await?
+    {
+        if state
+            .store()
+            .relations()
+            .is_adult_of_household(&current.member.id, &h)
+            .await?
+        {
+            candidates.push(Subject::Household(h));
+        }
+    }
     let mut out = Vec::new();
     for id in plugins.registry().live_ids() {
         let Some(active) = plugins.registry().active(&id).await else {
             continue;
         };
         let m = active.manifest();
-        if !audience_allows(m, &current.member) || m.scope == Scope::Household {
+        let mut subjects = Vec::new();
+        for c in &candidates {
+            if crate::enablement::is_on(state.store(), m, c).await? {
+                subjects.push(c.to_string());
+            }
+        }
+        if subjects.is_empty() {
+            continue;
+        }
+        // A suspended plugin is not listed (api.openapi.yaml); its open
+        // screens answer 503 `plugin_suspended` and show the paused state.
+        if plugins.health().is_suspended(&id) {
             continue;
         }
         out.push(PluginInfo {
@@ -186,6 +278,7 @@ async fn list(
             family: m.family.clone(),
             scope: m.scope,
             description: m.description.clone(),
+            subjects,
             views: m
                 .views
                 .iter()
@@ -212,8 +305,23 @@ async fn view(
     Path((plugin, view)): Path<(String, String)>,
     Query(q): Query<ViewQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    let active = usable(&state, &plugin, &current.member).await?;
-    let subject = subject_for(q.subject.as_deref(), &current.member, active.manifest())?;
+    let (active, subject, access) =
+        usable(&state, &plugin, &current.member, q.subject.as_deref()).await?;
+    let manifest = active.manifest();
+    if manifest.view(&view).is_none() {
+        return Err(ApiError::NotFound);
+    }
+    if access.level == ConsentLevel::Summary {
+        // Summary-level viewers get the card instead of any screen.
+        let card = summary_card(&state, &active, &current.member, &subject, &access).await?;
+        return Ok(Json(json!({
+            "plugin": manifest.id,
+            "version": manifest.version.to_string(),
+            "subject": subject,
+            "level": "summary",
+            "summary": card,
+        })));
+    }
     let params = match q.params.as_deref() {
         None | Some("") => json!({}),
         Some(text) if text.len() > MAX_PARAMS => {
@@ -224,7 +332,18 @@ async fn view(
             _ => return Err(ApiError::Status(StatusCode::BAD_REQUEST, "invalid")),
         },
     };
-    let ctx = call_context(&state, &current.member, subject.clone());
+    // Every Full view of someone else's data is logged, before it is shown.
+    consent::audit(
+        &state,
+        &current.member,
+        &access,
+        AuditAction::View,
+        &subject,
+        manifest,
+        &view,
+    )
+    .await?;
+    let ctx = call_context(&state, &current.member, subject.clone(), &access);
     let screen = plugins(&state)?
         .registry()
         .runtime()
@@ -259,15 +378,29 @@ async fn action(
     Query(q): Query<SubjectQuery>,
     body: Result<Json<ActionRequest>, axum::extract::rejection::JsonRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    let active = usable(&state, &plugin, &current.member).await?;
-    let subject = subject_for(q.subject.as_deref(), &current.member, active.manifest())?;
+    let (active, subject, access) =
+        usable(&state, &plugin, &current.member, q.subject.as_deref()).await?;
+    if !access.may_act() {
+        return Err(ApiError::Forbidden("forbidden"));
+    }
     let Json(body) = body.map_err(|_| ApiError::Status(StatusCode::BAD_REQUEST, "invalid"))?;
     let payload = match body.payload {
         None => json!({}),
         Some(v @ Value::Object(_)) => v,
         Some(_) => return Err(ApiError::Status(StatusCode::BAD_REQUEST, "invalid")),
     };
-    let ctx = call_context(&state, &current.member, subject.clone());
+    // A guardian's or delegate's action is logged (never its payload).
+    consent::audit(
+        &state,
+        &current.member,
+        &access,
+        AuditAction::Act,
+        &subject,
+        active.manifest(),
+        &action,
+    )
+    .await?;
+    let ctx = call_context(&state, &current.member, subject.clone(), &access);
     let result = plugins(&state)?
         .registry()
         .runtime()
@@ -288,15 +421,9 @@ async fn summary(
     Path(plugin): Path<String>,
     Query(q): Query<SubjectQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    let active = usable(&state, &plugin, &current.member).await?;
-    let subject = subject_for(q.subject.as_deref(), &current.member, active.manifest())?;
-    let ctx = call_context(&state, &current.member, subject.clone());
-    let card = plugins(&state)?
-        .registry()
-        .runtime()
-        .summary(&active, &ctx)
-        .await
-        .map_err(call_error)?;
+    let (active, subject, access) =
+        usable(&state, &plugin, &current.member, q.subject.as_deref()).await?;
+    let card = summary_card(&state, &active, &current.member, &subject, &access).await?;
     Ok(Json(json!({
         "plugin": active.manifest().id,
         "subject": subject,
@@ -310,6 +437,24 @@ async fn stream(
 ) -> Result<Sse<impl tokio_stream::Stream<Item = Result<SseEvent, Infallible>>>, ApiError> {
     let rx = plugins(&state)?.subscribe();
     let own = current.member.id.to_string();
+    // New inbox items: id and severity only, no text (DECISIONS 175).
+    let own_member = current.member.id.clone();
+    let notice_events: std::pin::Pin<
+        Box<dyn tokio_stream::Stream<Item = Result<SseEvent, Infallible>> + Send>,
+    > = match state.notifier() {
+        Some(n) => Box::pin(BroadcastStream::new(n.subscribe()).filter_map(move |msg| {
+            let live = msg.ok()?;
+            if live.member != own_member {
+                return None;
+            }
+            let event = SseEvent::default()
+                .event("notification")
+                .json_data(json!({ "id": live.id, "severity": live.severity.as_str() }))
+                .ok()?;
+            Some(Ok(event))
+        })),
+        None => Box::pin(tokio_stream::empty()),
+    };
     let events = BroadcastStream::new(rx).filter_map(move |msg| {
         // A lagging receiver skips what it missed; screens reload on the next message.
         let msg = msg.ok()?;
@@ -323,10 +468,15 @@ async fn stream(
                 .event("plugin")
                 .json_data(json!({ "plugin": plugin, "version": version }))
                 .ok()?,
+            LiveEvent::PluginState { plugin, state } => SseEvent::default()
+                .event("plugin_state")
+                .json_data(json!({ "plugin": plugin, "state": state }))
+                .ok()?,
         };
         Some(Ok(event))
     });
-    Ok(Sse::new(events).keep_alive(KeepAlive::new().interval(Duration::from_secs(30))))
+    Ok(Sse::new(events.merge(notice_events))
+        .keep_alive(KeepAlive::new().interval(Duration::from_secs(30))))
 }
 
 fn require_admin(current: &CurrentSession) -> Result<(), ApiError> {
@@ -430,6 +580,8 @@ async fn admin_approve(
     Path((plugin, version)): Path<(String, String)>,
 ) -> Result<Json<Value>, ApiError> {
     require_admin(&current)?;
+    crate::people::require_admin_change(&current)?;
+    crate::people::require_recent_google(&state, &current)?;
     let id = PluginId::parse(&plugin).map_err(|_| ApiError::NotFound)?;
     let admin: &MemberId = &current.member.id;
     let outcome = plugins(&state)?
@@ -440,7 +592,7 @@ async fn admin_approve(
     match outcome {
         fa_host::InstallOutcome::Activated { plugin, version } => {
             tracing::info!(plugin, version, admin = %admin, "plugin version approved and live");
-            plugins(&state)?.announce_switch(&plugin, &version);
+            plugins(&state)?.switched(&plugin, &version).await;
         }
         fa_host::InstallOutcome::Failed { error, .. } => {
             tracing::warn!(
@@ -482,6 +634,8 @@ async fn admin_rollback(
     Path(plugin): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     require_admin(&current)?;
+    crate::people::require_admin_change(&current)?;
+    crate::people::require_recent_google(&state, &current)?;
     let id = PluginId::parse(&plugin).map_err(|_| ApiError::NotFound)?;
     let done = plugins(&state)?
         .registry()
@@ -489,6 +643,6 @@ async fn admin_rollback(
         .await
         .map_err(registry_error)?;
     tracing::info!(plugin, from = done.from, to = done.to, records_lost = done.records_lost, admin = %current.member.id, "plugin rolled back");
-    plugins(&state)?.announce_switch(&plugin, &done.to);
+    plugins(&state)?.switched(&plugin, &done.to).await;
     Ok(Json(admin_status(&state, &plugin).await?))
 }

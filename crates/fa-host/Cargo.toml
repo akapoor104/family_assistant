@@ -13,6 +13,8 @@ workspace = true
 
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+chrono-tz = "0.10.4"
+fa-bus = { version = "0.1.0", path = "../fa-bus" }
 fa-contract = { version = "0.1.0", path = "../fa-contract" }
 fa-core = { version = "0.1.0", path = "../fa-core" }
 fa-store = { version = "0.1.0", path = "../fa-store" }

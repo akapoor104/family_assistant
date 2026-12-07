@@ -10,7 +10,7 @@ use fa_server::{AppState, Settings, bootstrap, keyfile, router, system_clock};
 use fa_store::Store;
 use tracing_subscriber::EnvFilter;
 
-/// Expired sessions and unused attachments are swept this often.
+/// Expired sessions, unused attachments and old audit entries are swept this often.
 const SWEEP_EVERY: Duration = Duration::from_secs(3600);
 
 #[tokio::main]
@@ -66,6 +66,12 @@ async fn main() -> anyhow::Result<()> {
                     Ok(_) => {}
                     Err(e) => tracing::error!(error = %e, "attachment sweep failed"),
                 }
+                // The audit log is kept for two years (ARCHITECTURE section 14).
+                match store.audit().prune(clock()).await {
+                    Ok(n) if n > 0 => tracing::info!(count = n, "old audit entries removed"),
+                    Ok(_) => {}
+                    Err(e) => tracing::error!(error = %e, "audit sweep failed"),
+                }
             }
         })
     };
@@ -80,7 +86,81 @@ async fn main() -> anyhow::Result<()> {
     plugins.scan(&clock).await;
     let watcher = plugins.spawn_watcher(clock.clone());
 
+    // Events and schedules. Started after the first scan so the live
+    // manifests are known; the worker also resumes deliveries that were
+    // pending when the server last stopped.
+    let bus = fa_server::bus::build(
+        store.clone(),
+        plugins.registry().clone(),
+        settings.server.timezone,
+        clock.clone(),
+    );
+    plugins.attach_bus(bus.clone());
+    let bus_worker = bus.spawn();
+
+    // Notifications: the inbox, email and web push. The worker sends what
+    // preferences ask for; sensitive items go out under a generic title.
+    let notifier = fa_server::notify::build(store.clone(), &settings, clock.clone(), clock())
+        .await
+        .context("starting notifications")?;
+    if settings.smtp.is_none() {
+        tracing::info!("FA_SMTP_HOST is not set: the email channel is off");
+    }
+    plugins.attach_notifier(notifier.clone());
+    plugins.set_admin_alerts(std::sync::Arc::new(fa_server::health::NotifyAlerts(
+        notifier.clone(),
+    )));
+    let notify_worker = notifier.spawn();
+
+    // An overdue backup is an "action needed" alert, at most once a day. The
+    // time of the last alert is kept in memory: after a restart it may alert
+    // again (DECISIONS 232).
+    let backup_watch = {
+        let notifier = notifier.clone();
+        let clock = clock.clone();
+        let dir = settings.server.backup_dir.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(SWEEP_EVERY);
+            let mut last_alert = None;
+            loop {
+                tick.tick().await;
+                fa_server::health::alert_if_backup_overdue(
+                    dir.as_deref(),
+                    clock(),
+                    &mut last_alert,
+                    &notifier,
+                )
+                .await;
+            }
+        })
+    };
+
+    // Tasks: plugins and the routes share one service, which publishes
+    // `task.*` events on the bus and sends reminders through the notifier
+    // (set before the ticker starts: only the first `set_reminders` counts).
+    let tasks = fa_bus::Tasks::new(store.clone(), settings.server.timezone);
+    tasks.attach_bus(bus.clone());
+    tasks.set_reminders(std::sync::Arc::new(fa_server::notify::TaskNotices(
+        notifier.clone(),
+    )));
+    plugins.attach_tasks(tasks.clone());
+    let reminder_ticker = {
+        let tasks = tasks.clone();
+        let clock = clock.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(60));
+            loop {
+                tick.tick().await;
+                if let Err(e) = tasks.remind_due(clock()).await {
+                    tracing::error!(error = %e, "task reminders failed");
+                }
+            }
+        })
+    };
+
     let state = AppState::new(store.clone(), settings.server.clone(), clock)?;
+    state.set_notifier(notifier);
+    state.set_tasks(tasks);
     state.set_plugins(plugins);
     let listener = tokio::net::TcpListener::bind(settings.listen)
         .await
@@ -99,7 +179,11 @@ async fn main() -> anyhow::Result<()> {
     .await?;
 
     sweeper.abort();
+    backup_watch.abort();
     watcher.abort();
+    bus_worker.abort();
+    notify_worker.abort();
+    reminder_ticker.abort();
     store.close().await;
     tracing::info!("stopped");
     Ok(())

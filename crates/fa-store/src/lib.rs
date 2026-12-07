@@ -7,18 +7,33 @@
 //! WP-0.3 provided the base: members, sessions and encrypted secrets. WP-0.7
 //! added consistent snapshots for backups. WP-1.2 adds the record store
 //! plugins use ([`Records`]), WP-1.6 the plugin registry state
-//! ([`Plugins`]). Files and the audit log arrive in later packages.
+//! ([`Plugins`]), WP-1.9 attachments ([`Files`]). WP-2.1 adds households,
+//! guardian links, delegate grants, enrolled devices and PIN state
+//! ([`Households`], [`Relations`], [`Delegations`], [`Devices`], [`Pins`]).
+//! WP-2.3 adds explicit consent levels and the audit log ([`Consent`],
+//! [`Audit`]).
 
+mod bus;
+mod consent;
 mod crypto;
+mod delegations;
+mod devices;
+mod enablement;
 mod error;
 mod files;
 mod filter;
+mod health;
+mod households;
 mod members;
+mod notify;
+mod pins;
 mod plugins;
 mod records;
+mod relations;
 mod secrets;
 mod sessions;
 mod snapshot;
+mod tasks;
 mod time;
 
 use std::path::Path;
@@ -28,21 +43,38 @@ use std::time::Duration;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 
+pub use bus::{Bus, DeadLetter, Delivery, DeliveryState, ScheduleRow};
+pub use consent::{
+    AUDIT_KEEP_DAYS, Audit, AuditAction, AuditEntry, AuditVia, Consent, Grant, MAX_AUDIT_DETAIL,
+    MAX_AUDIT_PAGE, NewAuditEntry, level_str, parse_level,
+};
 pub use crypto::{MASTER_KEY_LEN, MasterKey};
+pub use delegations::{Delegation, Delegations, NewDelegation};
+pub use devices::{Device, DeviceKind, DeviceToken, Devices, NewDevice};
+pub use enablement::{Enablement, Erased};
 pub use error::StoreError;
 pub use files::{
     Files, MAX_FILE_BYTES, MAX_NAME_CHARS, NewFile, PENDING_HOURS, StoredFile, clean_name, sniff,
 };
 pub use filter::{Condition, DEFAULT_LIMIT, Dir, Filter, MAX_LIMIT, Op, OrderBy};
+pub use health::{Health, Suspension};
+pub use households::{Household, Households};
 pub use members::{Member, Members, NewMember};
+pub use notify::{
+    DeliveryRow, DeliverySlot, DeliveryState as NotifyDeliveryState, NewNotification,
+    Notifications, StoredNotification, StoredSubscription,
+};
+pub use pins::{PinState, Pins};
 pub use plugins::{InstalledPlugin, PluginVersion, Plugins, Switch, VersionState};
 pub use records::{
     MAX_BODY_BYTES, MAX_RECORDS_PER_COLLECTION, PutOptions, RawRecord, Record, RecordScope,
     Records, Visibility,
 };
+pub use relations::Relations;
 pub use secrets::Secrets;
 pub use sessions::{NewSession, Session, SessionToken, Sessions};
 pub use snapshot::{check_database, snapshot_database};
+pub use tasks::{Task, TaskState, Tasks};
 
 use crypto::FieldCipher;
 
@@ -54,6 +86,8 @@ pub struct Store {
     pool: SqlitePool,
     secrets: std::sync::Arc<FieldCipher>,
     records: std::sync::Arc<FieldCipher>,
+    notify: std::sync::Arc<FieldCipher>,
+    tasks: std::sync::Arc<FieldCipher>,
     files: std::sync::Arc<files::Vault>,
 }
 
@@ -112,6 +146,8 @@ impl Store {
             pool,
             secrets: std::sync::Arc::new(master_key.cipher("secrets")),
             records: std::sync::Arc::new(master_key.cipher("records")),
+            notify: std::sync::Arc::new(master_key.cipher("notifications")),
+            tasks: std::sync::Arc::new(master_key.cipher("tasks")),
             files: std::sync::Arc::new(vault),
         })
     }
@@ -156,6 +192,79 @@ impl Store {
     #[must_use]
     pub fn plugins(&self) -> Plugins<'_> {
         Plugins::new(&self.pool)
+    }
+
+    /// Plugin failure records and suspensions (WP-2.8).
+    #[must_use]
+    pub fn health(&self) -> Health<'_> {
+        Health::new(&self.pool)
+    }
+
+    /// The event queue and schedule state (`fa-bus` owns the logic).
+    #[must_use]
+    pub fn bus(&self) -> Bus<'_> {
+        Bus::new(&self.pool)
+    }
+
+    /// Inbox items, delivery state, preferences and push subscriptions
+    /// (`fa-notify` owns the logic).
+    #[must_use]
+    pub fn notifications(&self) -> Notifications<'_> {
+        Notifications::new(&self.pool, &self.notify)
+    }
+
+    /// Households and their members.
+    #[must_use]
+    pub fn households(&self) -> Households<'_> {
+        Households::new(&self.pool)
+    }
+
+    /// Guardian links and the relationship questions other packages ask.
+    #[must_use]
+    pub fn relations(&self) -> Relations<'_> {
+        Relations::new(&self.pool)
+    }
+
+    /// Delegate grants.
+    #[must_use]
+    pub fn delegations(&self) -> Delegations<'_> {
+        Delegations::new(&self.pool)
+    }
+
+    /// Plugin availability and per-subject switches.
+    #[must_use]
+    pub fn enablement(&self) -> Enablement<'_> {
+        Enablement::new(&self.pool, &self.files)
+    }
+
+    /// Enrolled devices.
+    #[must_use]
+    pub fn devices(&self) -> Devices<'_> {
+        Devices::new(&self.pool)
+    }
+
+    /// PIN lockout state and the "PIN allowed" flag.
+    #[must_use]
+    pub fn pins(&self) -> Pins<'_> {
+        Pins::new(&self.pool)
+    }
+
+    /// Tasks (`fa-bus` owns the rules).
+    #[must_use]
+    pub fn tasks(&self) -> Tasks<'_> {
+        Tasks::new(&self.pool, &self.tasks)
+    }
+
+    /// Explicit consent levels (WP-2.3; `fa-server` decides what they mean).
+    #[must_use]
+    pub fn consent(&self) -> Consent<'_> {
+        Consent::new(&self.pool)
+    }
+
+    /// The audit log: who viewed or changed what.
+    #[must_use]
+    pub fn audit(&self) -> Audit<'_> {
+        Audit::new(&self.pool)
     }
 
     /// Closes all connections.
@@ -203,16 +312,38 @@ mod tests {
         assert_eq!(
             names,
             [
+                "audit",
+                "consent",
+                "dead_letters",
+                "delegations",
+                "delivery_failures",
+                "devices",
+                "event_deliveries",
+                "events",
                 "file_links",
                 "files",
+                "guardianships",
+                "household_members",
+                "households",
                 "members",
+                "notification_deliveries",
+                "notification_prefs",
+                "notifications",
+                "pin_state",
+                "plugin_availability",
+                "plugin_enablement",
+                "plugin_failures",
                 "plugin_snapshot_records",
                 "plugin_snapshots",
+                "plugin_suspensions",
                 "plugin_versions",
                 "plugins",
+                "push_subscriptions",
                 "records",
+                "schedules",
                 "secrets",
-                "sessions"
+                "sessions",
+                "tasks"
             ]
         );
     }

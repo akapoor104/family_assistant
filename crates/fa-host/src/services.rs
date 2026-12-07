@@ -1,8 +1,9 @@
 //! The host side of each service a plugin imports.
 //!
 //! Every function first checks the manifest grants the service (else
-//! `denied`). `store`, `log`, `bus` and `files` work; `tasks`,
-//! `notify`, `decide`, `peer` and `web` answer `unavailable` until
+//! `denied`). `store`, `log`, `bus`, `files`, and (when attached) `tasks` and
+//! `notify` work, and `peer` asks the observer (the server decides consent);
+//! `decide` and `web` answer `unavailable` until
 //! the packages that build them land (CLAUDE.md rule 7: plugins must cope).
 
 use fa_contract::{DecideKind, Service};
@@ -16,6 +17,7 @@ use crate::bindings::family::assistant::{
 use crate::bindings::{WitDataClass, WitError};
 use crate::ids;
 use crate::state::State;
+use crate::{NoticeError, NoticeSeverity, PeerError, PeerRequest, PluginNotice};
 
 /// Largest plain-text file `files.text` returns, in bytes.
 const MAX_FILE_TEXT: usize = 1024 * 1024;
@@ -180,7 +182,10 @@ impl bus::Host for State {
             payload,
         )
         .map_err(|_| WitError::Invalid("sensitive events are refused".into()))?;
-        self.env.observer.published(&event);
+        self.env.observer.publish(&event).await.map_err(|reason| {
+            tracing::error!(plugin = %self.plugin(), reason, "event was not accepted by the bus");
+            WitError::Failed("could not queue the event".into())
+        })?;
         Ok(id.to_string())
     }
 }
@@ -196,36 +201,142 @@ fn data_class_checked(c: WitDataClass) -> Result<DataClass, WitError> {
     Ok(class)
 }
 
-impl tasks::Host for State {
-    async fn upsert(&mut self, _task: String) -> Result<String, WitError> {
+impl State {
+    /// The tasks service and who a task call is for, or `unavailable`.
+    fn tasks_call(&self) -> Result<(fa_bus::Tasks, PluginId), WitError> {
         self.require(Service::Tasks)?;
-        Err(unavailable("tasks"))
-    }
-    async fn complete(&mut self, _id: String) -> Result<(), WitError> {
-        self.require(Service::Tasks)?;
-        Err(unavailable("tasks"))
-    }
-    async fn remove(&mut self, _id: String) -> Result<(), WitError> {
-        self.require(Service::Tasks)?;
-        Err(unavailable("tasks"))
-    }
-    async fn list(&mut self, _filter: String) -> Result<String, WitError> {
-        self.require(Service::Tasks)?;
-        Err(unavailable("tasks"))
+        let tasks = self
+            .env
+            .observer
+            .tasks()
+            .ok_or_else(|| unavailable("tasks"))?;
+        Ok((tasks, self.plugin().clone()))
     }
 }
+
+fn task_error(e: fa_bus::TaskError) -> WitError {
+    use fa_bus::TaskError as E;
+    match e {
+        E::Invalid(reason) => WitError::Invalid(reason),
+        E::Denied(reason) => WitError::Denied(reason),
+        E::NotFound => WitError::Denied("task is not visible".into()),
+        E::WrongState => WitError::Invalid("the task is not in a state this applies to".into()),
+        other => {
+            tracing::error!(error = %other, "task error in plugin call");
+            WitError::Failed("task storage error".into())
+        }
+    }
+}
+
+macro_rules! task_source {
+    ($self:ident, $plugin:ident) => {
+        fa_bus::Source {
+            source: $plugin.as_str(),
+            owner: &$self.env.scope.subject,
+            actor: $self.env.actor.as_ref(),
+            max_class: $self.env.manifest.permissions.data_class_max,
+        }
+    };
+}
+
+impl tasks::Host for State {
+    async fn upsert(&mut self, task: String) -> Result<String, WitError> {
+        let (tasks, plugin) = self.tasks_call()?;
+        let input = parse_json(&task, "task")?;
+        let src = task_source!(self, plugin);
+        let id = tasks
+            .plugin_upsert(&src, &input, self.env.now)
+            .await
+            .map_err(task_error)?;
+        Ok(id.to_string())
+    }
+    async fn complete(&mut self, id: String) -> Result<(), WitError> {
+        let (tasks, plugin) = self.tasks_call()?;
+        let src = task_source!(self, plugin);
+        tasks
+            .plugin_complete(&src, &id, self.env.now)
+            .await
+            .map_err(task_error)
+    }
+    async fn remove(&mut self, id: String) -> Result<(), WitError> {
+        let (tasks, plugin) = self.tasks_call()?;
+        let src = task_source!(self, plugin);
+        tasks.plugin_remove(&src, &id).await.map_err(task_error)
+    }
+    async fn list(&mut self, filter: String) -> Result<String, WitError> {
+        let (tasks, plugin) = self.tasks_call()?;
+        let filter = parse_json(&filter, "filter")?;
+        let src = task_source!(self, plugin);
+        let rows = tasks.plugin_list(&src, &filter).await.map_err(task_error)?;
+        serde_json::to_string(&rows).map_err(|_| WitError::Failed("encode".into()))
+    }
+}
+
+/// Longest notification title, in characters.
+const MAX_NOTICE_TITLE: usize = 200;
+/// Longest notification body, in characters.
+const MAX_NOTICE_BODY: usize = 2000;
 
 impl notify::Host for State {
     async fn send(
         &mut self,
-        _severity: notify::Severity,
-        _title: String,
-        _body: String,
-        _link: Option<String>,
-        _data_class: WitDataClass,
+        severity: notify::Severity,
+        title: String,
+        body: String,
+        link: Option<String>,
+        wit_class: WitDataClass,
     ) -> Result<(), WitError> {
         self.require(Service::Notify)?;
-        Err(unavailable("notify"))
+        let class = data_class(wit_class);
+        if class > self.env.manifest.permissions.data_class_max {
+            return Err(WitError::Denied(
+                "data class is stricter than the manifest's data_class_max".into(),
+            ));
+        }
+        if title.trim().is_empty() || title.chars().count() > MAX_NOTICE_TITLE {
+            return Err(WitError::Invalid(
+                "title must be 1 to 200 characters".into(),
+            ));
+        }
+        if body.chars().count() > MAX_NOTICE_BODY {
+            return Err(WitError::Invalid(
+                "body is longer than 2000 characters".into(),
+            ));
+        }
+        let link = match link.filter(|l| !l.trim().is_empty()) {
+            None => None,
+            Some(text) => {
+                let value = parse_json(&text, "link")?;
+                let own = value.get("plugin").and_then(Value::as_str)
+                    == Some(self.plugin().as_str())
+                    && value.get("view").is_some_and(Value::is_string);
+                if !own {
+                    return Err(WitError::Invalid(
+                        "link must name a view of this plugin".into(),
+                    ));
+                }
+                Some(value)
+            }
+        };
+        let notice = PluginNotice {
+            plugin: self.plugin().clone(),
+            family: self.env.manifest.family.clone(),
+            subject: self.env.scope.subject.clone(),
+            severity: match severity {
+                notify::Severity::Info => NoticeSeverity::Info,
+                notify::Severity::ActionNeeded => NoticeSeverity::ActionNeeded,
+                notify::Severity::Urgent => NoticeSeverity::Urgent,
+            },
+            title,
+            body,
+            link,
+            data_class: class,
+        };
+        match self.env.observer.notify(&notice).await {
+            Ok(()) => Ok(()),
+            Err(NoticeError::Unavailable) => Err(unavailable("notify")),
+            Err(NoticeError::Failed(reason)) => Err(WitError::Failed(reason)),
+        }
     }
 }
 
@@ -293,7 +404,27 @@ impl peer::Host for State {
         if !listed {
             return Err(denied(&format!("peer {plugin_id}")));
         }
-        Err(unavailable("peer"))
+        if self.env.in_peer {
+            return Err(WitError::Unavailable(
+                "peer summaries cannot ask for peers".into(),
+            ));
+        }
+        let peer =
+            PluginId::parse(&plugin_id).map_err(|_| WitError::Invalid("not a plugin id".into()))?;
+        let request = PeerRequest {
+            caller: self.plugin().clone(),
+            peer,
+            subject: self.env.scope.subject.clone(),
+            viewer: self.env.viewer.clone(),
+            now: self.env.now,
+            timezone: self.env.timezone.clone(),
+        };
+        match self.env.observer.peer_summary(&request).await {
+            Ok(card) => card
+                .map(|c| serde_json::to_string(&c).map_err(|_| WitError::Failed("encode".into())))
+                .transpose(),
+            Err(PeerError::Unavailable) => Err(unavailable("peer")),
+        }
     }
 }
 

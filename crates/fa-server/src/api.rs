@@ -4,7 +4,10 @@
 //! | Route | Answer |
 //! |---|---|
 //! | `GET /api/health` | `200 {"status":"ok"}` when the database answers, else `503` |
-//! | `GET /api/me` | The signed-in member and the session's cross-site request token, or `401` |
+//! | `GET /api/me` | The signed-in member, their households and children, whether this is a PIN session on a shared device, and the session's cross-site request token, or `401` |
+//!
+//! Members, households, devices, PIN login and delegates are in `people`,
+//! `devices_api` and `delegates_api`.
 //!
 //! Any other `/api/*` path is `404 {"error":"not_found"}`, never the web app.
 
@@ -24,6 +27,14 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/me", get(me))
         .merge(crate::plugin_api::routes())
         .merge(crate::files_api::routes())
+        .merge(crate::system_api::routes())
+        .merge(crate::notify_api::routes())
+        .merge(crate::people::routes())
+        .merge(crate::devices_api::routes())
+        .merge(crate::delegates_api::routes())
+        .merge(crate::enablement::routes())
+        .merge(crate::tasks_api::routes())
+        .merge(crate::sharing_api::routes())
         .fallback(|| async { ApiError::NotFound })
 }
 
@@ -55,8 +66,22 @@ struct MeMember {
 }
 
 #[derive(Debug, Serialize)]
+struct NameRef {
+    id: String,
+    name: String,
+}
+
+#[derive(Debug, Serialize)]
 struct Me {
     member: MeMember,
+    /// The households the member belongs to.
+    households: Vec<NameRef>,
+    /// The children the member is a guardian of.
+    children: Vec<NameRef>,
+    /// The session came from a PIN on an enrolled device.
+    pin_session: bool,
+    /// ...and that device is shared: keep no offline copy, clear caches on sign-out.
+    shared_device: bool,
     /// Send back in `X-CSRF-Token` on every state-changing request.
     csrf_token: String,
 }
@@ -67,8 +92,37 @@ async fn me(
     headers: axum::http::HeaderMap,
 ) -> Result<Json<Me>, ApiError> {
     let token = token_from(&headers, state.inner.secure_cookies).ok_or(ApiError::Unauthorized)?;
+    let store = state.store();
     let m = current.member;
+    let mut households = Vec::new();
+    for id in store.relations().households_of(&m.id).await? {
+        if let Some(h) = store.households().get(&id).await? {
+            households.push(NameRef {
+                id: h.id.to_string(),
+                name: h.name,
+            });
+        }
+    }
+    let mut children = Vec::new();
+    for id in store.relations().children_of(&m.id).await? {
+        if let Some(c) = store.members().get(&id).await? {
+            children.push(NameRef {
+                id: c.id.to_string(),
+                name: c.name,
+            });
+        }
+    }
+    let device = match store.sessions().device_of(&token).await? {
+        Some(id) => store.devices().get(&id).await?,
+        None => None,
+    };
     Ok(Json(Me {
+        households,
+        children,
+        pin_session: device.is_some(),
+        shared_device: device
+            .as_ref()
+            .is_some_and(|d| d.kind == fa_store::DeviceKind::Shared),
         member: MeMember {
             id: m.id,
             name: m.name,

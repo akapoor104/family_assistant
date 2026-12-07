@@ -34,6 +34,31 @@ describe('PluginScreen', () => {
 		expect(calls[0].path).toBe('/api/plugins/template/view/home?params=%7B%22tab%22%3A%22all%22%7D');
 	});
 
+	it('asks for another member\'s data with the subject', async () => {
+		const calls = fakeFetch({ 'GET /api/plugins/template/view/home': page(0) });
+		render(PluginScreen, { plugin: 'template', view: 'home', subject: 'm_ben' });
+		await screen.findByRole('heading', { name: 'Notes' });
+		expect(calls[0].path).toBe('/api/plugins/template/view/home?subject=m_ben');
+	});
+
+	it('shows the summary card when the viewer may see the summary only', async () => {
+		fakeFetch({
+			'GET /api/plugins/template/view/home': {
+				status: 200,
+				body: {
+					plugin: 'template',
+					version: '0.1.0',
+					subject: 'm_ana',
+					level: 'summary',
+					summary: { status: 'ok', headline: 'On track' }
+				}
+			}
+		});
+		render(PluginScreen, { plugin: 'template', view: 'home' });
+		expect(await screen.findByText('On track')).toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: 'Notes' })).toBeNull();
+	});
+
 	it('runs an action with the cross-site token and reloads', async () => {
 		let count = 0;
 		const calls = fakeFetch({
@@ -147,5 +172,15 @@ describe('PluginScreen', () => {
 		const input = (await screen.findByLabelText('Attach')) as HTMLInputElement;
 		await fireEvent.change(input, { target: { files: [new File(['x'], 'big.pdf')] } });
 		expect(await screen.findByText('That file is too big. The limit is 20 MB.')).toBeInTheDocument();
+	});
+
+	it('says a plugin the system paused is paused, without data or an error', async () => {
+		fakeFetch({
+			'GET /api/plugins/template/view/home': { status: 423, body: { error: 'plugin_suspended' } }
+		});
+		render(PluginScreen, { plugin: 'template', view: 'home' });
+		expect(await screen.findByRole('heading', { name: 'Paused by the system' })).toBeInTheDocument();
+		expect(screen.getByText(/An admin has been told/)).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 });

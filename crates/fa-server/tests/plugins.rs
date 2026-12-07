@@ -138,7 +138,31 @@ async fn env() -> Env {
 }
 
 impl Env {
+    /// Makes `plugin` available and turns it on for `members`, as the
+    /// enablement routes would (they are tested in tests/enablement.rs).
+    async fn turn_on(&self, plugin: &str, members: &[&str]) {
+        let by = MemberId::parse("m_admin").unwrap();
+        let now = (self.clock)();
+        let id = PluginId::parse(plugin).unwrap();
+        self.store
+            .enablement()
+            .make_available(&id, &by, now)
+            .await
+            .unwrap();
+        for m in members {
+            self.store
+                .enablement()
+                .enable(&id, &Subject::parse(*m).unwrap(), &by, now)
+                .await
+                .unwrap();
+        }
+    }
+
     async fn sign_in(&self, id: &str) -> Who {
+        self.sign_in_as(id, true).await
+    }
+
+    async fn sign_in_as(&self, id: &str, google: bool) -> Who {
         let now = (self.clock)();
         let (token, _) = self
             .store
@@ -147,7 +171,7 @@ impl Env {
                 NewSession {
                     member_id: MemberId::parse(id).unwrap(),
                     expires_at: now + chrono::Duration::days(1),
-                    google_auth_at: Some(now),
+                    google_auth_at: google.then_some(now),
                 },
                 now,
             )
@@ -307,6 +331,17 @@ async fn template_lifecycle_through_the_api() {
         (Some("active"), Some("0.1.0"))
     );
 
+    // Live but nothing is on: still invisible and inert.
+    assert_eq!(
+        env.get(&adult, "/api/plugins").await,
+        (StatusCode::OK, json!({ "plugins": [] }))
+    );
+    assert_eq!(
+        env.get(&adult, "/api/plugins/template/view/home").await.0,
+        StatusCode::NOT_FOUND
+    );
+    env.turn_on("template", &["m_admin", "m_adult"]).await;
+
     // Listed for members, with its views.
     let (_, list) = env.get(&adult, "/api/plugins").await;
     assert_eq!(list["plugins"][0]["id"], "template");
@@ -409,22 +444,22 @@ async fn template_lifecycle_through_the_api() {
         StatusCode::NOT_FOUND
     );
 
-    // Another member's data is not visible (consent arrives in WP-2.3).
-    assert_eq!(
-        env.get(&admin, "/api/plugins/template/view/home?subject=m_adult")
-            .await
-            .0,
-        StatusCode::NOT_FOUND
-    );
+    // Another adult's data, outside their household: Summary by default
+    // (WP-2.3, DESIGN_SPEC 5), so the card and no screen, and no acting.
+    let (status, other) = env
+        .get(&admin, "/api/plugins/template/view/home?subject=m_adult")
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(other["level"], "summary");
+    assert!(other.get("screen").is_none());
     assert_eq!(
         env.post(
             &admin,
             "/api/plugins/template/action/delete_note?subject=m_adult",
             json!({ "payload": { "id": "n1" } })
         )
-        .await
-        .0,
-        StatusCode::NOT_FOUND
+        .await,
+        (StatusCode::FORBIDDEN, json!({ "error": "forbidden" }))
     );
     let (_, admins_view) = env.get(&admin, "/api/plugins/template/view/home").await;
     assert!(
@@ -483,6 +518,7 @@ async fn the_stream_tells_a_member_about_their_own_records() {
         json!({}),
     )
     .await;
+    env.turn_on("template", &["m_adult"]).await;
 
     let mut stream = env
         .http
@@ -570,6 +606,7 @@ async fn attachments_through_the_template() {
         json!({}),
     )
     .await;
+    env.turn_on("template", &["m_admin", "m_adult"]).await;
 
     // Limits: type by content and by declaration, data class, subject, size.
     let exe: &[u8] = b"MZ\x90\0\x03\0\0\0";
@@ -605,7 +642,8 @@ async fn attachments_through_the_template() {
         )
         .await
         .0,
-        StatusCode::NOT_FOUND
+        StatusCode::FORBIDDEN,
+        "another adult's plugin is visible at Summary, but only they may add to it"
     );
     let big = vec![b'a'; fa_store::MAX_FILE_BYTES + 1];
     assert_eq!(
@@ -723,4 +761,18 @@ async fn attachments_through_the_template() {
         .await
         .unwrap();
     assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn approve_and_rollback_need_a_google_session() {
+    let env = env().await;
+    let pin_admin = env.sign_in_as("m_admin", false).await;
+    for path in [
+        "/api/admin/plugins/template/versions/0.1.0/approve",
+        "/api/admin/plugins/template/rollback",
+    ] {
+        let (status, body) = env.post(&pin_admin, path, json!({})).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+        assert_eq!(body, json!({ "error": "google_sign_in_required" }));
+    }
 }

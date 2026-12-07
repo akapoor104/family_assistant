@@ -5,8 +5,9 @@
 	plugin changed, or that the plugin switched version.
 -->
 <script lang="ts">
-	import { explain, getJson, postForm, postJson, pluginHref } from '#lib/api.ts';
+	import { ApiError, explain, getJson, postForm, postJson, pluginHref } from '#lib/api.ts';
 	import { mode } from '#lib/mode.svelte.ts';
+	import SummaryCard, { type Card } from '#lib/components/SummaryCard.svelte';
 	import View from '#lib/view/View.svelte';
 	import type { Component, Field, FileRef, Payload, ViewHandlers } from '#lib/view/types.ts';
 
@@ -14,44 +15,59 @@
 		plugin: string;
 		view: string;
 		params?: Payload;
+		/** Whose data; the viewer's own when absent (the Family view passes another). */
+		subject?: string;
 		/** Opens another screen; the route passes SvelteKit's `goto`. */
 		go?: (href: string) => void;
 	}
 
-	let { plugin, view, params = {}, go = (href) => (location.href = href) }: Props = $props();
+	let { plugin, view, params = {}, subject = '', go = (href) => (location.href = href) }: Props = $props();
 
+	/** Full gives `screen`; Summary gives `summary` only (WP-2.3). */
 	interface ViewResponse {
 		version: string;
-		screen: Component;
+		level?: 'full' | 'summary';
+		screen?: Component;
+		summary?: Card;
 	}
 	type ActionResult =
 		| { ok: boolean; message?: string; view?: string; params?: Payload }
 		| Component;
 
 	let screen: Component | null = $state(null);
+	/** Shown instead of a screen when the viewer may see the summary only. */
+	let card: Card | null = $state(null);
 	let error = $state('');
+	/** The system paused this plugin; members see why, not data. */
+	let paused = $state(false);
 	let message = $state('');
 	let busy = 0;
 
 	const base = $derived(`/api/plugins/${encodeURIComponent(plugin)}`);
+	const subjectQuery = $derived(subject ? `?subject=${encodeURIComponent(subject)}` : '');
 
 	async function load() {
-		const query = Object.keys(params).length
-			? `?params=${encodeURIComponent(JSON.stringify(params))}`
-			: '';
+		const q: string[] = [];
+		if (Object.keys(params).length) q.push(`params=${encodeURIComponent(JSON.stringify(params))}`);
+		if (subject) q.push(`subject=${encodeURIComponent(subject)}`);
+		const query = q.length ? `?${q.join('&')}` : '';
 		try {
 			const r = await getJson<ViewResponse>(`${base}/view/${encodeURIComponent(view)}${query}`);
-			screen = r.screen;
+			screen = r.level === 'summary' ? null : (r.screen ?? null);
+			card = r.level === 'summary' ? (r.summary ?? null) : null;
 			error = '';
+			paused = false;
 		} catch (e) {
 			screen = null;
-			error = explain(e);
+			card = null;
+			paused = e instanceof ApiError && e.code === 'plugin_suspended';
+			error = paused ? '' : explain(e);
 		}
 	}
 
 	$effect(() => {
 		// Reload whenever the plugin, view or params change.
-		void [plugin, view, params];
+		void [plugin, view, params, subject];
 		message = '';
 		load();
 	});
@@ -71,6 +87,7 @@
 		};
 		source.addEventListener('record', reload);
 		source.addEventListener('plugin', reload);
+		source.addEventListener('plugin_state', reload);
 		return () => source.close();
 	});
 
@@ -80,7 +97,7 @@
 			message = '';
 			try {
 				const r = await postJson<{ result: ActionResult }>(
-					`${base}/action/${encodeURIComponent(name)}`,
+					`${base}/action/${encodeURIComponent(name)}${subjectQuery}`,
 					{ payload }
 				).catch((e) => {
 					throw new Error(explain(e));
@@ -94,7 +111,7 @@
 				if (!short.ok) throw new Error(short.message || 'That did not work.');
 				message = short.message ?? '';
 				if (short.view) {
-					go(pluginHref(plugin, short.view, short.params));
+					go(pluginHref(plugin, short.view, short.params, subject));
 				} else {
 					await load();
 				}
@@ -114,7 +131,7 @@
 			}
 		},
 		navigate(next, nextParams) {
-			go(pluginHref(plugin, next, nextParams));
+			go(pluginHref(plugin, next, nextParams, subject));
 		}
 	};
 </script>
@@ -122,6 +139,16 @@
 <p class="status" role="status" aria-live="polite">{message}</p>
 {#if screen}
 	<View view={screen} mode={mode.current} {handlers} />
+{:else if card}
+	<SummaryCard {card} label="Summary" />
+{:else if paused}
+	<section class="paused card" role="status" aria-labelledby="paused-heading">
+		<h2 id="paused-heading">Paused by the system</h2>
+		<p>
+			This stopped working several times in a row, so it has been switched off for now. Your
+			information is safe. An admin has been told and will turn it back on.
+		</p>
+	</section>
 {:else if error}
 	<p class="error" role="alert">{error}</p>
 {:else}
@@ -134,5 +161,8 @@
 	}
 	.error {
 		color: var(--fa-urgent);
+	}
+	.paused {
+		border-left: calc(var(--fa-space) / 2) solid var(--fa-urgent);
 	}
 </style>

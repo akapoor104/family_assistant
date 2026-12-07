@@ -16,23 +16,42 @@
 //!
 //! WP-1.7 adds the plugin host ([`plugins::Plugins`]) and the plugin routes
 //! (`/api/plugins/*`, `/api/stream`, `/api/admin/plugins/*`); WP-1.9 adds
-//! attachments (`/api/files`).
+//! attachments (`/api/files`). WP-2.1 adds members, households and guardian
+//! links ([`people`]), enrolled devices and PIN login (`devices_api`) and
+//! delegate grants (`delegates_api`); WP-2.4 adds the event bus glue ([`bus`]);
+//! WP-2.8 adds failure handling ([`health`]) and the System screen's routes
+//! (`/api/admin/system`, `/api/admin/dead-letters`, plugin resume).
+//! WP-2.6 adds notifications ([`notify`], `/api/notifications/*`).
+//! WP-2.5 adds tasks (`tasks_api`).
 
 mod api;
 mod auth;
 pub mod bootstrap;
+pub mod bus;
 mod clock;
 pub mod config;
+mod consent;
 mod cookies;
 mod csrf;
+mod delegates_api;
+mod devices_api;
+mod enablement;
 mod error;
 mod files_api;
+pub mod health;
 pub mod keyfile;
+pub mod notify;
+mod notify_api;
 mod oidc;
+mod people;
+mod pin;
 mod plugin_api;
 pub mod plugins;
 mod rate_limit;
 mod session;
+mod sharing_api;
+mod system_api;
+mod tasks_api;
 mod web;
 
 use std::sync::Arc;
@@ -65,12 +84,18 @@ struct Inner {
     oidc: Option<OidcClient>,
     pending: PendingLogins,
     login_limiter: RateLimiter,
+    /// Held while a PIN attempt is checked and counted, so they run one at a time.
+    pin_attempts: tokio::sync::Mutex<()>,
     /// `scheme://host[:port]` of the public URL, for the origin check.
     origin: String,
     /// Cookies get `Secure` and the `__Host-` prefix when served over HTTPS.
     secure_cookies: bool,
     /// The plugin host, once started (`AppState::set_plugins`).
     plugins: std::sync::OnceLock<plugins::Plugins>,
+    /// The notifier, once started (`AppState::set_notifier`).
+    notifier: std::sync::OnceLock<fa_notify::Notifier>,
+    /// The tasks service (`AppState::set_tasks`); a plain one until then.
+    tasks: std::sync::OnceLock<fa_bus::Tasks>,
 }
 
 impl AppState {
@@ -93,9 +118,12 @@ impl AppState {
                 oidc,
                 pending: PendingLogins::default(),
                 login_limiter,
+                pin_attempts: tokio::sync::Mutex::new(()),
                 origin,
                 secure_cookies,
                 plugins: std::sync::OnceLock::new(),
+                notifier: std::sync::OnceLock::new(),
+                tasks: std::sync::OnceLock::new(),
             }),
         })
     }
@@ -116,6 +144,35 @@ impl AppState {
     #[must_use]
     pub fn plugins(&self) -> Option<&plugins::Plugins> {
         self.inner.plugins.get()
+    }
+
+    /// Attaches the notifier. Without it `/api/notifications/*` answers `503`.
+    /// Only the first call has an effect.
+    pub fn set_notifier(&self, notifier: fa_notify::Notifier) {
+        let _ = self.inner.notifier.set(notifier);
+    }
+
+    /// The notifier, if attached.
+    #[must_use]
+    pub fn notifier(&self) -> Option<&fa_notify::Notifier> {
+        self.inner.notifier.get()
+    }
+
+    /// Attaches the tasks service that also has the bus and reminders wired
+    /// (`main`). Only the first call, before the first use, has an effect.
+    pub fn set_tasks(&self, tasks: fa_bus::Tasks) {
+        let _ = self.inner.tasks.set(tasks);
+    }
+
+    /// The tasks service. Without `set_tasks` it has no bus and no reminders.
+    #[must_use]
+    pub fn tasks(&self) -> fa_bus::Tasks {
+        self.inner
+            .tasks
+            .get_or_init(|| {
+                fa_bus::Tasks::new(self.inner.store.clone(), self.inner.config.timezone)
+            })
+            .clone()
     }
 
     fn now(&self) -> fa_core::Timestamp {

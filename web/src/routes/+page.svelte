@@ -1,15 +1,18 @@
 <script lang="ts">
-	import { explain, listPlugins, pluginHref, type PluginInfo } from '#lib/api.ts';
+	import { ApiError, explain, listPlugins, pluginHref, type PluginInfo } from '#lib/api.ts';
+	import TodayList from '#lib/components/TodayList.svelte';
 	import { mode } from '#lib/mode.svelte.ts';
 
 	let plugins: PluginInfo[] | null = $state(null);
 	let error = $state('');
+	let signedOut = $state(false);
 
 	$effect(() => {
 		listPlugins()
 			.then((p) => (plugins = p))
 			.catch((e) => {
 				plugins = [];
+				signedOut = e instanceof ApiError && e.status === 401;
 				error = explain(e);
 			});
 	});
@@ -33,12 +36,20 @@
 
 <h1>Home</h1>
 
+<TodayList />
+
 <section class="card" aria-labelledby="cards-heading">
 	<h2 id="cards-heading">Your plugins</h2>
 	{#if plugins === null}
 		<p class="muted">Loading…</p>
 	{:else if error}
 		<p class="muted">{error}</p>
+		{#if signedOut}
+			<ul class="plugins">
+				<li><a href="/auth/google/start">Sign in with Google</a></li>
+				<li><a href="/pin">Sign in with a PIN</a></li>
+			</ul>
+		{/if}
 	{:else if plugins.length === 0}
 		<p class="muted">{emptyText}</p>
 	{:else}

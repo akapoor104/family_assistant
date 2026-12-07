@@ -23,11 +23,21 @@ services:
       FA_GOOGLE_CLIENT_ID: ${FA_GOOGLE_CLIENT_ID:-}
       FA_GOOGLE_CLIENT_SECRET: ${FA_GOOGLE_CLIENT_SECRET:-}
       FA_TIMEZONE: ${FA_TIMEZONE:-UTC}
+      # Email channel (WP-2.6); email is off when FA_SMTP_HOST is empty.
+      FA_SMTP_HOST: ${FA_SMTP_HOST:-}
+      FA_SMTP_PORT: ${FA_SMTP_PORT:-587}
+      FA_SMTP_FROM: ${FA_SMTP_FROM:-}
+      FA_SMTP_USERNAME: ${FA_SMTP_USERNAME:-}
+      FA_SMTP_PASSWORD: ${FA_SMTP_PASSWORD:-}
+      FA_SMTP_TLS: ${FA_SMTP_TLS:-starttls}
+      # The System screen reads the last backup from here (read-only mount).
+      FA_BACKUP_DIR: /backups
       # Set by Cloudflare on every request through the tunnel.
       FA_CLIENT_IP_HEADER: CF-Connecting-IP
       RUST_LOG: ${RUST_LOG:-info}
     volumes:
       - ${FA_HOME:-/srv/family-assistant}/data:/data
+      - ${FA_BACKUP_DIR:-/srv/family-assistant-backups}:/backups:ro
     secrets:
       - master_key # read at /run/secrets/master_key
     # Loopback only, for checks from the host. Members come in through the tunnel.
