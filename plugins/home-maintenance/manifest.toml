@@ -1,0 +1,52 @@
+# Home maintenance: the reference plugin (docs/PLUGIN_SDK.md section 2).
+id          = "home-maintenance"
+contract    = "0.1"
+name        = "Home Maintenance"
+version     = "0.1.0"
+family      = "home"
+archetypes  = ["scheduler"]
+audience    = "adults"
+# One list of items and care tasks per household, shared by its adults.
+scope       = "household"
+description = "Keeps the care of the house on schedule: filters, drains, appliances, carpets."
+
+# The minimum this plugin needs:
+#   store  its items, jobs and history
+#   tasks  one reminder per job, so it shows on Home and drives reminders
+#   bus    home.task.due and home.task.done
+# It does not use notify (task reminders already notify), decide (no AI is
+# needed), web or files. Everything it stores is personal.
+[permissions]
+services       = ["store", "tasks", "bus"]
+data_class_max = "personal"
+
+[events]
+publishes  = ["home.task.due", "home.task.done"]
+subscribes = ["schedule.home-maintenance.daily"]
+
+# Checks once a day, early, for jobs that have come due.
+[[schedules]]
+name  = "daily"
+every = "1d"
+at    = "07:00"
+
+[[intents]]
+examples = ["replace the AC filter", "cleaned the dryer vent", "flush the water heater", "carpets cleaned"]
+keywords = ["filter", "drain", "carpet", "dryer vent", "furnace", "water heater", "smoke alarm", "refrigerator coils"]
+
+[[views]]
+id    = "home"
+title = "Home maintenance"
+
+[[views]]
+id    = "item"
+title = "Home item"
+
+[[views]]
+id    = "history"
+title = "What was done"
+
+# What Summary-level sharing may show: a status, how many jobs are overdue
+# and the date of the next one. Never item or task names.
+[summary]
+safe_fields = ["status", "overdue_count", "next_due_label"]
