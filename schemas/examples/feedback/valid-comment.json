@@ -1,0 +1,10 @@
+{
+  "id": "fb_01JEXAMPLE",
+  "plugin": "career-skill-coach",
+  "view": "plan",
+  "subject": "m_kid1",
+  "from": "m_parent1",
+  "kind": "comment",
+  "text": "Great progress this week",
+  "at": "2026-12-06T10:00:00Z"
+}

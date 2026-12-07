@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/intake-result.schema.json",
+  "title": "Intake result",
+  "description": "What intake returns (PLUGIN_SDK section 3): a confirm card whose action saves on confirm; one follow-up question; or a refusal to claim the text. Contract 0.1.",
+  "oneOf": [
+    { "$ref": "view.schema.json#/$defs/confirm" },
+    {
+      "type": "object",
+      "required": ["ask"],
+      "properties": {
+        "ask": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "options": { "type": "array", "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 80 } }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["claim"],
+      "properties": { "claim": { "const": false } },
+      "additionalProperties": false
+    }
+  ]
+}

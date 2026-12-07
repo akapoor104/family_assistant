@@ -99,7 +99,8 @@ mod tests {
         store.members().insert(member("m_two"), now).await.unwrap();
         store.close().await;
 
-        assert_eq!(check_database(&copy).await.unwrap(), 1);
+        let expected = i64::try_from(crate::MIGRATIONS.iter().count()).unwrap();
+        assert_eq!(check_database(&copy).await.unwrap(), expected);
         let restored = Store::open(&copy, &key).await.unwrap();
         let ids: Vec<_> = restored
             .members()

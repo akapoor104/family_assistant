@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/report-section.schema.json",
+  "title": "Report section",
+  "description": "What report returns for a review period (DATA_FORMATS section 5). An empty section has no highlights, numbers or next steps. Contract 0.1.",
+  "type": "object",
+  "required": ["period", "title"],
+  "properties": {
+    "period": {
+      "description": "A month (2026-12), a quarter (2026-Q4) or a year (2026).",
+      "type": "string",
+      "pattern": "^\\d{4}(-(0[1-9]|1[0-2])|-Q[1-4])?$"
+    },
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "highlights": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 300 } },
+    "numbers": { "type": "array", "maxItems": 20, "items": { "$ref": "common.schema.json#/$defs/label_value" } },
+    "next_steps": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 300 } }
+  },
+  "additionalProperties": false
+}

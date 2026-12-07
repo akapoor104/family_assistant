@@ -10,3 +10,22 @@ repository.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+fa-contract = { version = "0.1.0", path = "../fa-contract" }
+fa-core = { version = "0.1.0", path = "../fa-core" }
+fa-store = { version = "0.1.0", path = "../fa-store" }
+getrandom = "0.4.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.155"
+sha2 = "0.11.3"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["rt", "time", "sync"] }
+tracing = "0.1.44"
+wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime", "cranelift", "component-model", "async", "std", "parallel-compilation"] }
+wasmtime-wasi = { version = "=51.0.1", default-features = false, features = ["p2"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }

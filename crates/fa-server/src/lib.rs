@@ -13,6 +13,10 @@
 //! - a rate limit on the login routes;
 //! - the built web app from `web/build`, with `200.html` as the fallback;
 //! - `GET /api/health` and `GET /api/me`.
+//!
+//! WP-1.7 adds the plugin host ([`plugins::Plugins`]) and the plugin routes
+//! (`/api/plugins/*`, `/api/stream`, `/api/admin/plugins/*`); WP-1.9 adds
+//! attachments (`/api/files`).
 
 mod api;
 mod auth;
@@ -22,8 +26,11 @@ pub mod config;
 mod cookies;
 mod csrf;
 mod error;
+mod files_api;
 pub mod keyfile;
 mod oidc;
+mod plugin_api;
+pub mod plugins;
 mod rate_limit;
 mod session;
 mod web;
@@ -62,6 +69,8 @@ struct Inner {
     origin: String,
     /// Cookies get `Secure` and the `__Host-` prefix when served over HTTPS.
     secure_cookies: bool,
+    /// The plugin host, once started (`AppState::set_plugins`).
+    plugins: std::sync::OnceLock<plugins::Plugins>,
 }
 
 impl AppState {
@@ -86,6 +95,7 @@ impl AppState {
                 login_limiter,
                 origin,
                 secure_cookies,
+                plugins: std::sync::OnceLock::new(),
             }),
         })
     }
@@ -94,6 +104,18 @@ impl AppState {
     #[must_use]
     pub fn store(&self) -> &Store {
         &self.inner.store
+    }
+
+    /// Attaches the plugin host. Without it the plugin routes answer `503`.
+    /// Only the first call has an effect.
+    pub fn set_plugins(&self, plugins: plugins::Plugins) {
+        let _ = self.inner.plugins.set(plugins);
+    }
+
+    /// The plugin host, if attached.
+    #[must_use]
+    pub fn plugins(&self) -> Option<&plugins::Plugins> {
+        self.inner.plugins.get()
     }
 
     fn now(&self) -> fa_core::Timestamp {

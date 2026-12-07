@@ -14,6 +14,9 @@
 //! | `FA_OIDC_ISSUER` | OpenID Connect issuer | `https://accounts.google.com` |
 //! | `FA_CLIENT_IP_HEADER` | Header carrying the client address from the tunnel, e.g. `CF-Connecting-IP` | — |
 //! | `FA_ADMIN_EMAIL`, `FA_ADMIN_NAME` | First admin, created only while there are no members | — |
+//! | `FA_TIMEZONE` | The family's IANA time zone, e.g. `Europe/London`; plugins get the time in it | `UTC` |
+//!
+//! Installed plugins live in `<FA_DATA_DIR>/plugins/` (DECISIONS 94).
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -97,6 +100,8 @@ pub struct ServerConfig {
     pub session_ttl: chrono::Duration,
     /// Login rate limits.
     pub login_limits: LoginLimits,
+    /// The family's time zone.
+    pub timezone: chrono_tz::Tz,
 }
 
 impl ServerConfig {
@@ -110,6 +115,7 @@ impl ServerConfig {
             client_ip_header: None,
             session_ttl: chrono::Duration::days(30),
             login_limits: LoginLimits::default(),
+            timezone: chrono_tz::Tz::UTC,
         }
     }
 
@@ -234,8 +240,16 @@ impl Settings {
             (email.trim().to_owned(), name)
         });
 
+        let timezone = match get("FA_TIMEZONE") {
+            Some(name) => name.trim().parse::<chrono_tz::Tz>().map_err(|_| {
+                ConfigError::Invalid("FA_TIMEZONE", format!("unknown time zone {name:?}"))
+            })?,
+            None => chrono_tz::Tz::UTC,
+        };
+
         let mut server = ServerConfig::new(public_url, web_dir);
         server.google = google;
+        server.timezone = timezone;
         server.client_ip_header = client_ip_header;
         server.validate()?;
 

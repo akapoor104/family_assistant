@@ -1,5 +1,5 @@
-//! Admin tool: setup keys, backup and restore. Plugin install and validate
-//! come with WP-1.8.
+//! Admin tool: setup keys, backup and restore, and plugin validate, test
+//! and install.
 //!
 //! Output meant for the admin goes to standard output; prompts go to
 //! standard error, so the recovery sheet can be piped to a printer.
@@ -9,6 +9,7 @@ mod backup;
 mod fsutil;
 mod keyfile;
 mod owner;
+mod plugin;
 mod restore;
 mod retention;
 mod sheet;
@@ -96,6 +97,44 @@ enum Command {
     /// Master key and backup key tasks.
     #[command(subcommand)]
     Key(KeyCommand),
+    /// Plugin tasks: validate, test and install a plugin folder.
+    #[command(subcommand)]
+    Plugin(PluginCommand),
+}
+
+#[derive(Subcommand)]
+enum PluginCommand {
+    /// Checks the manifest and code, renders every view and the summary
+    /// against the schemas, and checks scenario and asset files.
+    Validate {
+        /// Plugin folder (source or version folder).
+        dir: PathBuf,
+        /// The component, if not `plugin.wasm` in the folder or the
+        /// workspace's release build.
+        #[arg(long)]
+        wasm: Option<PathBuf>,
+    },
+    /// Runs the scenario files in `<dir>/tests/` against an in-memory host.
+    Test {
+        /// Plugin folder.
+        dir: PathBuf,
+        /// The component (see `validate`).
+        #[arg(long)]
+        wasm: Option<PathBuf>,
+    },
+    /// Validates, then copies the version into
+    /// `<data-dir>/plugins/<id>/<version>/`, where the running server picks it
+    /// up (an admin approves new permissions in Settings).
+    Install {
+        /// Plugin folder.
+        dir: PathBuf,
+        /// The component (see `validate`).
+        #[arg(long)]
+        wasm: Option<PathBuf>,
+        /// The server's data folder.
+        #[arg(long, env = "FA_DATA_DIR", default_value = "./data")]
+        data_dir: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -227,6 +266,71 @@ async fn run(command: Command) -> Result<()> {
         Command::Key(KeyCommand::Recipient) => {
             let identity = sheet::read_identity(&mut std::io::stdin().lock(), prompt)?;
             println!("FA_BACKUP_RECIPIENT={}", identity.to_public());
+            Ok(())
+        }
+        Command::Plugin(command) => run_plugin(command).await,
+    }
+}
+
+fn print_findings(findings: &plugin::Findings) {
+    for note in &findings.notes {
+        println!("  {note}");
+    }
+    for error in &findings.errors {
+        println!("  error: {error}");
+    }
+}
+
+async fn run_plugin(command: PluginCommand) -> Result<()> {
+    match command {
+        PluginCommand::Validate { dir, wasm } => {
+            let wasm = plugin::find_wasm(&dir, wasm.as_deref())?;
+            let findings = plugin::validate_dir(&dir, &wasm).await?;
+            print_findings(&findings);
+            if !findings.errors.is_empty() {
+                bail!("{} problem(s) found", findings.errors.len());
+            }
+            println!("valid");
+            Ok(())
+        }
+        PluginCommand::Test { dir, wasm } => {
+            let wasm = plugin::find_wasm(&dir, wasm.as_deref())?;
+            let results = plugin::test_dir(&dir, &wasm).await?;
+            let failed = results.iter().filter(|r| !r.failures.is_empty()).count();
+            for r in &results {
+                let file = r
+                    .file
+                    .file_name()
+                    .map(|n| n.to_string_lossy())
+                    .unwrap_or_default();
+                if r.failures.is_empty() {
+                    println!("ok    {file}: {}", r.name);
+                } else {
+                    println!("FAIL  {file}: {}", r.name);
+                    for f in &r.failures {
+                        println!("      {}", f.replace('\n', "\n      "));
+                    }
+                }
+            }
+            if failed > 0 {
+                bail!("{failed} of {} scenario(s) failed", results.len());
+            }
+            println!("{} scenario(s) passed", results.len());
+            Ok(())
+        }
+        PluginCommand::Install {
+            dir,
+            wasm,
+            data_dir,
+        } => {
+            let wasm = plugin::find_wasm(&dir, wasm.as_deref())?;
+            let (target, findings) = plugin::install_dir(&dir, &wasm, &data_dir).await?;
+            print_findings(&findings);
+            if !findings.errors.is_empty() {
+                bail!("not installed: {} problem(s) found", findings.errors.len());
+            }
+            println!("installed into {}", target.display());
+            println!("the server picks it up within a minute; approve new permissions in Settings");
             Ok(())
         }
     }

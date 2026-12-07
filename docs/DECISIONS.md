@@ -105,13 +105,103 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 67 | A failed backup only exits non-zero and logs, until `fa-notify` exists (WP-2.6) to raise the "action needed" notification (ARCHITECTURE section 11 item 6) | No notification path exists yet |
 | 68 | `fa-cli` has its own small reader for the master key file instead of sharing `fa_server::keyfile`; both apply DECISIONS 52. The end-to-end test reads files written by `fa-cli` with the server's reader | `fa-cli` should not depend on the server crate at run time; the test keeps the two in step |
 
+## Added 2026-12-06, during WP-1.1 (contract)
+
+| # | Decision | Reason |
+|---|---|---|
+| 69 | Contract 0.1 is `wit/family-assistant.wit` (package `family:assistant@0.1.0`), the JSON Schemas in `schemas/` and `schemas/api.openapi.yaml`. It differs from the PLUGIN_SDK section 3 sketch in these ways: `migrate` takes a `ctx` and is called once per subject that has records, with viewer `system`; `notify.send` and `decide.research` take a data class; notifications have a `severity` enum (`info`, `action-needed`, `urgent`; `action_needed` in JSON); the `event` record carries `source`; data class is a WIT enum; `store.delete` and `files.delete` return whether something was deleted; `bus.publish` returns the event id; `web.fetch` takes and returns records; `tasks.list` is spelled `%list` in WIT because `list` is a keyword | Store calls are scoped to `ctx.subject`, so a migration needs one; rule 5 in CLAUDE.md asks for a class on every `decide` call, and DECISIONS 25 on every notification |
+| 70 | The schemas and WIT are embedded in a new library crate, `fa-contract`, with the validators, the typed manifest and version ordering. `fa-host`, `fa-cli` and `fa-server` use it rather than reading `schemas/` at run time. Schema `$id`s are under `https://family-assistant.invalid/schemas/`; references are served from the embedded copies and never fetched | One copy of the contract in the binary; no file or network access to validate |
+| 71 | Schemas beyond the WP-1.1 list: `common` (shared definitions), `task-input` (what `tasks.upsert` takes), `decide-options`, `decide-result`, `store-filter`, `action-result`, `intake-result` and `scenario` (the plugin test file format, so `fa-cli plugin test` and the template agree before either exists). Summary files stay with WP-5.1 | Every JSON string crossing the WIT boundary needs a schema |
+| 72 | WebAssembly tools pinned: Wasmtime 51.0.1 and `wit-bindgen` 0.64.0 (latest stable releases on 2026-12-06), with `wit-parser` 0.263 for contract tests. Closes the open item | Asked for at M1 |
+| 73 | Manifest rules beyond the schema (`Manifest::from_toml`): a service needs its list and the list its service (`decide`, `web_hosts`, `peers`); `publishes` needs `bus`; topics starting `schedule.`, `decide.`, `feedback.`, `member.`, `task.` or `core.` are the core's; each schedule fires `schedule.<id>.<name>`, which must be under `subscribes`, and no plugin subscribes to another's schedules; schedules run at most every 15 minutes, and `at` only applies to daily or longer; `log` is always allowed. Approval compares permission items (`service:web`, `web_host:...`, `decide:generate`, `peer:...`, `data_class:sensitive`, ...); a stricter `data_class_max` counts as new | ARCHITECTURE section 3 step 3 needs a precise "new permission" test |
+| 74 | Store filters (`store-filter.schema.json`) are evaluated by the host after reading the subject's records, not in SQL, so sensitive (encrypted) bodies filter the same way. Fields are body paths up to four levels deep or `$id`, `$created_at`, `$updated_at`; default limit 100, at most 1000 | One family's records per plugin and subject are few; SQL over encrypted bodies is impossible |
+| 75 | Web API 0.1 covers the M0 routes plus plugin list, view, action, summary, the `/api/stream` server-sent events, attachments and the admin plugin routes (list, approve, rollback preview and rollback). Anything a viewer may not see answers 404, like something that does not exist. `subject` defaults to the viewer. Routes for M2 onward are added to the same file as additions without a version change. Confirms DECISIONS 41 (event owner may be a household) and 42 (audience string form) | Parallel work in M1 needs the routes now; later packages own their own routes |
+| 76 | Attachments: at most 20 MiB (20,971,520 bytes); JPEG, PNG, GIF, WebP, HEIC, PDF and plain text | DATA_FORMATS section 8 says "20 MB; images, PDF and plain text"; this names the exact types |
+| 77 | Screen descriptions are strict: unknown component types and unknown properties are refused (so typos fail validation), the root is a `page`, and a button has exactly one of `action` or `view`. A checklist tick sends its `payload` plus `item` and `checked`; an `interview` may name a `save_action` that receives each step's answers | The renderer must never guess; strict validation catches plugin bugs in scenario tests |
+
+## Added 2026-12-06, during WP-1.2 (record store)
+
+| # | Decision | Reason |
+|---|---|---|
+| 78 | `records` is keyed by (plugin, subject, collection, id). Bodies are JSON text, or for `sensitive` records sealed with a key derived for records only and bound to plugin, subject, collection and id (DECISIONS 45). Every call takes a `RecordScope` (plugin, subject, visibility): with `OthersView` private records are invisible, cannot be deleted and cannot be overwritten (answered "not found"). Who counts as the owner (the subject, a guardian, the system) is the server's decision. Limits: 256 KiB per body, 10,000 records per collection per subject | The store enforces scoping and the private flag itself, so no caller can forget; the limits keep host-side filtering (DECISIONS 74) cheap |
+
+## Added 2026-12-06, during WP-1.3 (host runtime)
+
+| # | Decision | Reason |
+|---|---|---|
+| 79 | Each call gets a new Wasmtime store and instance from a pre-linked `InstancePre`. Time limits use epoch interruption (10 ms tick, a background thread) plus an outer timer one second longer that also covers time in host functions. The limit is chosen per plugin: 10 s when the manifest allows `classify` or `web`, otherwise 2 s. Memory is capped by store limits (64 MiB, trap on failed growth) | Fresh instances keep plugins stateless (hot-swap) and isolate calls; epoch checks are cheap and stop loops in guest code |
+| 80 | Rust plugins link against WASI 0.2, so the host provides it empty: no preopened folders, environment or arguments, every socket refused, standard output discarded, the wall clock frozen at `ctx.now` and the monotonic clock constant. Random numbers stay available (the standard library's hash maps need them) | CLAUDE.md rule 3 (no files, network or clock) while still allowing ordinary `std` code |
+| 81 | In M1, `store`, `log` and `bus` work; `tasks`, `notify`, `decide`, `peer`, `web` and `files` check the manifest and then answer `unavailable` until their packages land. `bus.publish` checks the topic is declared and refuses `sensitive`, then hands the event to an `Observer`; nothing delivers it until the bus (WP-2.4). Log lines are tagged with the plugin id, control characters replaced, cut at 500 bytes, 50 lines per call | Rule 7 already requires plugins to cope with `unavailable`; the observer is the seam for the bus and for live screen refresh |
+| 82 | Every result is checked against its schema before it leaves the host; `render` is refused for views the manifest does not declare or hides in the viewer's mode. Results are capped at 1 MiB and `plugin.wasm` at 32 MiB. Event ids are `evt_` with a ULID body | A faulty plugin produces an error card, never a malformed screen |
+| 83 | `fa-host` tests run against `crates/fa-host/tests/fixture`, a plugin written on the raw bindings that also misbehaves on purpose (loops, memory, files, clock, network). It is its own Cargo workspace with a committed lock file, built by the tests for `wasm32-wasip2` | The host is tested without depending on the SDK (WP-1.4) |
+
+## Added 2026-12-06, during WP-1.4 (plugin SDK and template)
+
+| # | Decision | Reason |
+|---|---|---|
+| 84 | The SDK generates the guest bindings itself (wit-bindgen 0.64, `wit/` read at build time) and exposes a `Plugin` trait with JSON values plus a `plugin!` macro; the raw bindings stay public as `fa_plugin_sdk::bindings`. `handle_event`, `intake`, `report` and `migrate` have do-nothing defaults. Service wrappers take an explicit `DataClass` or `Put` on every write | Plugin code never touches WIT strings or `unsafe`; rule 5 stays visible at each call site |
+| 85 | Plugins are workspace members (`plugins/_template` now), so they share the lock file and CI's fmt, clippy and native unit tests; they are built for `wasm32-wasip2` separately. The Docker image therefore also copies `plugins/`, `wit/` and `schemas/` | One lock file and one lint setup; the server build needs the full workspace |
+| 86 | Scenario tests run in `fa_host::scenario`: a fresh in-memory store per scenario seeded with its `records`, a forked runtime (same engine, no recompile), default ctx `m_test` at 2027-01-01T09:00Z merged with the scenario's and each step's `ctx`. Expectations match by subset (objects may have more keys, arrays must have the same length); `contains` searches the whole result tree. Task expectations fail until the tasks service exists. `fa-cli plugin test` (WP-1.8) will call the same function | One runner for tests and the CLI, as PLUGIN_SDK section 8 plans |
+| 87 | The plugin id `core` is refused in manifests | Core events carry `core` as their source |
+| 88 | The template plugin makes record ids from a counter record (`meta/counter`), since plugins have no clock beyond `ctx.now` and should be deterministic under test. Its decision table in `assets/` is an example only; the template does not call `decide` until rules land (WP-4.4) | Keeps the template's permissions to `store` and `log` |
+
+## Added 2026-12-06, during WP-1.6 (hot-swap)
+
+| # | Decision | Reason |
+|---|---|---|
+| 89 | Install state lives in four fa-store tables: `plugin_versions` (hash, manifest text, state), `plugins` (live and previous version, approved permission items, switch time), `plugin_snapshots` and `plugin_snapshot_records`. The host loads a version's manifest from the database, not from disk, and refuses a live version whose `plugin.wasm` hash changed | An edited manifest or swapped binary cannot widen what an admin approved |
+| 90 | A version needs approval when any of its permission items (services, data class, web hosts, decide kinds, peers) is not yet approved for that plugin; a first install always does. Approved items only grow, including across a rollback. A version not newer than the live one is refused (rollback is the way back), and a known version with different code is refused (give it a new version) | Matches ARCHITECTURE section 3 step 3; versions stay meaningful |
+| 91 | Each plugin has a read/write gate: calls hold it for reading, a switch or rollback for writing. A switch waits for running calls, snapshots the records under the old version's name, calls `migrate` for every subject with records, and switches in one transaction; if any `migrate` fails the snapshot is restored and the old version stays live. One rollback level is kept (the previous version and its snapshot); `records_lost` in the preview counts records created or changed since the switch | Calls never see a half-migrated plugin; rollback has an honest count |
+| 92 | The watcher polls the plugins folder (`Registry::watch`, interval chosen by the server) instead of using file-system notifications. Folders that fail to load are retried on each scan | No new dependency; dropping a folder is rare and a few seconds' delay is fine |
+| 93 | The fake Google provider in `fa-server/tests/google_login.rs` generates its RSA keys during setup instead of inside its request handlers | Under load (the wasm tests running in parallel) key generation inside a request exceeded the server's 10 s HTTP timeout and failed every sign-in test |
+
+## Added 2026-12-06, during WP-1.8 (plugin CLI)
+
+| # | Decision | Reason |
+|---|---|---|
+| 94 | Installed versions live in `<FA_DATA_DIR>/plugins/<id>/<version>/` rather than a `plugins/installed/` folder beside the code. `fa-cli plugin install` copies `manifest.toml`, `plugin.wasm` and `assets/` (not sources or tests) into a `.staging-*` folder there and renames it into place; the registry ignores names starting with a dot | Backups already archive the whole data folder, so installed code is backed up and restored with the records whose hashes refer to it; the rename means the watcher never sees a half-copied folder |
+| 95 | `fa-cli plugin validate` loads the component in an in-memory host and renders every declared view (with empty params, in each mode it is offered in) and the summary; schema failures are errors, while a view refusing empty params is a note. It also checks scenario files against the scenario schema and that asset `.json` files parse. `plugin test` runs `fa_host::scenario` for each file in `tests/` | One host implementation for the server, the tests and the CLI |
+| 96 | The CLI does not build plugins; it finds the component as `plugin.wasm`, the workspace's `target/wasm32-wasip2/release/<crate>.wasm`, or `--wasm` | Building stays a plain `cargo` step |
+
+## Added 2026-12-06, during WP-1.5 (view renderer)
+
+| # | Decision | Reason |
+|---|---|---|
+| 97 | The renderer (`web/src/lib/view/`) is one `View` component taking a screen, a mode and handlers (`action`, `navigate`, optional `upload` and `fileUrl`); the page hosting it talks to the server. It sets the mode's CSS variables on its own wrapper, so several modes can be shown side by side. Status colours (`ok`, `attention`, `urgent`) are new palette tokens, held to 4.5:1 in every mode, and status is always also written as text | One renderer for every plugin; no mode names in components |
+| 98 | Mode rules in the renderer: `hide_in` hides components and fields; `simple_text` replaces a component's main text (page subtitle, section and card title, callout, empty and pending text, stat and progress note, field help, button label, interview step text) where the mode wants simple wording; money fields are not shown where the mode hides money; read-only modes (Hub) draw no forms, interviews or buttons, show checklists as ticks, confirm cards without buttons and files without links; lists, tables, checklists and timelines show the mode's items per screen, then "Show N more" (or "and N more" when read-only) | DESIGN_SPEC section 2 through tokens only |
+| 99 | Buttons with `confirm` ask inline rather than with a browser dialog; checklists tick at once and undo on failure; forms check required fields before sending and send only the fields shown, trimmed; interviews send `{step, values}` to `save_action` on each Next and every answer to `action` on Finish. Only https links are drawn for sources. The renderer never inserts HTML | Predictable, accessible behaviour; plugin text stays text |
+| 100 | The gallery (`/gallery`, linked from Settings) shows the contract's example screens in all four modes. The web app keeps copies of those examples, and a test fails if they drift from `schemas/examples/view/` | The Docker web build sees only `web/` |
+
+## Added 2026-12-06, during WP-1.7 (plugin API routes)
+
+| # | Decision | Why |
+|---|---|---|
+| 101 | Until enablement (WP-2.2) and consent (WP-2.3) exist, a live plugin is available to every member its manifest's `audience` admits, for the viewer's own data only. Any other `subject` and any household-scoped plugin answer `404`, as if absent. The check is in `fa-server` (`plugin_api.rs`) | The strictest rule that lets M1 be used; WP-2.2 and WP-2.3 replace it in the same place |
+| 102 | The server keeps `/api/plugins/*` routes `503 plugins_unavailable` until the plugin host is attached, and `main` scans `<FA_DATA_DIR>/plugins/` once at start and every 30 seconds after | Tests can build the router without a runtime; new versions go live without a restart |
+| 103 | `FA_TIMEZONE` (IANA name, default `UTC`) is the family's time zone. Plugins receive `ctx.now` in it, so "today" is the family's day | Plugins have no clock of their own (rule 3) |
+| 104 | `/api/stream` sends `record` only for the viewer's own subject, with the plugin id and subject and no record content; `plugin` messages announce version switches to everyone | Live reload without leaking whose data changed |
+| 105 | Admin version states map onto the API's: `pending` is `pending_approval`; `rolled_back` is `retired` with the error "rolled back" | The store keeps the finer state for the audit trail; the API enum is frozen |
+| 106 | Plugin screens open at `/p/<plugin>/<view>?params=<json>` in the web app, served by the `200.html` fallback | Plugin ids are not known when the web app is built |
+
+## Added 2026-12-06, during WP-1.9 (attachments)
+
+| # | Decision | Why |
+|---|---|---|
+| 107 | Attachment bytes are sealed with the master key's `files` purpose (associated data: id, plugin, subject) in `<FA_DATA_DIR>/files/<id>` (folder mode 700); metadata is in the `files` table. Backups carry them as part of the data folder | ARCHITECTURE section 9: encrypted on disk beside the database; nothing new to back up |
+| 108 | A record links every string in its body that is the id of a file of the same plugin and subject. A file is deleted when the last record linking it is deleted or stops naming it. An upload never linked is removed after 24 hours; the sweep runs hourly with the session sweep | "Deleted with their record" without plugins having to remember, and works for sealed sensitive bodies |
+| 109 | Links have no foreign key to `records`, and a link counts only while its record exists. Rollback deletes and re-inserts rows, so links survive it; a file deleted after an upgrade is not brought back by rolling back | Rollback must not orphan files that are still named |
+| 110 | Types are judged by content: JPEG, PNG, GIF, WebP, HEIC (by `ftyp` brand), PDF, and UTF-8 text without NUL. A declared type must match, or be empty or `application/octet-stream`. Anything that is UTF-8 text, HTML included, is stored and served as `text/plain`, with `Content-Security-Policy: sandbox`, `nosniff`, and `attachment` (inline only for images and PDF) | The contract's type list; a served file can never run as a page |
+| 111 | Uploading, opening and deleting a file need its plugin to be live, visible to the member, and to declare the `files` service; until consent (WP-2.3) only the file's own subject sees it (DECISIONS 101). `data_class` may not exceed the plugin's `data_class_max` | One rule in `fa-server`; disabled plugins show nothing |
+| 112 | `files.text` returns the text of `text/plain` files up to 1 MiB and nothing for other types. Local PDF and image text extraction is left for a later package | No local extraction engine exists yet; never sent to a hosted service |
+| 113 | The template plugin shows attachments: a note may carry one file, checked with `files.info`, and deleting the note deletes it. Its manifest adds the `files` service | M1 is shown working with the template; new plugins copy a working example |
+| 114 | A backup snapshots the database and then copies the folder. A file deleted in between is missing from that backup and opens as not found after a restore | Acceptable for nightly backups; no lock across the two |
+
 ## Open items
 
 | Item | Needed by |
 |---|---|
 | Google Cloud project user type: "Personal" if offered at creation, otherwise External published to production | M0 |
 | Domain name, email sending method, backup disk | M0 |
-| WebAssembly tool versions to pin (Wasmtime, `wit-bindgen`) | M1 |
 | TypeSafe (Jev) API key from console.typesafe.ai; the homepage still says "early access" | M4 |
 | Default cloud LLM, its API key, and its web search pricing against the $8 research share | M4 |
 | Local language model and speech model; whether the GPU is usable from containers on Ubuntu | M4 |

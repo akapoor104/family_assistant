@@ -1,0 +1,14 @@
+# Invalid: no views, an unknown service, and a version that is not semver.
+id          = "notes"
+contract    = "0.1"
+name        = "Notes"
+version     = "1.0"
+family      = "growth"
+archetypes  = ["tracker"]
+audience    = "everyone"
+scope       = "member"
+description = "Short notes to self."
+
+[permissions]
+services       = ["store", "sql"]
+data_class_max = "personal"

@@ -1,0 +1,81 @@
+{
+  "type": "page",
+  "title": "Every component",
+  "subtitle": "One of each, with mode options",
+  "children": [
+    {
+      "type": "section",
+      "title": "Numbers",
+      "children": [
+        { "type": "stat", "label": "Walks this week", "value": 4, "unit": "walks", "trend": "up", "status": "ok" },
+        { "type": "progress", "label": "Typing course", "value": 4, "max": 10, "unit": "weeks", "note": "Week 4 of 10" },
+        {
+          "type": "chart", "kind": "line", "title": "Minutes walked", "unit": "min",
+          "series": [ { "label": "This month", "points": [ { "x": "1 Dec", "y": 20 }, { "x": "2 Dec", "y": 25 } ] } ]
+        },
+        {
+          "type": "chart", "kind": "donut",
+          "series": [ { "label": "Chores", "points": [ { "x": "Done", "y": 7 }, { "x": "Open", "y": 3 } ] } ],
+          "hide_in": ["kid"]
+        }
+      ]
+    },
+    {
+      "type": "card", "title": "Lists", "status": "none",
+      "children": [
+        {
+          "type": "list", "empty_text": "Nothing yet",
+          "items": [
+            { "id": "v1", "title": "Family car", "subtitle": "44,210 miles", "status": "attention", "view": "vehicle", "params": { "id": "v1" },
+              "actions": [ { "type": "button", "label": "Log mileage", "action": "log_mileage", "payload": { "id": "v1" } } ] }
+          ]
+        },
+        {
+          "type": "table",
+          "columns": [ { "key": "item", "label": "Item" }, { "key": "due", "label": "Due", "align": "end" } ],
+          "rows": [ { "cells": { "item": "Gutters", "due": "2027-03-01" } }, { "cells": { "item": "Smoke alarms", "due": null } } ]
+        },
+        {
+          "type": "checklist", "title": "Spring jobs", "action": "tick", "payload": { "list": "spring" },
+          "items": [ { "id": "gutters", "label": "Clean gutters", "checked": false }, { "id": "filter", "label": "Change filter", "checked": true, "note": "Done in March" } ]
+        },
+        {
+          "type": "timeline",
+          "items": [ { "date": "2026-10-02", "title": "Oil change", "done": true }, { "date": "2027-03-03T09:00:00-08:00", "title": "Tire rotation", "status": "attention" } ]
+        }
+      ]
+    },
+    {
+      "type": "form", "title": "Add a vehicle", "action": "add_vehicle", "submit_label": "Save", "payload": { "kind": "car" },
+      "fields": [
+        { "name": "label", "label": "Name", "kind": "text", "required": true, "placeholder": "Family car", "max_length": 60 },
+        { "name": "odometer", "label": "Odometer", "kind": "number", "min": 0, "step": 1 },
+        { "name": "price", "label": "Price paid", "kind": "money", "hide_in": ["kid"] },
+        { "name": "bought", "label": "Bought on", "kind": "date" },
+        { "name": "fuel", "label": "Fuel", "kind": "select", "options": [ { "value": "petrol", "label": "Petrol" }, { "value": "electric", "label": "Electric" } ] },
+        { "name": "shared", "label": "Shared car", "kind": "toggle", "value": true },
+        { "name": "condition", "label": "Condition", "kind": "slider", "min": 1, "max": 5, "step": 1, "value": 3 },
+        { "name": "notes", "label": "Notes", "kind": "longtext", "help": "Anything worth remembering" },
+        { "name": "manual", "label": "Owner's manual", "kind": "upload", "accept": ["application/pdf"], "data_class": "personal" }
+      ]
+    },
+    { "type": "button", "label": "Delete vehicle", "action": "delete_vehicle", "payload": { "id": "v1" }, "style": "danger", "confirm": "Delete the family car and its history?" },
+    { "type": "callout", "kind": "disclaimer", "title": "Estimates", "text": "Intervals are typical figures; check your owner's manual.", "simple_text": "Check the car's book too." },
+    {
+      "type": "interview", "title": "Health check-in", "action": "finish_checkin", "save_action": "save_checkin", "values": { "sleep_hours": 7 },
+      "steps": [
+        { "id": "sleep", "title": "Sleep", "text": "How did you sleep?", "fields": [ { "name": "sleep_hours", "label": "Hours", "kind": "number", "min": 0, "max": 24 } ] },
+        { "id": "mood", "title": "Mood", "simple_text": "How do you feel?", "fields": [ { "name": "mood", "label": "Mood", "kind": "slider", "min": 1, "max": 5 } ] }
+      ]
+    },
+    {
+      "type": "confirm", "title": "Add tire rotation?", "action": "add_service", "payload": { "service": "tire_rotation", "due": "2027-03-03" },
+      "lines": [ { "label": "Vehicle", "value": "Family car" }, { "label": "Due", "value": "3 March" } ],
+      "confirm_label": "Add it", "edit": { "view": "add_service", "params": { "service": "tire_rotation" } }
+    },
+    { "type": "empty", "title": "No vehicles yet", "text": "Add your first vehicle to get reminders.", "button": { "type": "button", "label": "Add a vehicle", "view": "add_vehicle", "style": "primary" } },
+    { "type": "file", "file": { "id": "fil_01JEXAMPLE", "name": "warranty.pdf", "type": "application/pdf", "size": 182044 }, "delete_action": "remove_file", "payload": { "id": "fil_01JEXAMPLE" } },
+    { "type": "pending", "text": "Looking for gift ideas…", "request": "req_01JEXAMPLE" },
+    { "type": "sources", "title": "Sources", "items": [ { "title": "Consumer guide", "url": "https://example.org/guide" } ] }
+  ]
+}

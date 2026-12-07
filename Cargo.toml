@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/fa-core",
+    "crates/fa-contract",
     "crates/fa-store",
     "crates/fa-host",
     "crates/fa-bus",
@@ -11,6 +12,7 @@ members = [
     "crates/fa-server",
     "crates/fa-plugin-sdk",
     "crates/fa-cli",
+    "plugins/_template",
 ]
 
 [workspace.package]

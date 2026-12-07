@@ -1,0 +1,27 @@
+# Template plugin manifest. When copying: change id, name, version,
+# family, archetypes, audience, scope, description, and keep permissions to
+# the minimum the plugin needs (docs/PLUGIN_SDK.md section 2).
+id          = "template"
+contract    = "0.1"
+name        = "Notes (template)"
+version     = "0.1.0"
+family      = "examples"
+archetypes  = ["tracker"]
+audience    = "everyone"
+scope       = "member"
+description = "A short list of notes. The starting point for new plugins."
+
+[permissions]
+services       = ["store", "log", "files"]
+data_class_max = "personal"
+
+[[views]]
+id    = "home"
+title = "Notes"
+
+[[views]]
+id    = "note"
+title = "Note"
+
+[summary]
+safe_fields = ["open_count"]

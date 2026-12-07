@@ -1,0 +1,9 @@
+{
+  "source_ref": "checkup:2027",
+  "title": "Book annual physical with Dr. Lee",
+  "public_title": "Health reminder",
+  "data_class": "sensitive",
+  "due": "2027-05-01",
+  "recurrence": "yearly",
+  "severity": "action_needed"
+}

@@ -1,0 +1,12 @@
+{
+  "type": "page",
+  "title": "Vehicles",
+  "children": [
+    { "type": "card", "status": "attention", "title": "Family car",
+      "children": [
+        { "type": "stat", "label": "Next service", "value": "Tire rotation", "note": "due 3 March" },
+        { "type": "button", "label": "Mark done", "action": "service_done", "payload": { "vehicle": "v1", "service": "tire_rotation" } }
+      ] },
+    { "type": "button", "label": "Add a vehicle", "view": "add_vehicle" }
+  ]
+}

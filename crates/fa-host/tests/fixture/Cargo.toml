@@ -1,0 +1,21 @@
+# A test plugin for fa-host's own tests: it exercises the host services and
+# misbehaves on purpose (loops, hogs memory, tries files, clock and network).
+# Built by tests/runtime.rs for wasm32-wasip2; not part of the main workspace.
+[package]
+name = "fa-host-fixture"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "=0.64.0"
+
+[profile.release]
+opt-level = "s"
+debug = false
+strip = true
+
+[workspace]

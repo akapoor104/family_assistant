@@ -1,0 +1,9 @@
+{
+  "where": [
+    {
+      "field": "status; DROP TABLE records",
+      "op": "eq",
+      "value": 1
+    }
+  ]
+}

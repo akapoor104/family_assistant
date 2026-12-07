@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/event.schema.json",
+  "title": "Event envelope",
+  "description": "An event on the bus (DATA_FORMATS section 2). Contract 0.1. Readers ignore unknown fields.",
+  "type": "object",
+  "required": ["id", "topic", "owner", "source", "data_class", "at", "payload"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/event_id" },
+    "topic": { "$ref": "common.schema.json#/$defs/topic" },
+    "owner": {
+      "description": "The member or household whose data the event concerns; consent and enablement are checked against it.",
+      "$ref": "common.schema.json#/$defs/subject"
+    },
+    "source": { "$ref": "common.schema.json#/$defs/source" },
+    "data_class": { "$ref": "common.schema.json#/$defs/event_data_class" },
+    "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "payload": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "topic": { "const": "decide.result" } } },
+      "then": { "properties": { "payload": { "$ref": "decide-result.schema.json" } } }
+    }
+  ]
+}

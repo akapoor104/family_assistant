@@ -27,6 +27,10 @@ pub enum ApiError {
     /// A feature is not configured or a dependency is down.
     #[error("unavailable: {0}")]
     Unavailable(&'static str),
+    /// Any other status with its code, e.g. `400 invalid`, `409 conflict`,
+    /// `502 plugin_failed`.
+    #[error("{1}")]
+    Status(StatusCode, &'static str),
     /// Anything else; the cause has been logged.
     #[error("internal error")]
     Internal,
@@ -40,6 +44,7 @@ impl ApiError {
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
             Self::TooManyRequests => (StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
             Self::Unavailable(code) => (StatusCode::SERVICE_UNAVAILABLE, code),
+            Self::Status(status, code) => (*status, code),
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
         }
     }

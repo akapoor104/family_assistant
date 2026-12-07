@@ -1,0 +1,18 @@
+# The smallest manifest: store only, one view.
+id          = "notes"
+contract    = "0.1"
+name        = "Notes"
+version     = "1.0.0-beta.1"
+family      = "growth"
+archetypes  = ["tracker"]
+audience    = "everyone"
+scope       = "member"
+description = "Short notes to self."
+
+[permissions]
+services       = ["store"]
+data_class_max = "personal"
+
+[[views]]
+id    = "home"
+title = "Notes"

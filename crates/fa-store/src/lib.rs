@@ -4,13 +4,18 @@
 //! when the store opens. Times are passed in by callers (the store does not
 //! read the clock) and kept as UTC RFC 3339 text with millisecond precision.
 //!
-//! This package (WP-0.3) provides the base: members, sessions and encrypted
-//! secrets. Records, files and the audit log arrive in later packages.
-//! WP-0.7 adds consistent snapshots for backups.
+//! WP-0.3 provided the base: members, sessions and encrypted secrets. WP-0.7
+//! added consistent snapshots for backups. WP-1.2 adds the record store
+//! plugins use ([`Records`]), WP-1.6 the plugin registry state
+//! ([`Plugins`]). Files and the audit log arrive in later packages.
 
 mod crypto;
 mod error;
+mod files;
+mod filter;
 mod members;
+mod plugins;
+mod records;
 mod secrets;
 mod sessions;
 mod snapshot;
@@ -25,7 +30,16 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, S
 
 pub use crypto::{MASTER_KEY_LEN, MasterKey};
 pub use error::StoreError;
+pub use files::{
+    Files, MAX_FILE_BYTES, MAX_NAME_CHARS, NewFile, PENDING_HOURS, StoredFile, clean_name, sniff,
+};
+pub use filter::{Condition, DEFAULT_LIMIT, Dir, Filter, MAX_LIMIT, Op, OrderBy};
 pub use members::{Member, Members, NewMember};
+pub use plugins::{InstalledPlugin, PluginVersion, Plugins, Switch, VersionState};
+pub use records::{
+    MAX_BODY_BYTES, MAX_RECORDS_PER_COLLECTION, PutOptions, RawRecord, Record, RecordScope,
+    Records, Visibility,
+};
 pub use secrets::Secrets;
 pub use sessions::{NewSession, Session, SessionToken, Sessions};
 pub use snapshot::{check_database, snapshot_database};
@@ -39,6 +53,8 @@ static MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 pub struct Store {
     pool: SqlitePool,
     secrets: std::sync::Arc<FieldCipher>,
+    records: std::sync::Arc<FieldCipher>,
+    files: std::sync::Arc<files::Vault>,
 }
 
 impl std::fmt::Debug for Store {
@@ -62,7 +78,13 @@ impl Store {
             .max_connections(8)
             .connect_with(options)
             .await?;
-        Self::init(pool, master_key).await
+        let dir = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
+            .join("files");
+        let vault = files::Vault::open(dir, master_key.cipher("files"))?;
+        Self::init(pool, master_key, vault).await
     }
 
     /// Opens a private in-memory database, for tests.
@@ -76,14 +98,21 @@ impl Store {
             .max_lifetime(None)
             .connect_with(options)
             .await?;
-        Self::init(pool, master_key).await
+        let vault = files::Vault::temporary(master_key.cipher("files"))?;
+        Self::init(pool, master_key, vault).await
     }
 
-    async fn init(pool: SqlitePool, master_key: &MasterKey) -> Result<Self, StoreError> {
+    async fn init(
+        pool: SqlitePool,
+        master_key: &MasterKey,
+        vault: files::Vault,
+    ) -> Result<Self, StoreError> {
         MIGRATIONS.run(&pool).await?;
         Ok(Self {
             pool,
             secrets: std::sync::Arc::new(master_key.cipher("secrets")),
+            records: std::sync::Arc::new(master_key.cipher("records")),
+            files: std::sync::Arc::new(vault),
         })
     }
 
@@ -109,6 +138,24 @@ impl Store {
     #[must_use]
     pub fn secrets(&self) -> Secrets<'_> {
         Secrets::new(&self.pool, &self.secrets)
+    }
+
+    /// Plugin records.
+    #[must_use]
+    pub fn records(&self) -> Records<'_> {
+        Records::new(&self.pool, &self.records, &self.files)
+    }
+
+    /// Attachments, sealed on disk in `files/` beside the database.
+    #[must_use]
+    pub fn files(&self) -> Files<'_> {
+        Files::new(&self.pool, &self.files)
+    }
+
+    /// Installed plugin versions and hot-swap state.
+    #[must_use]
+    pub fn plugins(&self) -> Plugins<'_> {
+        Plugins::new(&self.pool)
     }
 
     /// Closes all connections.
@@ -153,6 +200,20 @@ mod tests {
         .await
         .unwrap();
         let names: Vec<_> = tables.into_iter().map(|(n,)| n).collect();
-        assert_eq!(names, ["members", "secrets", "sessions"]);
+        assert_eq!(
+            names,
+            [
+                "file_links",
+                "files",
+                "members",
+                "plugin_snapshot_records",
+                "plugin_snapshots",
+                "plugin_versions",
+                "plugins",
+                "records",
+                "secrets",
+                "sessions"
+            ]
+        );
     }
 }

@@ -1,0 +1,41 @@
+# The example from PLUGIN_SDK section 2.
+id          = "car-care"
+contract    = "0.1"               # contract version this plugin was built against
+name        = "Car Care"
+version     = "0.1.0"
+family      = "vehicles"
+archetypes  = ["scheduler", "tracker"]
+audience    = "adults"            # "everyone" | "adults" | "guardian-managed"
+scope       = "household"         # "member" | "household" | "both": who owns this plugin's data
+description = "Keeps each vehicle's maintenance on schedule."
+
+[permissions]
+services  = ["store", "tasks", "notify", "bus", "decide"]
+web_hosts = []                    # allow-list for the web service
+data_class_max = "personal"       # highest class this plugin stores: public | personal | sensitive
+decide    = ["rules", "classify"] # any of: rules, classify, generate, research
+peers     = []                    # plugins whose summary this one may read
+
+[events]
+publishes  = ["vehicle.service.due", "vehicle.service.done", "purchase.planned"]
+subscribes = ["schedule.car-care.daily"]
+
+[[schedules]]
+name = "daily"
+every = "1d"
+at    = "07:00"
+
+[[intents]]                       # used by intake routing
+examples = ["rotate the tires", "oil change at 45000 miles", "car battery replaced"]
+keywords = ["tire", "oil change", "battery", "mileage", "car", "vehicle"]
+
+[[views]]
+id    = "home"
+title = "Vehicles"
+
+[[views]]
+id    = "vehicle"
+title = "Vehicle detail"
+
+[summary]
+safe_fields = ["status", "next_due_label"]   # what Summary-level sharing may show

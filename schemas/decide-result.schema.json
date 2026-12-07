@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/decide-result.schema.json",
+  "title": "decide.result payload",
+  "description": "The answer to a decide.generate or decide.research request, delivered later as the payload of a `decide.result` event (PLUGIN_SDK section 4). Contract 0.1.",
+  "type": "object",
+  "required": ["request", "ok"],
+  "properties": {
+    "request": { "$ref": "common.schema.json#/$defs/request_id" },
+    "tag": { "$ref": "decide-options.schema.json#/properties/tag" },
+    "ok": { "type": "boolean" },
+    "text": { "type": "string", "maxLength": 20000 },
+    "sources": {
+      "type": "array",
+      "maxItems": 50,
+      "items": { "$ref": "common.schema.json#/$defs/source_link" }
+    },
+    "reason": {
+      "description": "Why there is no answer. The plugin applies its fallback.",
+      "enum": ["unavailable", "failed"]
+    }
+  },
+  "additionalProperties": false,
+  "if": { "properties": { "ok": { "const": true } } },
+  "then": { "required": ["text"] },
+  "else": { "required": ["reason"] }
+}

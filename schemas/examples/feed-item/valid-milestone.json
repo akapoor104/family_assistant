@@ -1,0 +1,15 @@
+{
+  "id": "fd_01JEXAMPLE",
+  "kind": "milestone",
+  "from": "m_kid1",
+  "to": "family",
+  "plugin": "career-skill-coach",
+  "text": "Finished week 4 of typing practice",
+  "reactions": [
+    {
+      "by": "m_grandparent1",
+      "kind": "cheer"
+    }
+  ],
+  "at": "2026-12-06T10:00:00Z"
+}

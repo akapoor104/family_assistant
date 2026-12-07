@@ -20,6 +20,10 @@ export interface Palette {
 	onAccent: string;
 	/** Borders of controls; must reach 3:1 against surface (WCAG 1.4.11). */
 	border: string;
+	/** Status colours (cards, list items, stats); also used for text, so 4.5:1. */
+	ok: string;
+	attention: string;
+	urgent: string;
 }
 
 export interface ModeTokens {
@@ -60,7 +64,10 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 			muted: '#55555a',
 			accent: '#1d5fbf',
 			onAccent: '#ffffff',
-			border: '#85858b'
+			border: '#85858b',
+			ok: '#1e7a34',
+			attention: '#8a5300',
+			urgent: '#b3261e'
 		},
 		itemsPerScreen: 20,
 		wording: 'full',
@@ -82,7 +89,10 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 			muted: '#4a5060',
 			accent: '#6b3fc4',
 			onAccent: '#ffffff',
-			border: '#857e93'
+			border: '#857e93',
+			ok: '#1e7a34',
+			attention: '#8a5300',
+			urgent: '#b3261e'
 		},
 		itemsPerScreen: 5,
 		wording: 'simple',
@@ -104,7 +114,10 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 			muted: '#2b2b2b',
 			accent: '#0b3d91',
 			onAccent: '#ffffff',
-			border: '#000000'
+			border: '#000000',
+			ok: '#0f4d1f',
+			attention: '#5c3400',
+			urgent: '#7d1710'
 		},
 		itemsPerScreen: 3,
 		wording: 'simple',
@@ -126,7 +139,10 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 			muted: '#b8c0c8',
 			accent: '#7fb2ff',
 			onAccent: '#0b1420',
-			border: '#6b7682'
+			border: '#6b7682',
+			ok: '#5ccf7a',
+			attention: '#f0b44c',
+			urgent: '#ff8a80'
 		},
 		itemsPerScreen: 6,
 		wording: 'full',
@@ -156,7 +172,10 @@ export function cssVars(mode: Mode): Record<string, string> {
 		'--fa-muted': p.muted,
 		'--fa-accent': p.accent,
 		'--fa-on-accent': p.onAccent,
-		'--fa-border': p.border
+		'--fa-border': p.border,
+		'--fa-ok': p.ok,
+		'--fa-attention': p.attention,
+		'--fa-urgent': p.urgent
 	};
 }
 

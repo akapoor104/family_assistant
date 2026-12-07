@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/feed-item.schema.json",
+  "title": "Feed item",
+  "description": "An item in the family feed (DATA_FORMATS section 9). Contract 0.1.",
+  "type": "object",
+  "required": ["id", "kind", "from", "to", "text", "at"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/feed_id" },
+    "kind": { "enum": ["milestone", "note", "ask_to_see", "suggestion"] },
+    "from": { "$ref": "common.schema.json#/$defs/member_id" },
+    "to": {
+      "description": "A member id, a household id, or `family`.",
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/subject" }, { "const": "family" }]
+    },
+    "plugin": { "$ref": "common.schema.json#/$defs/plugin_id" },
+    "text": { "type": "string", "maxLength": 1000 },
+    "level": { "enum": ["summary", "full"] },
+    "state": { "enum": ["pending", "approved", "declined"] },
+    "reactions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["by", "kind"],
+        "properties": {
+          "by": { "$ref": "common.schema.json#/$defs/member_id" },
+          "kind": { "enum": ["cheer"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "at": { "$ref": "common.schema.json#/$defs/timestamp" }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "ask_to_see" } } },
+      "then": { "required": ["plugin", "level", "state"] }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "nodes": [
+    { "id": "in", "type": "inputNode", "name": "Request", "position": { "x": 0, "y": 0 } },
+    {
+      "id": "status",
+      "type": "decisionTableNode",
+      "name": "Summary status from the open count",
+      "position": { "x": 250, "y": 0 },
+      "content": {
+        "hitPolicy": "first",
+        "inputs": [ { "id": "open", "name": "Open notes", "field": "open" } ],
+        "outputs": [ { "id": "result", "name": "Status", "field": "status" } ],
+        "rules": [
+          { "_id": "none", "open": "0", "result": "\"ok\"" },
+          { "_id": "many", "open": "> 20", "result": "\"urgent\"" },
+          { "_id": "some", "open": "", "result": "\"attention\"" }
+        ]
+      }
+    },
+    { "id": "out", "type": "outputNode", "name": "Response", "position": { "x": 500, "y": 0 } }
+  ],
+  "edges": [
+    { "id": "in-status", "sourceId": "in", "targetId": "status", "type": "edge" },
+    { "id": "status-out", "sourceId": "status", "targetId": "out", "type": "edge" }
+  ]
+}

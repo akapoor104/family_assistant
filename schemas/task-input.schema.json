@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/task-input.schema.json",
+  "title": "Task input",
+  "description": "What a plugin passes to tasks.upsert. The host adds id, source and state. `source_ref` identifies the task within the plugin, so upserting twice updates it. Contract 0.1.",
+  "type": "object",
+  "required": ["source_ref", "title", "data_class"],
+  "properties": {
+    "source_ref": { "$ref": "#/$defs/source_ref" },
+    "assignee": {
+      "description": "Defaults to the subject (a member), or is required when the subject is a household.",
+      "$ref": "common.schema.json#/$defs/member_id"
+    },
+    "title": { "$ref": "#/$defs/title" },
+    "due": { "$ref": "#/$defs/due" },
+    "recurrence": { "$ref": "#/$defs/recurrence" },
+    "severity": { "$ref": "common.schema.json#/$defs/severity", "default": "info" },
+    "data_class": { "$ref": "common.schema.json#/$defs/data_class" },
+    "public_title": {
+      "description": "The only title that leaves the server for a sensitive task. When absent a generic one is used.",
+      "$ref": "#/$defs/title"
+    },
+    "approver": { "$ref": "common.schema.json#/$defs/member_id" },
+    "link": { "$ref": "common.schema.json#/$defs/link" }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "source_ref": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.-]{0,127}$" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "due": {
+      "anyOf": [
+        { "$ref": "common.schema.json#/$defs/date" },
+        { "$ref": "common.schema.json#/$defs/timestamp" }
+      ]
+    },
+    "recurrence": {
+      "type": "string",
+      "pattern": "^(daily|weekly|monthly|yearly|every:[1-9]\\d{0,2}[dwmy])$"
+    }
+  }
+}

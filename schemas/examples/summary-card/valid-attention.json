@@ -1,0 +1,10 @@
+{
+  "status": "attention",
+  "headline": "Tire rotation due 3 March",
+  "metrics": [
+    {
+      "label": "Open tasks",
+      "value": "2"
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/common.schema.json",
+  "title": "Shared definitions",
+  "description": "Ids, times and enumerations used by the other schemas. Contract 0.1.",
+  "$defs": {
+    "member_id": { "type": "string", "pattern": "^m_[A-Za-z0-9_-]{1,64}$" },
+    "household_id": { "type": "string", "pattern": "^h_[A-Za-z0-9_-]{1,64}$" },
+    "subject": {
+      "description": "A member id or a household id.",
+      "type": "string",
+      "pattern": "^(m|h)_[A-Za-z0-9_-]{1,64}$"
+    },
+    "event_id": { "type": "string", "pattern": "^evt_[A-Za-z0-9_-]{1,64}$" },
+    "task_id": { "type": "string", "pattern": "^tsk_[A-Za-z0-9_-]{1,64}$" },
+    "file_id": { "type": "string", "pattern": "^fil_[A-Za-z0-9_-]{1,64}$" },
+    "request_id": { "type": "string", "pattern": "^req_[A-Za-z0-9_-]{1,64}$" },
+    "feed_id": { "type": "string", "pattern": "^fd_[A-Za-z0-9_-]{1,64}$" },
+    "feedback_id": { "type": "string", "pattern": "^fb_[A-Za-z0-9_-]{1,64}$" },
+    "plugin_id": {
+      "description": "Lowercase letters, digits and single hyphens, starting with a letter.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
+    "source": {
+      "description": "A plugin id, or `core` for events the core publishes.",
+      "anyOf": [{ "$ref": "#/$defs/plugin_id" }, { "const": "core" }]
+    },
+    "topic": {
+      "description": "Two or more dot-separated segments of lowercase letters, digits and '-'.",
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+    },
+    "name": {
+      "description": "A collection, view, action, schedule or field name.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "record_id": {
+      "description": "A record id chosen by the plugin.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.-]{0,127}$"
+    },
+    "timestamp": {
+      "description": "ISO 8601 date and time with a UTC offset.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?$"
+    },
+    "data_class": { "enum": ["public", "personal", "sensitive"] },
+    "event_data_class": {
+      "description": "Events never carry sensitive data.",
+      "enum": ["public", "personal"]
+    },
+    "role": { "enum": ["admin", "adult", "child"] },
+    "mode": { "enum": ["standard", "kid", "senior", "hub"] },
+    "status": {
+      "description": "Summary and card status.",
+      "enum": ["ok", "attention", "urgent", "none"]
+    },
+    "severity": { "enum": ["info", "action_needed", "urgent"] },
+    "label_value": {
+      "type": "object",
+      "required": ["label", "value"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "value": { "type": "string", "maxLength": 80 }
+      },
+      "additionalProperties": false
+    },
+    "link": {
+      "description": "Where a task, notification or button leads: a plugin view.",
+      "type": "object",
+      "required": ["plugin", "view"],
+      "properties": {
+        "plugin": { "$ref": "#/$defs/plugin_id" },
+        "view": { "$ref": "#/$defs/name" },
+        "params": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "https_url": { "type": "string", "maxLength": 2048, "pattern": "^https://\\S+$" },
+    "source_link": {
+      "type": "object",
+      "required": ["title", "url"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "url": { "$ref": "#/$defs/https_url" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

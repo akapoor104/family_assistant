@@ -1,0 +1,7 @@
+{
+  "type": "page",
+  "title": "Typo",
+  "children": [
+    { "type": "stat", "label": "Walks", "valeu": 4 }
+  ]
+}
