@@ -10,3 +10,20 @@ repository.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+chrono-tz = "0.10.4"
+fa-contract = { version = "0.1.0", path = "../fa-contract" }
+fa-core = { version = "0.1.0", path = "../fa-core" }
+fa-store = { version = "0.1.0", path = "../fa-store" }
+getrandom = "0.4.3"
+serde_json = "1.0.155"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["rt", "time", "sync"] }
+tracing = "0.1.44"
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+tempfile = "3.27.0"
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }

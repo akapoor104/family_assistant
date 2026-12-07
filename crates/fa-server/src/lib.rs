@@ -16,11 +16,12 @@
 //!
 //! WP-1.7 adds the plugin host ([`plugins::Plugins`]) and the plugin routes
 //! (`/api/plugins/*`, `/api/stream`, `/api/admin/plugins/*`); WP-1.9 adds
-//! attachments (`/api/files`).
+//! attachments (`/api/files`); WP-2.4 adds the event bus glue ([`bus`]).
 
 mod api;
 mod auth;
 pub mod bootstrap;
+pub mod bus;
 mod clock;
 pub mod config;
 mod cookies;

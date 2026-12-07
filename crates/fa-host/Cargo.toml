@@ -27,5 +27,7 @@ wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime
 wasmtime-wasi = { version = "=51.0.1", default-features = false, features = ["p2"] }
 
 [dev-dependencies]
+fa-bus = { version = "0.1.0", path = "../fa-bus" }
+chrono-tz = "0.10.4"
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
