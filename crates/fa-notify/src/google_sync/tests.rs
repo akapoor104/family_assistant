@@ -304,8 +304,14 @@ async fn create_update_complete_and_delete_are_mirrored_incrementally() {
         let s = w.api.state();
         let ev = s.events.values().next().unwrap();
         assert_eq!(ev.summary, "Buy milk");
-        assert_eq!(ev.start, EventTime::Date(NaiveDate::from_ymd_opt(2026, 12, 10).unwrap()));
-        assert_eq!(ev.end, EventTime::Date(NaiveDate::from_ymd_opt(2026, 12, 11).unwrap()));
+        assert_eq!(
+            ev.start,
+            EventTime::Date(NaiveDate::from_ymd_opt(2026, 12, 10).unwrap())
+        );
+        assert_eq!(
+            ev.end,
+            EventTime::Date(NaiveDate::from_ymd_opt(2026, 12, 11).unwrap())
+        );
         assert!(ev.description.ends_with("/tasks"), "{}", ev.description);
         let item = s.items.values().next().unwrap();
         assert_eq!(item.title, "Buy milk");
@@ -354,7 +360,14 @@ async fn create_update_complete_and_delete_are_mirrored_incrementally() {
     assert!(w.store.tasks().delete_series(&t.id).await.unwrap());
     assert_eq!(w.pass().await, PassOutcome::Synced { calls: 1 });
     assert!(w.api.state().items.is_empty());
-    assert!(w.store.google().items(&w.member, GoogleScope::Tasks).await.unwrap().is_empty());
+    assert!(
+        w.store
+            .google()
+            .items(&w.member, GoogleScope::Tasks)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -364,7 +377,12 @@ async fn only_the_chosen_services_and_the_members_own_tasks_are_synced() {
     let other = w.other.clone();
     let theirs = w.task(&other, "Theirs", DataClass::Personal, "2026-12-10");
     w.store.tasks().insert(&theirs).await.unwrap();
-    let mut no_due = w.task(&w.member.clone(), "Someday", DataClass::Personal, "2026-12-10");
+    let mut no_due = w.task(
+        &w.member.clone(),
+        "Someday",
+        DataClass::Personal,
+        "2026-12-10",
+    );
     no_due.due = None;
     w.store.tasks().insert(&no_due).await.unwrap();
 
@@ -379,7 +397,12 @@ async fn only_the_chosen_services_and_the_members_own_tasks_are_synced() {
 async fn a_sensitive_task_goes_out_only_under_its_outward_title() {
     let mut w = world(&[GoogleScope::Calendar, GoogleScope::Tasks]).await;
     let secret = w.add(REAL_TITLE, DataClass::Sensitive, "2026-12-10").await;
-    let mut vouched = w.task(&w.member.clone(), "Mortgage 4812.33", DataClass::Sensitive, "2026-12-11");
+    let mut vouched = w.task(
+        &w.member.clone(),
+        "Mortgage 4812.33",
+        DataClass::Sensitive,
+        "2026-12-11",
+    );
     vouched.public_title = Some("Pay a bill".into());
     w.store.tasks().insert(&vouched).await.unwrap();
 
@@ -388,21 +411,32 @@ async fn a_sensitive_task_goes_out_only_under_its_outward_title() {
     for leak in ["Statin", "Okafor", "40mg", "Mortgage", "4812", REAL_TITLE] {
         assert!(!log.contains(leak), "{leak} reached Google:\n{log}");
     }
-    let s = w.api.state();
-    let titles: BTreeSet<_> = s.events.values().map(|e| e.summary.as_str()).collect();
-    assert_eq!(titles, BTreeSet::from(["Private reminder", "Pay a bill"]));
-    for e in s.events.values() {
-        assert!(e.description.starts_with(outbound::GENERIC_BODY), "{}", e.description);
+    {
+        let s = w.api.state();
+        let titles: BTreeSet<_> = s.events.values().map(|e| e.summary.as_str()).collect();
+        assert_eq!(titles, BTreeSet::from(["Private reminder", "Pay a bill"]));
+        for e in s.events.values() {
+            assert!(
+                e.description.starts_with(outbound::GENERIC_BODY),
+                "{}",
+                e.description
+            );
+        }
+        let titles: BTreeSet<_> = s.items.values().map(|e| e.title.as_str()).collect();
+        assert_eq!(titles, BTreeSet::from(["Private reminder", "Pay a bill"]));
     }
-    let titles: BTreeSet<_> = s.items.values().map(|e| e.title.as_str()).collect();
-    assert_eq!(titles, BTreeSet::from(["Private reminder", "Pay a bill"]));
-    drop(s);
 
     // Renaming the real title changes nothing outside: no request at all.
     let mut renamed = secret.clone();
     renamed.title = "Different secret".into();
     renamed.updated_at = at("2026-12-07T13:00:00Z");
-    assert!(w.store.tasks().save(&renamed, TaskState::Open).await.unwrap());
+    assert!(
+        w.store
+            .tasks()
+            .save(&renamed, TaskState::Open)
+            .await
+            .unwrap()
+    );
     assert_eq!(w.pass().await, PassOutcome::Synced { calls: 0 });
     assert!(!w.log().contains("Different"));
 }
@@ -417,7 +451,12 @@ async fn tasks_of_a_disabled_plugin_are_removed_and_not_synced() {
         .make_available(&plugin, &w.member, at("2026-12-07T12:00:00Z"))
         .await
         .unwrap();
-    let mut t = w.task(&w.member.clone(), "Service boiler", DataClass::Personal, "2026-12-12");
+    let mut t = w.task(
+        &w.member.clone(),
+        "Service boiler",
+        DataClass::Personal,
+        "2026-12-12",
+    );
     t.source = plugin.as_str().into();
     w.store.tasks().insert(&t).await.unwrap();
 
@@ -434,7 +473,11 @@ async fn tasks_of_a_disabled_plugin_are_removed_and_not_synced() {
     assert_eq!(w.api.state().events.len(), 1);
 
     // Turned off again: the event is removed from the calendar.
-    w.store.enablement().disable(&plugin, &subject).await.unwrap();
+    w.store
+        .enablement()
+        .disable(&plugin, &subject)
+        .await
+        .unwrap();
     assert_eq!(w.pass().await, PassOutcome::Synced { calls: 1 });
     assert!(w.api.state().events.is_empty());
 }
@@ -449,7 +492,13 @@ async fn a_revoked_grant_is_marked_broken_and_the_member_told_without_content() 
     w.add("Buy milk", DataClass::Personal, "2026-12-11").await;
     assert_eq!(w.pass().await, PassOutcome::Broken);
     assert_eq!(
-        w.store.google().get(&w.member).await.unwrap().unwrap().status,
+        w.store
+            .google()
+            .get(&w.member)
+            .await
+            .unwrap()
+            .unwrap()
+            .status,
         GrantStatus::Broken
     );
     let inbox = w.notifier.list(&w.member, false, None, 30).await.unwrap();
@@ -465,17 +514,26 @@ async fn a_revoked_grant_is_marked_broken_and_the_member_told_without_content() 
     let calls = w.calls();
     assert_eq!(w.pass().await, PassOutcome::Broken);
     assert_eq!(w.calls(), calls);
-    assert_eq!(w.notifier.list(&w.member, false, None, 30).await.unwrap().items.len(), 1);
+    assert_eq!(
+        w.notifier
+            .list(&w.member, false, None, 30)
+            .await
+            .unwrap()
+            .items
+            .len(),
+        1
+    );
 
     // Connecting again heals it, and the missing task is mirrored.
     *w.tokens.revoked.lock().unwrap() = false;
+    let reconnect_at = *w.clock.lock().unwrap();
     w.store
         .google()
         .connect(
             &w.member,
             &BTreeSet::from([GoogleScope::Calendar]),
             Some("rt2"),
-            *w.clock.lock().unwrap(),
+            reconnect_at,
         )
         .await
         .unwrap();
@@ -496,7 +554,13 @@ async fn google_answering_401_twice_breaks_the_grant() {
     w.api.state().errors = vec![ApiError::Auth, ApiError::Auth];
     assert_eq!(w.pass().await, PassOutcome::Broken);
     assert_eq!(
-        w.store.google().get(&w.member).await.unwrap().unwrap().status,
+        w.store
+            .google()
+            .get(&w.member)
+            .await
+            .unwrap()
+            .unwrap()
+            .status,
         GrantStatus::Broken
     );
 }
@@ -510,8 +574,20 @@ async fn failures_back_off_and_then_recover() {
     assert_eq!(w.pass().await, PassOutcome::Retrying);
     let state = w.store.google().sync_state(&w.member).await.unwrap();
     assert_eq!(state.failures, 1);
-    assert_eq!(state.next_attempt_at, Some(*w.clock.lock().unwrap() + Duration::seconds(60)));
-    assert_eq!(w.store.google().get(&w.member).await.unwrap().unwrap().status, GrantStatus::Ok);
+    assert_eq!(
+        state.next_attempt_at,
+        Some(*w.clock.lock().unwrap() + Duration::seconds(60))
+    );
+    assert_eq!(
+        w.store
+            .google()
+            .get(&w.member)
+            .await
+            .unwrap()
+            .unwrap()
+            .status,
+        GrantStatus::Ok
+    );
 
     // Inside the window nothing is sent.
     let calls = w.calls();
@@ -525,7 +601,10 @@ async fn failures_back_off_and_then_recover() {
     assert_eq!(w.pass().await, PassOutcome::Retrying);
     let state = w.store.google().sync_state(&w.member).await.unwrap();
     assert_eq!(state.failures, 2);
-    assert_eq!(state.next_attempt_at, Some(*w.clock.lock().unwrap() + Duration::seconds(120)));
+    assert_eq!(
+        state.next_attempt_at,
+        Some(*w.clock.lock().unwrap() + Duration::seconds(120))
+    );
 
     w.advance(Duration::seconds(121));
     assert_eq!(w.pass().await, PassOutcome::Synced { calls: 1 });
@@ -626,7 +705,9 @@ mod http {
             axum::Json(body): axum::Json<Value>,
         ) -> axum::response::Response {
             let auth = headers["authorization"].to_str().unwrap().to_owned();
-            seen.lock().unwrap().push(("POST".into(), kind.clone(), auth.clone(), body));
+            seen.lock()
+                .unwrap()
+                .push(("POST".into(), kind.clone(), auth.clone(), body));
             if auth == "Bearer expired" {
                 return StatusCode::UNAUTHORIZED.into_response();
             }
@@ -640,7 +721,9 @@ mod http {
             if auth == "Bearer scopeless" {
                 return (
                     StatusCode::FORBIDDEN,
-                    axum::Json(json!({"error": {"errors": [{"reason": "insufficientPermissions"}]}})),
+                    axum::Json(
+                        json!({"error": {"errors": [{"reason": "insufficientPermissions"}]}}),
+                    ),
                 )
                     .into_response();
             }
@@ -651,7 +734,12 @@ mod http {
             Path((kind, id)): Path<(String, String)>,
             axum::Json(body): axum::Json<Value>,
         ) -> axum::response::Response {
-            seen.lock().unwrap().push(("PATCH".into(), format!("{kind}/{id}"), String::new(), body));
+            seen.lock().unwrap().push((
+                "PATCH".into(),
+                format!("{kind}/{id}"),
+                String::new(),
+                body,
+            ));
             if id == "gone" {
                 return StatusCode::NOT_FOUND.into_response();
             }
@@ -661,7 +749,12 @@ mod http {
             State(seen): State<Seen>,
             Path((kind, id)): Path<(String, String)>,
         ) -> StatusCode {
-            seen.lock().unwrap().push(("DELETE".into(), format!("{kind}/{id}"), String::new(), Value::Null));
+            seen.lock().unwrap().push((
+                "DELETE".into(),
+                format!("{kind}/{id}"),
+                String::new(),
+                Value::Null,
+            ));
             if id == "gone" {
                 StatusCode::GONE
             } else {
@@ -708,36 +801,70 @@ mod http {
     #[tokio::test]
     async fn requests_have_the_right_shape() {
         let (api, seen) = serve().await;
-        assert_eq!(api.upsert_event("tok", None, &event()).await.unwrap(), "new-events");
-        assert_eq!(api.upsert_event("tok", Some("abc"), &event()).await.unwrap(), "abc");
+        assert_eq!(
+            api.upsert_event("tok", None, &event()).await.unwrap(),
+            "new-events"
+        );
+        assert_eq!(
+            api.upsert_event("tok", Some("abc"), &event())
+                .await
+                .unwrap(),
+            "abc"
+        );
         api.delete_event("tok", "abc").await.unwrap();
-        assert_eq!(api.upsert_task("tok", None, &item(false)).await.unwrap(), "new-tasks");
-        api.upsert_task("tok", Some("t1"), &item(true)).await.unwrap();
+        assert_eq!(
+            api.upsert_task("tok", None, &item(false)).await.unwrap(),
+            "new-tasks"
+        );
+        api.upsert_task("tok", Some("t1"), &item(true))
+            .await
+            .unwrap();
         api.delete_task("tok", "t1").await.unwrap();
 
         let seen = seen.lock().unwrap();
         assert_eq!(seen[0].2, "Bearer tok");
         assert_eq!(seen[0].3["start"], json!({"date": "2026-12-10"}));
         assert_eq!(seen[0].3["end"], json!({"date": "2026-12-11"}));
-        assert_eq!((seen[1].0.as_str(), seen[1].1.as_str()), ("PATCH", "events/abc"));
-        assert_eq!((seen[2].0.as_str(), seen[2].1.as_str()), ("DELETE", "events/abc"));
+        assert_eq!(
+            (seen[1].0.as_str(), seen[1].1.as_str()),
+            ("PATCH", "events/abc")
+        );
+        assert_eq!(
+            (seen[2].0.as_str(), seen[2].1.as_str()),
+            ("DELETE", "events/abc")
+        );
         assert_eq!(seen[3].3["status"], "needsAction");
         assert_eq!(seen[3].3["due"], "2026-12-10T00:00:00.000Z");
         assert_eq!(seen[4].3["status"], "completed");
-        assert_eq!((seen[5].0.as_str(), seen[5].1.as_str()), ("DELETE", "tasks/t1"));
+        assert_eq!(
+            (seen[5].0.as_str(), seen[5].1.as_str()),
+            ("DELETE", "tasks/t1")
+        );
     }
 
     #[tokio::test]
     async fn statuses_map_to_the_errors_the_sync_acts_on() {
         let (api, _) = serve().await;
-        assert_eq!(api.upsert_event("expired", None, &event()).await, Err(ApiError::Auth));
+        assert_eq!(
+            api.upsert_event("expired", None, &event()).await,
+            Err(ApiError::Auth)
+        );
         assert!(matches!(
             api.upsert_event("busy", None, &event()).await,
             Err(ApiError::Transient(_))
         ));
-        assert_eq!(api.upsert_event("scopeless", None, &event()).await, Err(ApiError::Forbidden));
-        assert_eq!(api.delete_event("tok", "gone").await, Err(ApiError::NotFound));
-        assert_eq!(api.upsert_task("tok", Some("gone"), &item(false)).await, Err(ApiError::NotFound));
+        assert_eq!(
+            api.upsert_event("scopeless", None, &event()).await,
+            Err(ApiError::Forbidden)
+        );
+        assert_eq!(
+            api.delete_event("tok", "gone").await,
+            Err(ApiError::NotFound)
+        );
+        assert_eq!(
+            api.upsert_task("tok", Some("gone"), &item(false)).await,
+            Err(ApiError::NotFound)
+        );
         // An id that is not one of Google's is refused before any request.
         assert!(matches!(
             api.delete_event("tok", "../../etc").await,

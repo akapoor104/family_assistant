@@ -312,7 +312,7 @@ impl GoogleSync {
             }
         }
         match result {
-            Ok((calls, failed)) if failed == 0 => {
+            Ok((calls, 0)) => {
                 state.failures = 0;
                 state.next_attempt_at = None;
                 state.last_synced_at = Some(now);
@@ -347,7 +347,11 @@ impl GoogleSync {
     ) -> Result<(), StoreError> {
         state.failures = state.failures.saturating_add(1);
         state.next_attempt_at = Some(now + self.inner.config.backoff(state.failures));
-        self.inner.store.google().set_sync_state(member, state).await
+        self.inner
+            .store
+            .google()
+            .set_sync_state(member, state)
+            .await
     }
 
     /// Tells the member once. The text says nothing about their tasks.
@@ -371,7 +375,11 @@ impl GoogleSync {
             return Ok(());
         }
         state.notified_broken = true;
-        self.inner.store.google().set_sync_state(member, state).await
+        self.inner
+            .store
+            .google()
+            .set_sync_state(member, state)
+            .await
     }
 
     /// Turns the outward form of a task into what Google gets.

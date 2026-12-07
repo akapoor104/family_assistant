@@ -530,7 +530,12 @@ mod tests {
             GrantStatus::Broken
         );
         assert_eq!(g.with_scope(GoogleScope::Tasks).await.unwrap().len(), 1);
-        assert!(g.with_scope(GoogleScope::Calendar).await.unwrap().is_empty());
+        assert!(
+            g.with_scope(GoogleScope::Calendar)
+                .await
+                .unwrap()
+                .is_empty()
+        );
         // Connecting again heals it.
         let healed = g
             .connect(&m, &set(&[GoogleScope::Tasks]), Some("rt2"), now)

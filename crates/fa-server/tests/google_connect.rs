@@ -235,13 +235,19 @@ impl Env {
     }
 
     async fn api(&self, w: &Who, method: Method, path: &str, body: Option<Value>) -> Reply {
-        self.send(method, path, &w.cookie, Some(&w.csrf), body).await
+        self.send(method, path, &w.cookie, Some(&w.csrf), body)
+            .await
     }
 
     /// Starts a consent and returns Google's `state` for the callback.
     async fn start(&self, w: &Who, features: &[&str]) -> (String, HashMap<String, String>) {
         let r = self
-            .api(w, Method::POST, "/api/google/connect", Some(json!({"features": features})))
+            .api(
+                w,
+                Method::POST,
+                "/api/google/connect",
+                Some(json!({"features": features})),
+            )
             .await;
         assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
         let url = Url::parse(r.body["url"].as_str().unwrap()).unwrap();
@@ -310,8 +316,14 @@ async fn consent_is_incremental_callback_connects_and_the_first_sync_runs() {
     let (state, q) = env.start(&w, &["calendar"]).await;
     assert_eq!(q["include_granted_scopes"], "true");
     assert_eq!(q["access_type"], "offline");
-    assert_eq!(q["scope"], "https://www.googleapis.com/auth/calendar.events");
-    assert_eq!(q["redirect_uri"], format!("{}/auth/google/callback", env.base));
+    assert_eq!(
+        q["scope"],
+        "https://www.googleapis.com/auth/calendar.events"
+    );
+    assert_eq!(
+        q["redirect_uri"],
+        format!("{}/auth/google/callback", env.base)
+    );
     assert_eq!(q["login_hint"], "m_parent1@example.org");
     assert!(env.store.google().get(&w.id).await.unwrap().is_none());
 
@@ -357,10 +369,16 @@ async fn consent_is_incremental_callback_connects_and_the_first_sync_runs() {
     assert!(again.location.unwrap().starts_with("/?login_error="));
 
     // The first sync runs by itself, and the sensitive task goes out generic.
-    until("the first event", || !env.fake.lock().unwrap().events.is_empty()).await;
+    until("the first event", || {
+        !env.fake.lock().unwrap().events.is_empty()
+    })
+    .await;
     let body = env.fake.lock().unwrap().events[0].1.to_string();
     assert!(body.contains("Private reminder"), "{body}");
-    assert!(!body.contains("Statin") && !body.contains("Okafor"), "{body}");
+    assert!(
+        !body.contains("Statin") && !body.contains("Okafor"),
+        "{body}"
+    );
 
     let r = env.api(&w, Method::GET, "/api/google", None).await;
     assert_eq!(r.body["features"][0]["connected"], true);
@@ -368,7 +386,9 @@ async fn consent_is_incremental_callback_connects_and_the_first_sync_runs() {
     assert_eq!(r.body["features"][0]["broken"], false);
 
     // Disconnect: the event is removed, the token revoked and deleted.
-    let r = env.api(&w, Method::DELETE, "/api/google/calendar", None).await;
+    let r = env
+        .api(&w, Method::DELETE, "/api/google/calendar", None)
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(r.body["cleaned"], true);
     {
@@ -394,11 +414,15 @@ async fn a_failed_revoke_keeps_the_token_so_the_member_can_try_again() {
     )
     .await;
     env.fake.lock().unwrap().revoke_down = true;
-    let r = env.api(&w, Method::DELETE, "/api/google/calendar", None).await;
+    let r = env
+        .api(&w, Method::DELETE, "/api/google/calendar", None)
+        .await;
     assert_eq!(r.status, StatusCode::BAD_GATEWAY);
     assert!(env.store.google().get(&w.id).await.unwrap().is_some());
     env.fake.lock().unwrap().revoke_down = false;
-    let r = env.api(&w, Method::DELETE, "/api/google/calendar", None).await;
+    let r = env
+        .api(&w, Method::DELETE, "/api/google/calendar", None)
+        .await;
     assert_eq!(r.status, StatusCode::OK);
     assert!(env.store.google().get(&w.id).await.unwrap().is_none());
 }
@@ -412,7 +436,12 @@ async fn refusals() {
 
     // A session without Google sign-in (a PIN session) cannot connect.
     let r = env
-        .api(&pin, Method::POST, "/api/google/connect", Some(json!({"features": ["calendar"]})))
+        .api(
+            &pin,
+            Method::POST,
+            "/api/google/connect",
+            Some(json!({"features": ["calendar"]})),
+        )
         .await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
     assert_eq!(r.body["error"], "google_sign_in_required");
@@ -422,7 +451,12 @@ async fn refusals() {
     // Only calendar and tasks from Settings; nothing empty or unknown.
     for features in [json!([]), json!(["drive"]), json!(["calendar", "mail"])] {
         let r = env
-            .api(&w, Method::POST, "/api/google/connect", Some(json!({"features": features})))
+            .api(
+                &w,
+                Method::POST,
+                "/api/google/connect",
+                Some(json!({"features": features})),
+            )
             .await;
         assert_eq!(r.status, StatusCode::BAD_REQUEST, "{features}");
     }
@@ -440,7 +474,10 @@ async fn refusals() {
             None,
         )
         .await;
-    assert_eq!(r.location.as_deref(), Some("/settings?google_error=expired"));
+    assert_eq!(
+        r.location.as_deref(),
+        Some("/settings?google_error=expired")
+    );
     assert!(env.store.google().get(&w.id).await.unwrap().is_none());
     assert!(env.store.google().get(&other.id).await.unwrap().is_none());
     assert!(env.fake.lock().unwrap().token_calls.is_empty());
@@ -456,7 +493,10 @@ async fn refusals() {
             None,
         )
         .await;
-    assert_eq!(r.location.as_deref(), Some("/settings?google_error=cancelled"));
+    assert_eq!(
+        r.location.as_deref(),
+        Some("/settings?google_error=cancelled")
+    );
     assert!(env.store.google().get(&w.id).await.unwrap().is_none());
 
     // Not signed in at all.

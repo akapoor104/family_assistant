@@ -167,7 +167,11 @@ async fn status(
 ) -> Result<Json<Value>, ApiError> {
     let available = state.google().is_some();
     let grant = state.store().google().get(&current.member.id).await?;
-    let sync = state.store().google().sync_state(&current.member.id).await?;
+    let sync = state
+        .store()
+        .google()
+        .sync_state(&current.member.id)
+        .await?;
     let features: Vec<Value> = FEATURES
         .iter()
         .map(|f| {
@@ -244,7 +248,10 @@ async fn disconnect(
         Err(AccessError::Transient(e)) => {
             // Nothing was deleted: the revoke did not reach Google.
             tracing::warn!(reason = %e, "Google disconnect could not revoke; try again");
-            Err(ApiError::Status(StatusCode::BAD_GATEWAY, "google_unavailable"))
+            Err(ApiError::Status(
+                StatusCode::BAD_GATEWAY,
+                "google_unavailable",
+            ))
         }
         Err(e) => {
             tracing::error!(error = %e, "Google disconnect failed");
@@ -275,7 +282,13 @@ pub(crate) async fn finish_connect(
     };
     // The browser must still be signed in as the member who asked.
     let signed_in = match token_from(headers, state.inner.secure_cookies) {
-        Some(token) => state.store().sessions().find(&token, now).await.ok().flatten(),
+        Some(token) => state
+            .store()
+            .sessions()
+            .find(&token, now)
+            .await
+            .ok()
+            .flatten(),
         None => None,
     };
     if signed_in.is_none_or(|s| s.member_id != pending.member) {
@@ -361,12 +374,18 @@ mod tests {
         let b = pending(t);
         let state = b.pkce.state.clone();
         assert!(p.insert(b));
-        assert!(p.take(&state, at("2026-12-07T10:11:00Z")).is_none(), "expired");
+        assert!(
+            p.take(&state, at("2026-12-07T10:11:00Z")).is_none(),
+            "expired"
+        );
 
         for _ in 0..MAX_PENDING {
             assert!(p.insert(pending(t)));
         }
         assert!(!p.insert(pending(t)));
-        assert!(p.insert(pending(at("2026-12-07T10:20:00Z"))), "old ones make room");
+        assert!(
+            p.insert(pending(at("2026-12-07T10:20:00Z"))),
+            "old ones make room"
+        );
     }
 }

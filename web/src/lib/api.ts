@@ -150,6 +150,8 @@ export function explain(e: unknown): string {
 		case 'recent_sign_in_required':
 		case 'google_sign_in_required':
 			return 'Please sign in with Google again, then try once more.';
+		case 'google_unavailable':
+			return 'Google could not be reached. Nothing was changed; please try again.';
 		case 'not_eligible':
 			return 'This cannot be turned on for that person.';
 		case 'last_admin':

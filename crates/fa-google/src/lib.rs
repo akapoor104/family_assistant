@@ -213,11 +213,7 @@ impl OAuthClient {
         pkce: &Pkce,
         login_hint: Option<&str>,
     ) -> Url {
-        let scope = scopes
-            .iter()
-            .map(|s| s.url())
-            .collect::<Vec<_>>()
-            .join(" ");
+        let scope = scopes.iter().map(|s| s.url()).collect::<Vec<_>>().join(" ");
         let mut url = self.endpoints.auth_url.clone();
         {
             let mut q = url.query_pairs_mut();
@@ -251,7 +247,10 @@ impl OAuthClient {
             return response.json().await.map_err(|_| GoogleError::Malformed);
         }
         if status.as_u16() == 429 || status.is_server_error() {
-            return Err(GoogleError::Transient(format!("status {}", status.as_u16())));
+            return Err(GoogleError::Transient(format!(
+                "status {}",
+                status.as_u16()
+            )));
         }
         let error = response
             .json::<ErrorBody>()
@@ -334,7 +333,10 @@ impl OAuthClient {
         if status.is_success() || status.as_u16() == 400 {
             Ok(())
         } else if status.as_u16() == 429 || status.is_server_error() {
-            Err(GoogleError::Transient(format!("status {}", status.as_u16())))
+            Err(GoogleError::Transient(format!(
+                "status {}",
+                status.as_u16()
+            )))
         } else {
             Err(GoogleError::Refused(status.as_u16()))
         }
@@ -427,10 +429,10 @@ impl GoogleAccess {
         if grant.status == GrantStatus::Broken {
             return Err(AccessError::Broken);
         }
-        if let Some(t) = self.cache().get(member.as_str()) {
-            if t.expires_at - now > chrono::Duration::seconds(EXPIRY_MARGIN_SECS) {
-                return Ok(t.token.clone());
-            }
+        if let Some(t) = self.cache().get(member.as_str())
+            && t.expires_at - now > chrono::Duration::seconds(EXPIRY_MARGIN_SECS)
+        {
+            return Ok(t.token.clone());
         }
         let Some(refresh) = self.store.google().refresh_token(member).await? else {
             self.store.google().mark_broken(member, now).await?;
@@ -483,7 +485,10 @@ impl GoogleAccess {
             }
             self.cache().remove(member.as_str());
         }
-        self.store.google().remove_scopes(member, scopes, now).await?;
+        self.store
+            .google()
+            .remove_scopes(member, scopes, now)
+            .await?;
         Ok(())
     }
 }

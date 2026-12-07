@@ -76,8 +76,11 @@ pub trait GoogleApi: Send + Sync {
         event: &'a CalendarEvent,
     ) -> BoxFuture<'a, Result<String, ApiError>>;
     /// Deletes an event.
-    fn delete_event<'a>(&'a self, token: &'a str, id: &'a str)
-    -> BoxFuture<'a, Result<(), ApiError>>;
+    fn delete_event<'a>(
+        &'a self,
+        token: &'a str,
+        id: &'a str,
+    ) -> BoxFuture<'a, Result<(), ApiError>>;
     /// Creates or updates an item in the member's default task list; returns its id.
     fn upsert_task<'a>(
         &'a self,
@@ -86,8 +89,11 @@ pub trait GoogleApi: Send + Sync {
         item: &'a TaskItem,
     ) -> BoxFuture<'a, Result<String, ApiError>>;
     /// Deletes a task item.
-    fn delete_task<'a>(&'a self, token: &'a str, id: &'a str)
-    -> BoxFuture<'a, Result<(), ApiError>>;
+    fn delete_task<'a>(
+        &'a self,
+        token: &'a str,
+        id: &'a str,
+    ) -> BoxFuture<'a, Result<(), ApiError>>;
 }
 
 fn time_json(t: &EventTime) -> Value {
@@ -180,10 +186,7 @@ impl HttpGoogleApi {
         token: &str,
         body: Option<&Value>,
     ) -> Result<Value, ApiError> {
-        let mut req = self
-            .http
-            .request(method, self.url(path))
-            .bearer_auth(token);
+        let mut req = self.http.request(method, self.url(path)).bearer_auth(token);
         if let Some(b) = body {
             req = req.json(b);
         }

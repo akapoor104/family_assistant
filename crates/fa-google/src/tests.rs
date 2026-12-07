@@ -31,7 +31,10 @@ struct Fake {
 
 type Shared = Arc<Mutex<Fake>>;
 
-async fn token(State(f): State<Shared>, Form(form): Form<HashMap<String, String>>) -> (StatusCode, Json<Value>) {
+async fn token(
+    State(f): State<Shared>,
+    Form(form): Form<HashMap<String, String>>,
+) -> (StatusCode, Json<Value>) {
     let mut f = f.lock().unwrap();
     f.seen.push(("token".into(), form.clone()));
     if f.down {
@@ -140,7 +143,10 @@ fn consent_url_is_incremental_offline_and_pkce() {
     assert_eq!(q["include_granted_scopes"], "true");
     assert_eq!(q["access_type"], "offline");
     assert_eq!(q["prompt"], "consent");
-    assert_eq!(q["code_challenge"], "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+    assert_eq!(
+        q["code_challenge"],
+        "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+    );
     assert_eq!(q["login_hint"], "a@example.org");
     // Only what was asked for, and no sign-in scopes.
     assert_eq!(
@@ -161,7 +167,10 @@ async fn code_exchange_reports_the_scopes_actually_granted() {
         .await
         .unwrap();
     assert_eq!(grant.refresh_token.as_deref(), Some("rt-new"));
-    assert_eq!(grant.scopes, scopes(&[GoogleScope::Calendar, GoogleScope::Tasks]));
+    assert_eq!(
+        grant.scopes,
+        scopes(&[GoogleScope::Calendar, GoogleScope::Tasks])
+    );
     let seen = fake.lock().unwrap();
     let form = &seen.seen[0].1;
     assert_eq!(form["code"], "the-code");
@@ -178,7 +187,10 @@ async fn access_tokens_are_cached_until_near_expiry() {
         .connect(&member, &scopes(&[GoogleScope::Calendar]), Some("rt-1"), t0)
         .await
         .unwrap();
-    let a = access.access_token(&member, GoogleScope::Calendar, t0).await.unwrap();
+    let a = access
+        .access_token(&member, GoogleScope::Calendar, t0)
+        .await
+        .unwrap();
     let b = access
         .access_token(&member, GoogleScope::Calendar, at("2026-12-07T10:30:00Z"))
         .await
@@ -191,9 +203,7 @@ async fn access_tokens_are_cached_until_near_expiry() {
         .unwrap();
     assert_ne!(a, c);
     // The stored refresh token was what was sent.
-    let seen = fake.lock().unwrap();
-    assert_eq!(seen.seen[0].1["refresh_token"], "rt-1");
-    drop(seen);
+    assert_eq!(fake.lock().unwrap().seen[0].1["refresh_token"], "rt-1");
     // A scope the member did not turn on is refused without asking Google.
     assert!(matches!(
         access.access_token(&member, GoogleScope::Drive, t0).await,
@@ -211,7 +221,10 @@ async fn a_revoked_grant_is_marked_broken() {
         .await
         .unwrap();
     fake.lock().unwrap().revoked = true;
-    let err = access.access_token(&member, GoogleScope::Tasks, t0).await.unwrap_err();
+    let err = access
+        .access_token(&member, GoogleScope::Tasks, t0)
+        .await
+        .unwrap_err();
     assert!(matches!(err, AccessError::Revoked), "{err:?}");
     assert!(!err.is_transient());
     assert_eq!(
@@ -237,7 +250,10 @@ async fn an_outage_is_transient_and_leaves_the_grant_alone() {
         .await
         .unwrap();
     fake.lock().unwrap().down = true;
-    let err = access.access_token(&member, GoogleScope::Tasks, t0).await.unwrap_err();
+    let err = access
+        .access_token(&member, GoogleScope::Tasks, t0)
+        .await
+        .unwrap_err();
     assert!(err.is_transient(), "{err:?}");
     assert_eq!(
         store.google().get(&member).await.unwrap().unwrap().status,
@@ -263,8 +279,18 @@ async fn disconnect_revokes_only_when_the_last_scope_goes() {
         .disconnect(&member, &scopes(&[GoogleScope::Calendar]), t0)
         .await
         .unwrap();
-    assert!(fake.lock().unwrap().seen.is_empty(), "token still needed for Tasks");
-    assert!(store.google().refresh_token(&member).await.unwrap().is_some());
+    assert!(
+        fake.lock().unwrap().seen.is_empty(),
+        "token still needed for Tasks"
+    );
+    assert!(
+        store
+            .google()
+            .refresh_token(&member)
+            .await
+            .unwrap()
+            .is_some()
+    );
 
     // Google is down: nothing is deleted, so the member can try again.
     fake.lock().unwrap().down = true;
@@ -280,12 +306,21 @@ async fn disconnect_revokes_only_when_the_last_scope_goes() {
         .disconnect(&member, &scopes(&[GoogleScope::Tasks]), t0)
         .await
         .unwrap();
-    let seen = fake.lock().unwrap();
-    let revoke = seen.seen.iter().rfind(|(p, _)| p == "revoke").unwrap();
-    assert_eq!(revoke.1["token"], "rt-1");
-    drop(seen);
+    let revoked = {
+        let seen = fake.lock().unwrap();
+        let revoke = seen.seen.iter().rfind(|(p, _)| p == "revoke").unwrap();
+        revoke.1["token"].clone()
+    };
+    assert_eq!(revoked, "rt-1");
     assert!(store.google().get(&member).await.unwrap().is_none());
-    assert!(store.google().refresh_token(&member).await.unwrap().is_none());
+    assert!(
+        store
+            .google()
+            .refresh_token(&member)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert!(store.secrets().names().await.unwrap().is_empty());
 }
 
