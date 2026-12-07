@@ -253,6 +253,29 @@ components:
         delegate: { $ref: "#/components/schemas/NameRef" }
         owner: { $ref: "#/components/schemas/NameRef" }
         created_at: { type: string, format: date-time }
+    NotifyPrefs:
+      type: object
+      additionalProperties: false
+      properties:
+        channels:
+          type: object
+          description: Outside channels per severity. The inbox always gets the item.
+          properties:
+            info: { type: array, items: { type: string, enum: [email, push] } }
+            action_needed: { type: array, items: { type: string, enum: [email, push] } }
+            urgent: { type: array, items: { type: string, enum: [email, push] } }
+        quiet_hours:
+          type: object
+          properties:
+            enabled: { type: boolean }
+            start: { type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$" }
+            end: { type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$" }
+            urgent_breaks_through: { type: boolean }
+        digest:
+          type: object
+          properties:
+            enabled: { type: boolean }
+            time: { type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$" }
 security:
   - session: []
 paths:
@@ -381,6 +404,9 @@ paths:
           of that plugin for that subject.
         - `event: plugin` `{"plugin": "...", "version": "..."}`: a plugin
           was switched to another version; reload its open views.
+        - `event: notification` `{"id": "ntf_...", "severity": "info"}`: a
+          new inbox item for the viewer. Only the id and severity, never
+          text; the app fetches the item over `GET /api/notifications`.
 
         A comment line is sent every 30 seconds to keep the stream open.
       responses:
@@ -795,3 +821,156 @@ paths:
       responses:
         "204": { description: Withdrawn. }
         "404": { description: Not your grant, or already withdrawn., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/notifications:
+    get:
+      summary: The signed-in member's inbox, newest first
+      description: |
+        Always the full title and body, whatever the data class: the inbox is
+        in the app. Items of other members are never returned.
+      parameters:
+        - { name: before, in: query, schema: { type: string }, description: "The `next_cursor` of the previous page." }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { name: archived, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, severity, title, body, data_class, source, read, archived, created_at]
+                      properties:
+                        id: { type: string, pattern: "^ntf_" }
+                        severity: { type: string, enum: [info, action_needed, urgent] }
+                        title: { type: string }
+                        body: { type: string }
+                        data_class: { $ref: "common.schema.json#/$defs/data_class" }
+                        source: { type: string, description: "A plugin id or `core`." }
+                        link: { oneOf: [{ $ref: "common.schema.json#/$defs/link" }, { type: "null" }] }
+                        read: { type: boolean }
+                        archived: { type: boolean }
+                        created_at: { type: string, format: date-time }
+                  next_cursor: { type: [string, "null"] }
+        "503": { description: "`notifications_unavailable`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/notifications/unread-count:
+    get:
+      summary: Number of unread, unarchived items
+      responses:
+        "200":
+          description: The count.
+          content: { application/json: { schema: { type: object, required: [count], properties: { count: { type: integer } } } } }
+  /api/notifications/read-all:
+    post:
+      summary: Mark every item read
+      responses:
+        "200":
+          description: How many changed.
+          content: { application/json: { schema: { type: object, required: [marked], properties: { marked: { type: integer } } } } }
+  /api/notifications/{id}/read:
+    post:
+      summary: Mark an item read or unread
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content: { application/json: { schema: { type: object, properties: { read: { type: boolean, default: true } } } } }
+      responses:
+        "204": { description: Done. }
+        "404": { description: Not the viewer's item., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/notifications/{id}/archive:
+    post:
+      summary: Archive or restore an item
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content: { application/json: { schema: { type: object, properties: { archived: { type: boolean, default: true } } } } }
+      responses:
+        "204": { description: Done. }
+        "404": { description: Not the viewer's item., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/notifications/preferences:
+    get:
+      summary: The member's notification preferences
+      responses:
+        "200":
+          description: Preferences and what the server can send.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [preferences, channels, has_email_address]
+                properties:
+                  preferences: { $ref: "#/components/schemas/NotifyPrefs" }
+                  channels:
+                    type: object
+                    description: Which outside channels this server has set up.
+                    properties:
+                      email: { type: boolean }
+                      push: { type: boolean }
+                  has_email_address: { type: boolean }
+    put:
+      summary: Replace the member's notification preferences
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NotifyPrefs" } } }
+      responses:
+        "200": { description: Saved., content: { application/json: { schema: { $ref: "#/components/schemas/NotifyPrefs" } } } }
+        "400": { description: "`invalid`: unknown field, bad time.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/notifications/push:
+    get:
+      summary: The VAPID public key and the member's registered devices
+      responses:
+        "200":
+          description: Public key (null when push is off) and devices.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [public_key, devices]
+                properties:
+                  public_key: { type: [string, "null"], description: "base64url, for `pushManager.subscribe`." }
+                  devices:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, label, created_at]
+                      properties:
+                        id: { type: string }
+                        label: { type: string }
+                        created_at: { type: string, format: date-time }
+  /api/notifications/push/subscriptions:
+    post:
+      summary: Register this browser for web push
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, keys]
+              properties:
+                endpoint: { type: string }
+                keys:
+                  type: object
+                  required: [p256dh, auth]
+                  properties:
+                    p256dh: { type: string }
+                    auth: { type: string }
+                label: { type: string }
+      responses:
+        "201": { description: Registered., content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string } } } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/notifications/push/unsubscribe:
+    post:
+      summary: Remove this browser's web push registration
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [endpoint], properties: { endpoint: { type: string } } } } }
+      responses:
+        "204": { description: Removed. }

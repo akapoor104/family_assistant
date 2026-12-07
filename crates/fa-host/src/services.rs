@@ -2,7 +2,7 @@
 //!
 //! Every function first checks the manifest grants the service (else
 //! `denied`). `store`, `log`, `bus` and `files` work; `tasks`,
-//! `notify`, `decide`, `peer` and `web` answer `unavailable` until
+//! `decide`, `peer` and `web` answer `unavailable` until
 //! the packages that build them land (CLAUDE.md rule 7: plugins must cope).
 
 use fa_contract::{DecideKind, Service};
@@ -16,6 +16,7 @@ use crate::bindings::family::assistant::{
 use crate::bindings::{WitDataClass, WitError};
 use crate::ids;
 use crate::state::State;
+use crate::{NoticeError, NoticeSeverity, PluginNotice};
 
 /// Largest plain-text file `files.text` returns, in bytes.
 const MAX_FILE_TEXT: usize = 1024 * 1024;
@@ -218,17 +219,71 @@ impl tasks::Host for State {
     }
 }
 
+/// Longest notification title, in characters.
+const MAX_NOTICE_TITLE: usize = 200;
+/// Longest notification body, in characters.
+const MAX_NOTICE_BODY: usize = 2000;
+
 impl notify::Host for State {
     async fn send(
         &mut self,
-        _severity: notify::Severity,
-        _title: String,
-        _body: String,
-        _link: Option<String>,
-        _data_class: WitDataClass,
+        severity: notify::Severity,
+        title: String,
+        body: String,
+        link: Option<String>,
+        wit_class: WitDataClass,
     ) -> Result<(), WitError> {
         self.require(Service::Notify)?;
-        Err(unavailable("notify"))
+        let class = data_class(wit_class);
+        if class > self.env.manifest.permissions.data_class_max {
+            return Err(WitError::Denied(
+                "data class is stricter than the manifest's data_class_max".into(),
+            ));
+        }
+        if title.trim().is_empty() || title.chars().count() > MAX_NOTICE_TITLE {
+            return Err(WitError::Invalid(
+                "title must be 1 to 200 characters".into(),
+            ));
+        }
+        if body.chars().count() > MAX_NOTICE_BODY {
+            return Err(WitError::Invalid(
+                "body is longer than 2000 characters".into(),
+            ));
+        }
+        let link = match link.filter(|l| !l.trim().is_empty()) {
+            None => None,
+            Some(text) => {
+                let value = parse_json(&text, "link")?;
+                let own = value.get("plugin").and_then(Value::as_str)
+                    == Some(self.plugin().as_str())
+                    && value.get("view").is_some_and(Value::is_string);
+                if !own {
+                    return Err(WitError::Invalid(
+                        "link must name a view of this plugin".into(),
+                    ));
+                }
+                Some(value)
+            }
+        };
+        let notice = PluginNotice {
+            plugin: self.plugin().clone(),
+            family: self.env.manifest.family.clone(),
+            subject: self.env.scope.subject.clone(),
+            severity: match severity {
+                notify::Severity::Info => NoticeSeverity::Info,
+                notify::Severity::ActionNeeded => NoticeSeverity::ActionNeeded,
+                notify::Severity::Urgent => NoticeSeverity::Urgent,
+            },
+            title,
+            body,
+            link,
+            data_class: class,
+        };
+        match self.env.observer.notify(&notice).await {
+            Ok(()) => Ok(()),
+            Err(NoticeError::Unavailable) => Err(unavailable("notify")),
+            Err(NoticeError::Failed(reason)) => Err(WitError::Failed(reason)),
+        }
     }
 }
 

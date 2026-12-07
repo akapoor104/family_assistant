@@ -73,6 +73,60 @@ pub trait Observer: Send + Sync {
         self.published(event);
         Box::pin(std::future::ready(Ok(())))
     }
+    /// Hands a plugin's notification to the notifier (`fa-notify`), which
+    /// stores it in the inbox and picks outside channels. The default has no
+    /// notifier and answers [`NoticeError::Unavailable`], which plugins must
+    /// cope with (CLAUDE.md rule 7).
+    fn notify<'a>(
+        &'a self,
+        _notice: &'a PluginNotice,
+    ) -> Pin<Box<dyn Future<Output = Result<(), NoticeError>> + Send + 'a>> {
+        Box::pin(std::future::ready(Err(NoticeError::Unavailable)))
+    }
+}
+
+/// How urgent a plugin's notification is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeSeverity {
+    /// Nice to know.
+    Info,
+    /// Someone should act.
+    ActionNeeded,
+    /// Now.
+    Urgent,
+}
+
+/// A notification a plugin asked to send, already checked against its
+/// manifest: the service is granted, the data class is within
+/// `data_class_max`, the text is within bounds, and the link (if any) names
+/// the plugin's own view.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PluginNotice {
+    /// The sending plugin.
+    pub plugin: PluginId,
+    /// The plugin's family, for a generic title.
+    pub family: String,
+    /// `ctx.subject`: a member, or a household whose adults are told.
+    pub subject: Subject,
+    /// How urgent.
+    pub severity: NoticeSeverity,
+    /// Headline.
+    pub title: String,
+    /// Detail.
+    pub body: String,
+    /// Link object, if any.
+    pub link: Option<serde_json::Value>,
+    /// Data class label.
+    pub data_class: fa_core::DataClass,
+}
+
+/// Why the host could not take a notification.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoticeError {
+    /// No notification service is attached.
+    Unavailable,
+    /// The notification was refused, with a short reason.
+    Failed(String),
 }
 
 /// An observer that ignores everything.

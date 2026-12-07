@@ -66,6 +66,18 @@ export async function postJson<T>(path: string, body: unknown = {}): Promise<T> 
 	}) as Promise<T>;
 }
 
+/** `PUT` JSON with the cross-site token. */
+export async function putJson<T>(path: string, body: unknown): Promise<T> {
+	csrf ??= getMe().then((m) => m.csrf_token);
+	csrf.catch(() => (csrf = null));
+	const token = await csrf;
+	return send(path, {
+		method: 'PUT',
+		headers: { 'content-type': 'application/json', 'x-csrf-token': token },
+		body: JSON.stringify(body)
+	}) as Promise<T>;
+}
+
 /** `DELETE` with the cross-site token. */
 export async function deleteJson<T>(path: string): Promise<T> {
 	csrf ??= getMe().then((m) => m.csrf_token);

@@ -21,6 +21,7 @@ mod files;
 mod filter;
 mod households;
 mod members;
+mod notify;
 mod pins;
 mod plugins;
 mod records;
@@ -48,6 +49,10 @@ pub use files::{
 pub use filter::{Condition, DEFAULT_LIMIT, Dir, Filter, MAX_LIMIT, Op, OrderBy};
 pub use households::{Household, Households};
 pub use members::{Member, Members, NewMember};
+pub use notify::{
+    DeliveryRow, DeliverySlot, DeliveryState as NotifyDeliveryState, NewNotification,
+    Notifications, StoredNotification, StoredSubscription,
+};
 pub use pins::{PinState, Pins};
 pub use plugins::{InstalledPlugin, PluginVersion, Plugins, Switch, VersionState};
 pub use records::{
@@ -69,6 +74,7 @@ pub struct Store {
     pool: SqlitePool,
     secrets: std::sync::Arc<FieldCipher>,
     records: std::sync::Arc<FieldCipher>,
+    notify: std::sync::Arc<FieldCipher>,
     files: std::sync::Arc<files::Vault>,
 }
 
@@ -127,6 +133,7 @@ impl Store {
             pool,
             secrets: std::sync::Arc::new(master_key.cipher("secrets")),
             records: std::sync::Arc::new(master_key.cipher("records")),
+            notify: std::sync::Arc::new(master_key.cipher("notifications")),
             files: std::sync::Arc::new(vault),
         })
     }
@@ -177,6 +184,13 @@ impl Store {
     #[must_use]
     pub fn bus(&self) -> Bus<'_> {
         Bus::new(&self.pool)
+    }
+
+    /// Inbox items, delivery state, preferences and push subscriptions
+    /// (`fa-notify` owns the logic).
+    #[must_use]
+    pub fn notifications(&self) -> Notifications<'_> {
+        Notifications::new(&self.pool, &self.notify)
     }
 
     /// Households and their members.
@@ -266,11 +280,15 @@ mod tests {
                 "household_members",
                 "households",
                 "members",
+                "notification_deliveries",
+                "notification_prefs",
+                "notifications",
                 "pin_state",
                 "plugin_snapshot_records",
                 "plugin_snapshots",
                 "plugin_versions",
                 "plugins",
+                "push_subscriptions",
                 "records",
                 "schedules",
                 "secrets",

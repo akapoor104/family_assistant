@@ -14,6 +14,11 @@
 //! | `FA_OIDC_ISSUER` | OpenID Connect issuer | `https://accounts.google.com` |
 //! | `FA_CLIENT_IP_HEADER` | Header carrying the client address from the tunnel, e.g. `CF-Connecting-IP` | — |
 //! | `FA_ADMIN_EMAIL`, `FA_ADMIN_NAME` | First admin, created only while there are no members | — |
+//! | `FA_SMTP_HOST` | Mail server for the email channel; email is off without it | — |
+//! | `FA_SMTP_PORT` | Mail server port | `587` |
+//! | `FA_SMTP_FROM` | Sender, `Name <address>` or an address; required with `FA_SMTP_HOST` | — |
+//! | `FA_SMTP_USERNAME`, `FA_SMTP_PASSWORD` | Mail login, both or neither | — |
+//! | `FA_SMTP_TLS` | `starttls`, `tls` or `none` | `starttls` |
 //! | `FA_TIMEZONE` | The family's IANA time zone, e.g. `Europe/London`; plugins get the time in it | `UTC` |
 //!
 //! Installed plugins live in `<FA_DATA_DIR>/plugins/` (DECISIONS 94).
@@ -194,6 +199,8 @@ pub struct Settings {
     pub first_admin: Option<(String, String)>,
     /// Router configuration.
     pub server: ServerConfig,
+    /// The email channel; `None` turns email off.
+    pub smtp: Option<fa_notify::smtp::SmtpConfig>,
 }
 
 impl Settings {
@@ -251,6 +258,8 @@ impl Settings {
             None => chrono_tz::Tz::UTC,
         };
 
+        let smtp = smtp_from(&get)?;
+
         let mut server = ServerConfig::new(public_url, web_dir);
         server.google = google;
         server.timezone = timezone;
@@ -263,8 +272,52 @@ impl Settings {
             master_key_file,
             first_admin,
             server,
+            smtp,
         })
     }
+}
+
+fn smtp_from(
+    get: &impl Fn(&str) -> Option<String>,
+) -> Result<Option<fa_notify::smtp::SmtpConfig>, ConfigError> {
+    use fa_notify::smtp::{SmtpConfig, SmtpTls};
+    let Some(host) = get("FA_SMTP_HOST") else {
+        return Ok(None);
+    };
+    let from = get("FA_SMTP_FROM").ok_or(ConfigError::Missing("FA_SMTP_FROM"))?;
+    let tls = match get("FA_SMTP_TLS").map(|v| v.trim().to_ascii_lowercase()) {
+        None => SmtpTls::StartTls,
+        Some(v) if v == "starttls" => SmtpTls::StartTls,
+        Some(v) if v == "tls" => SmtpTls::Tls,
+        Some(v) if v == "none" => SmtpTls::None,
+        Some(v) => {
+            return Err(ConfigError::Invalid(
+                "FA_SMTP_TLS",
+                format!("{v:?} is not starttls, tls or none"),
+            ));
+        }
+    };
+    let port = match get("FA_SMTP_PORT") {
+        Some(p) => p
+            .trim()
+            .parse::<u16>()
+            .map_err(|e| ConfigError::Invalid("FA_SMTP_PORT", e.to_string()))?,
+        None => 587,
+    };
+    let (username, password) = match (get("FA_SMTP_USERNAME"), get("FA_SMTP_PASSWORD")) {
+        (Some(u), Some(p)) => (Some(u), Some(p)),
+        (None, None) => (None, None),
+        (Some(_), None) => return Err(ConfigError::Missing("FA_SMTP_PASSWORD")),
+        (None, Some(_)) => return Err(ConfigError::Missing("FA_SMTP_USERNAME")),
+    };
+    Ok(Some(SmtpConfig {
+        host: host.trim().to_owned(),
+        port,
+        username,
+        password,
+        from: from.trim().to_owned(),
+        tls,
+    }))
 }
 
 /// A secret string. `Debug` prints a placeholder.
@@ -309,6 +362,32 @@ mod tests {
         ("FA_PUBLIC_URL", "https://family.example.org"),
         ("FA_MASTER_KEY_FILE", "/etc/fa/master.key"),
     ];
+
+    #[test]
+    fn smtp_is_optional_and_checked() {
+        let base = [
+            ("FA_PUBLIC_URL", "https://family.example.org"),
+            ("FA_MASTER_KEY_FILE", "/etc/fa/master.key"),
+        ];
+        let s = Settings::from_lookup(lookup(&base)).unwrap();
+        assert!(s.smtp.is_none());
+        let mut v = base.to_vec();
+        v.push(("FA_SMTP_HOST", "smtp.example.org"));
+        assert!(matches!(
+            Settings::from_lookup(lookup(&v)),
+            Err(ConfigError::Missing("FA_SMTP_FROM"))
+        ));
+        v.push(("FA_SMTP_FROM", "fa@example.org"));
+        let s = Settings::from_lookup(lookup(&v)).unwrap();
+        let smtp = s.smtp.unwrap();
+        assert_eq!((smtp.port, smtp.host.as_str()), (587, "smtp.example.org"));
+        let mut half = v.clone();
+        half.push(("FA_SMTP_USERNAME", "u"));
+        assert!(Settings::from_lookup(lookup(&half)).is_err());
+        let mut bad = v.clone();
+        bad.push(("FA_SMTP_TLS", "maybe"));
+        assert!(Settings::from_lookup(lookup(&bad)).is_err());
+    }
 
     #[test]
     fn minimal_settings_use_defaults() {
