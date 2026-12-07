@@ -1,0 +1,13 @@
+# Build context is the repository root; send only what the image needs.
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+!web
+web/node_modules
+web/build
+web/.svelte-kit
+**/target
+**/*.key
+**/.env
+**/.env.*

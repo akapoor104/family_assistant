@@ -1,0 +1,57 @@
+# syntax=docker/dockerfile:1
+#
+# The fa-server image: the server binary plus the built web app.
+# Build from the repository root:
+#   docker build -f deploy/Dockerfile -t family-assistant/fa-server:local .
+#
+# RUST_IMAGE must name the same toolchain as rust-toolchain.toml;
+# deploy/smoke-test.sh checks this.
+
+ARG RUST_IMAGE=rust:1.100.1-trixie
+ARG NODE_IMAGE=node:24-trixie-slim
+ARG RUNTIME_IMAGE=debian:trixie-slim
+
+# --- Web app: static files ---------------------------------------------------
+FROM ${NODE_IMAGE} AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm run build
+
+# --- Server binary -----------------------------------------------------------
+FROM ${RUST_IMAGE} AS server
+WORKDIR /src
+# rust-toolchain.toml is left out on purpose: the image already carries the
+# pinned toolchain, and the file would make rustup fetch the wasm target too.
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ crates/
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked -p fa-server \
+    && install -D target/release/fa-server /out/fa-server
+
+# --- Runtime -----------------------------------------------------------------
+FROM ${RUNTIME_IMAGE}
+# ca-certificates: TLS to Google uses the system roots.
+# curl: the health check below.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -o 10001 -g 10001 -m 700 /data
+
+COPY --from=server /out/fa-server /usr/local/bin/fa-server
+COPY --from=web /src/web/build /app/web
+
+# Paths inside the container. FA_PUBLIC_URL and the rest come from Compose.
+ENV FA_LISTEN=0.0.0.0:8080 \
+    FA_DATA_DIR=/data \
+    FA_WEB_DIR=/app/web \
+    FA_MASTER_KEY_FILE=/run/secrets/master_key \
+    RUST_LOG=info
+
+USER 10001:10001
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD curl -fsS -o /dev/null http://127.0.0.1:8080/api/health || exit 1
+ENTRYPOINT ["/usr/local/bin/fa-server"]

@@ -82,6 +82,16 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 54 | Sign-ins in flight (state, nonce, PKCE verifier) are kept in memory for 10 minutes, at most 256 at once; a restart means signing in again | One process; no table needed for something this short-lived |
 | 55 | Login routes are rate limited per fixed one-minute window: 20 requests per client address, 120 in total. Behind the tunnel the address is read from the header named in `FA_CLIENT_IP_HEADER` (`CF-Connecting-IP`), otherwise the TCP peer is used | Login rate limit (DESIGN_SPEC section 10); the tunnel hides the real peer |
 
+## Added 2026-12-07, during WP-0.6 (deploy)
+
+| # | Decision | Reason |
+|---|---|---|
+| 56 | The "one file" of configuration (ARCHITECTURE section 10) is `deploy/.env`: settings and secrets for Compose, mode 600, ignored by git, with `deploy/.env.example` as the template. Compose passes each service only the variables it needs. The server still reads only `FA_*` variables, so no separate settings file (closes the question in 53) | Compose reads this file already; one file to back up and move between hosts |
+| 57 | The tunnel is remotely managed: `cloudflared` runs with `TUNNEL_TOKEN`, and the hostname-to-`http://fa-server:8080` route is set in the Cloudflare dashboard. No tunnel config or credentials file in the repository | Fewest files and secrets to handle; the route is a one-time setting |
+| 58 | `fa-server` runs as a non-root user (`FA_UID`, default 10001) with a read-only root filesystem and no capabilities. Data is a bind mount of `FA_HOME/data`; the master key is a Compose secret from `FA_HOME/secrets/master.key`, outside the data folder. The server port is published on 127.0.0.1 only | Members come in only through the tunnel; a bind mount keeps data in a plain folder that backup and restore can reach |
+| 59 | The runtime image is Debian slim with `curl`, used by the container health check on `/api/health` | A distroless image would need a health subcommand in `fa-server`; not worth it yet |
+| 60 | CI builds the image and runs `deploy/smoke-test.sh` on every pull request (a job added to `.github/workflows/ci.yml`, outside WP-0.6's folder) | The Dockerfile is otherwise untested; the development machine has no Docker daemon |
+
 ## Open items
 
 | Item | Needed by |

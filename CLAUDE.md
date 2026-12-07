@@ -45,7 +45,12 @@ Server (settings are `FA_*` environment variables, listed in `crates/fa-server/s
 - Run locally: `FA_PUBLIC_URL=http://localhost:8080 FA_MASTER_KEY_FILE=<key> FA_ADMIN_EMAIL=<email> cargo run -p fa-server`
 - Google sign-in also needs `FA_GOOGLE_CLIENT_ID` and `FA_GOOGLE_CLIENT_SECRET`, with `<FA_PUBLIC_URL>/auth/google/callback` registered as a redirect URI
 
-Plugin and deploy commands are added by the packages that create them.
+Deploy (Docker Compose; settings in `deploy/.env`, copied from `deploy/.env.example`; setup notes in `deploy/README.md`):
+
+- Start or upgrade: `docker compose -f deploy/compose.yaml up -d --build`
+- Image smoke test (needs a Docker daemon; CI runs it): `deploy/smoke-test.sh`
+
+Plugin commands are added by the packages that create them.
 
 ## When unsure
 
