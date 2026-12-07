@@ -1,0 +1,59 @@
+# Family Assistant on one host: the server and the Cloudflare Tunnel.
+# Settings come from deploy/.env (copy .env.example); see deploy/README.md.
+#
+#   docker compose -f deploy/compose.yaml up -d --build
+#
+# The local model and speech servers join this file in WP-4.7.
+
+name: family-assistant
+
+services:
+  fa-server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: family-assistant/fa-server:${FA_IMAGE_TAG:-local}
+    restart: unless-stopped
+    # Must own the data folder and the master key file on the host.
+    user: "${FA_UID:-10001}:${FA_GID:-10001}"
+    environment:
+      FA_PUBLIC_URL: ${FA_PUBLIC_URL:?set FA_PUBLIC_URL in deploy/.env}
+      FA_ADMIN_EMAIL: ${FA_ADMIN_EMAIL:-}
+      FA_ADMIN_NAME: ${FA_ADMIN_NAME:-}
+      FA_GOOGLE_CLIENT_ID: ${FA_GOOGLE_CLIENT_ID:-}
+      FA_GOOGLE_CLIENT_SECRET: ${FA_GOOGLE_CLIENT_SECRET:-}
+      # Set by Cloudflare on every request through the tunnel.
+      FA_CLIENT_IP_HEADER: CF-Connecting-IP
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - ${FA_HOME:-/srv/family-assistant}/data:/data
+    secrets:
+      - master_key # read at /run/secrets/master_key
+    # Loopback only, for checks from the host. Members come in through the tunnel.
+    ports:
+      - "127.0.0.1:${FA_LOCAL_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    restart: unless-stopped
+    # A remotely managed tunnel: its public hostname is set in the Cloudflare
+    # dashboard to point at http://fa-server:8080.
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in deploy/.env}
+    depends_on:
+      fa-server:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+secrets:
+  master_key:
+    # Outside the data folder, so it never lands in a backup.
+    file: ${FA_HOME:-/srv/family-assistant}/secrets/master.key

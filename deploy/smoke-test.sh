@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Builds the fa-server image, starts it with a throwaway key and data folder,
+# and checks the health endpoint, the web app and the image's own health check.
+# Also checks that the Compose file is valid. Needs Docker with BuildKit.
+#
+#   deploy/smoke-test.sh            build and test
+#   SKIP_BUILD=1 deploy/smoke-test.sh   test an image built already
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+IMAGE=${IMAGE:-family-assistant/fa-server:smoke}
+NAME=fa-smoke-$$
+WORK=$(mktemp -d)
+
+cleanup() {
+    docker rm -f "$NAME" >/dev/null 2>&1 || true
+    rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+fail() {
+    echo "FAIL: $*" >&2
+    docker logs "$NAME" 2>&1 | tail -n 40 >&2 || true
+    exit 1
+}
+
+# The build image must carry the toolchain rust-toolchain.toml pins.
+channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+grep -q "^ARG RUST_IMAGE=rust:${channel}-" deploy/Dockerfile \
+    || fail "deploy/Dockerfile RUST_IMAGE does not match rust-toolchain.toml ($channel)"
+
+# Compose file parses with the example settings and a dummy tunnel token.
+sed 's/^TUNNEL_TOKEN=.*/TUNNEL_TOKEN=dummy/' deploy/.env.example >"$WORK/compose.env"
+docker compose -f deploy/compose.yaml --env-file "$WORK/compose.env" config -q \
+    || fail "compose.yaml does not validate"
+echo "ok  compose.yaml validates"
+
+if [[ -z ${SKIP_BUILD:-} ]]; then
+    docker build -f deploy/Dockerfile -t "$IMAGE" .
+fi
+
+mkdir -p "$WORK/data"
+head -c 32 /dev/urandom >"$WORK/master.key"
+chmod 600 "$WORK/master.key"
+
+docker run -d --name "$NAME" \
+    --user "$(id -u):$(id -g)" \
+    --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+    -e FA_PUBLIC_URL=http://localhost:8080 \
+    -e FA_ADMIN_EMAIL=admin@example.org \
+    -v "$WORK/data:/data" \
+    -v "$WORK/master.key:/run/secrets/master_key:ro" \
+    -p 127.0.0.1::8080 \
+    "$IMAGE" >/dev/null
+
+port=$(docker port "$NAME" 8080/tcp | head -n1 | sed 's/.*://')
+base="http://127.0.0.1:$port"
+
+for _ in $(seq 1 30); do
+    if curl -fsS "$base/api/health" >/dev/null 2>&1; then break; fi
+    [[ $(docker inspect -f '{{.State.Running}}' "$NAME") == true ]] || fail "server exited"
+    sleep 1
+done
+
+body=$(curl -fsS "$base/api/health") || fail "health endpoint did not answer"
+[[ $body == '{"status":"ok"}' ]] || fail "health body was $body"
+echo "ok  GET /api/health -> $body"
+
+code=$(curl -s -o /dev/null -w '%{http_code}' "$base/")
+[[ $code == 200 ]] || fail "GET / returned $code"
+curl -fsS "$base/" | grep -qi '<html' || fail "GET / is not the web app"
+echo "ok  GET / -> web app"
+
+code=$(curl -s -o /dev/null -w '%{http_code}' "$base/api/does-not-exist")
+[[ $code == 404 ]] || fail "unknown API path returned $code"
+echo "ok  GET /api/does-not-exist -> 404"
+
+[[ -s $WORK/data/fa.db ]] || fail "database was not created in the data folder"
+echo "ok  database created in the mounted data folder"
+
+for _ in $(seq 1 40); do
+    status=$(docker inspect -f '{{.State.Health.Status}}' "$NAME")
+    [[ $status == healthy ]] && break
+    sleep 1
+done
+[[ $status == healthy ]] || fail "container health is $status"
+echo "ok  container health check -> healthy"
+
+echo "smoke test passed"
