@@ -47,6 +47,8 @@ export interface ModeTokens {
 	showMoney: boolean;
 	/** Senior mode keeps the voice button on every screen. */
 	voiceAlwaysVisible: boolean;
+	/** List items offer their one main action only; the others sit behind "More" (Senior). */
+	oneActionPerItem: boolean;
 }
 
 export const TOKENS: Record<Mode, ModeTokens> = {
@@ -73,7 +75,8 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 		wording: 'full',
 		readOnly: false,
 		showMoney: true,
-		voiceAlwaysVisible: false
+		voiceAlwaysVisible: false,
+		oneActionPerItem: false
 	},
 	kid: {
 		label: 'Kid',
@@ -98,7 +101,8 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 		wording: 'simple',
 		readOnly: false,
 		showMoney: false,
-		voiceAlwaysVisible: false
+		voiceAlwaysVisible: false,
+		oneActionPerItem: false
 	},
 	senior: {
 		label: 'Senior',
@@ -123,7 +127,8 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 		wording: 'simple',
 		readOnly: false,
 		showMoney: true,
-		voiceAlwaysVisible: true
+		voiceAlwaysVisible: true,
+		oneActionPerItem: true
 	},
 	hub: {
 		label: 'Hub',
@@ -148,7 +153,8 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 		wording: 'full',
 		readOnly: true,
 		showMoney: true,
-		voiceAlwaysVisible: false
+		voiceAlwaysVisible: false,
+		oneActionPerItem: false
 	}
 };
 

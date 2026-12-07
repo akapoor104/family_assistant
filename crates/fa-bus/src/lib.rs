@@ -1,4 +1,4 @@
-//! Event bus and scheduler (WP-2.4). The Tasks entity joins them in WP-2.5.
+//! Event bus and scheduler (WP-2.4), and the Tasks entity (WP-2.5, [`Tasks`]).
 //!
 //! - **Persisted queue.** [`Bus::publish`] stores the event and one pending
 //!   delivery per subscribing plugin, in the one SQLite file (tables from
@@ -22,7 +22,9 @@
 
 mod bus;
 mod ids;
+pub mod recurrence;
 mod schedule;
+mod tasks;
 #[cfg(test)]
 mod tests;
 
@@ -39,6 +41,10 @@ use thiserror::Error;
 pub use bus::{Bus, Wiring};
 pub use fa_store::{DeadLetter, DeliveryState, ScheduleRow};
 pub use schedule::Cadence;
+pub use tasks::{
+    Bucket, CORE_TASK_SOURCE, GENERIC_TITLE, NoReminders, ReminderKind, Scope, Source, TaskError,
+    TaskReminder, TaskReminders, Tasks, TodayList, outward_title, title_for,
+};
 
 /// Returns the current time. Injected so tests can move time.
 pub type Clock = Arc<dyn Fn() -> Timestamp + Send + Sync>;

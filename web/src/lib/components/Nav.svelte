@@ -8,6 +8,7 @@
 
 	const links = [
 		{ href: '/', label: 'Home' },
+		{ href: '/tasks', label: 'Tasks' },
 		{ href: '/settings', label: 'Settings' }
 	];
 

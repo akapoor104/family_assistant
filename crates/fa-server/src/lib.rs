@@ -18,7 +18,8 @@
 //! (`/api/plugins/*`, `/api/stream`, `/api/admin/plugins/*`); WP-1.9 adds
 //! attachments (`/api/files`). WP-2.1 adds members, households and guardian
 //! links ([`people`]), enrolled devices and PIN login (`devices_api`) and
-//! delegate grants (`delegates_api`); WP-2.4 adds the event bus glue ([`bus`]).
+//! delegate grants (`delegates_api`); WP-2.4 adds the event bus glue ([`bus`]);
+//! WP-2.5 adds tasks (`tasks_api`).
 
 mod api;
 mod auth;
@@ -40,6 +41,7 @@ mod plugin_api;
 pub mod plugins;
 mod rate_limit;
 mod session;
+mod tasks_api;
 mod web;
 
 use std::sync::Arc;
@@ -80,6 +82,8 @@ struct Inner {
     secure_cookies: bool,
     /// The plugin host, once started (`AppState::set_plugins`).
     plugins: std::sync::OnceLock<plugins::Plugins>,
+    /// The tasks service (`AppState::set_tasks`); a plain one until then.
+    tasks: std::sync::OnceLock<fa_bus::Tasks>,
 }
 
 impl AppState {
@@ -106,6 +110,7 @@ impl AppState {
                 origin,
                 secure_cookies,
                 plugins: std::sync::OnceLock::new(),
+                tasks: std::sync::OnceLock::new(),
             }),
         })
     }
@@ -126,6 +131,23 @@ impl AppState {
     #[must_use]
     pub fn plugins(&self) -> Option<&plugins::Plugins> {
         self.inner.plugins.get()
+    }
+
+    /// Attaches the tasks service that also has the bus and reminders wired
+    /// (`main`). Only the first call, before the first use, has an effect.
+    pub fn set_tasks(&self, tasks: fa_bus::Tasks) {
+        let _ = self.inner.tasks.set(tasks);
+    }
+
+    /// The tasks service. Without `set_tasks` it has no bus and no reminders.
+    #[must_use]
+    pub fn tasks(&self) -> fa_bus::Tasks {
+        self.inner
+            .tasks
+            .get_or_init(|| {
+                fa_bus::Tasks::new(self.inner.store.clone(), self.inner.config.timezone)
+            })
+            .clone()
     }
 
     fn now(&self) -> fa_core::Timestamp {

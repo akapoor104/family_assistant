@@ -92,7 +92,28 @@ async fn main() -> anyhow::Result<()> {
     plugins.attach_bus(bus.clone());
     let bus_worker = bus.spawn();
 
+    // Tasks: plugins and the routes share one service, which publishes
+    // `task.*` events on the bus. Reminders go nowhere until fa-notify is
+    // plugged in with `tasks.set_reminders(...)` (WP-2.5 seam, DECISIONS 164).
+    let tasks = fa_bus::Tasks::new(store.clone(), settings.server.timezone);
+    tasks.attach_bus(bus.clone());
+    plugins.attach_tasks(tasks.clone());
+    let reminder_ticker = {
+        let tasks = tasks.clone();
+        let clock = clock.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(60));
+            loop {
+                tick.tick().await;
+                if let Err(e) = tasks.remind_due(clock()).await {
+                    tracing::error!(error = %e, "task reminders failed");
+                }
+            }
+        })
+    };
+
     let state = AppState::new(store.clone(), settings.server.clone(), clock)?;
+    state.set_tasks(tasks);
     state.set_plugins(plugins);
     let listener = tokio::net::TcpListener::bind(settings.listen)
         .await
@@ -113,6 +134,7 @@ async fn main() -> anyhow::Result<()> {
     sweeper.abort();
     watcher.abort();
     bus_worker.abort();
+    reminder_ticker.abort();
     store.close().await;
     tracing::info!("stopped");
     Ok(())

@@ -1,8 +1,7 @@
 //! The host side of each service a plugin imports.
 //!
 //! Every function first checks the manifest grants the service (else
-//! `denied`). `store`, `log`, `bus` and `files` work; `tasks`,
-//! `notify`, `decide`, `peer` and `web` answer `unavailable` until
+//! `denied`). `store`, `log`, `bus`, `files` and (with a tasks service) `tasks` work; `notify`, `decide`, `peer` and `web` answer `unavailable` until
 //! the packages that build them land (CLAUDE.md rule 7: plugins must cope).
 
 use fa_contract::{DecideKind, Service};
@@ -199,22 +198,74 @@ fn data_class_checked(c: WitDataClass) -> Result<DataClass, WitError> {
     Ok(class)
 }
 
+impl State {
+    /// The tasks service and who a task call is for, or `unavailable`.
+    fn tasks_call(&self) -> Result<(fa_bus::Tasks, PluginId), WitError> {
+        self.require(Service::Tasks)?;
+        let tasks = self
+            .env
+            .observer
+            .tasks()
+            .ok_or_else(|| unavailable("tasks"))?;
+        Ok((tasks, self.plugin().clone()))
+    }
+}
+
+fn task_error(e: fa_bus::TaskError) -> WitError {
+    use fa_bus::TaskError as E;
+    match e {
+        E::Invalid(reason) => WitError::Invalid(reason),
+        E::Denied(reason) => WitError::Denied(reason),
+        E::NotFound => WitError::Denied("task is not visible".into()),
+        E::WrongState => WitError::Invalid("the task is not in a state this applies to".into()),
+        other => {
+            tracing::error!(error = %other, "task error in plugin call");
+            WitError::Failed("task storage error".into())
+        }
+    }
+}
+
+macro_rules! task_source {
+    ($self:ident, $plugin:ident) => {
+        fa_bus::Source {
+            source: $plugin.as_str(),
+            owner: &$self.env.scope.subject,
+            actor: $self.env.actor.as_ref(),
+            max_class: $self.env.manifest.permissions.data_class_max,
+        }
+    };
+}
+
 impl tasks::Host for State {
-    async fn upsert(&mut self, _task: String) -> Result<String, WitError> {
-        self.require(Service::Tasks)?;
-        Err(unavailable("tasks"))
+    async fn upsert(&mut self, task: String) -> Result<String, WitError> {
+        let (tasks, plugin) = self.tasks_call()?;
+        let input = parse_json(&task, "task")?;
+        let src = task_source!(self, plugin);
+        let id = tasks
+            .plugin_upsert(&src, &input, self.env.now)
+            .await
+            .map_err(task_error)?;
+        Ok(id.to_string())
     }
-    async fn complete(&mut self, _id: String) -> Result<(), WitError> {
-        self.require(Service::Tasks)?;
-        Err(unavailable("tasks"))
+    async fn complete(&mut self, id: String) -> Result<(), WitError> {
+        let (tasks, plugin) = self.tasks_call()?;
+        let src = task_source!(self, plugin);
+        tasks
+            .plugin_complete(&src, &id, self.env.now)
+            .await
+            .map_err(task_error)
     }
-    async fn remove(&mut self, _id: String) -> Result<(), WitError> {
-        self.require(Service::Tasks)?;
-        Err(unavailable("tasks"))
+    async fn remove(&mut self, id: String) -> Result<(), WitError> {
+        let (tasks, plugin) = self.tasks_call()?;
+        let src = task_source!(self, plugin);
+        tasks.plugin_remove(&src, &id).await.map_err(task_error)
     }
-    async fn list(&mut self, _filter: String) -> Result<String, WitError> {
-        self.require(Service::Tasks)?;
-        Err(unavailable("tasks"))
+    async fn list(&mut self, filter: String) -> Result<String, WitError> {
+        let (tasks, plugin) = self.tasks_call()?;
+        let filter = parse_json(&filter, "filter")?;
+        let src = task_source!(self, plugin);
+        let rows = tasks.plugin_list(&src, &filter).await.map_err(task_error)?;
+        serde_json::to_string(&rows).map_err(|_| WitError::Failed("encode".into()))
     }
 }
 

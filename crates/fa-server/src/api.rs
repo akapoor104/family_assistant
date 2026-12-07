@@ -30,6 +30,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(crate::people::routes())
         .merge(crate::devices_api::routes())
         .merge(crate::delegates_api::routes())
+        .merge(crate::tasks_api::routes())
         .fallback(|| async { ApiError::NotFound })
 }
 

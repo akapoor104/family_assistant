@@ -35,6 +35,16 @@ fn json_str(s: &str) -> String {
     out
 }
 
+/// The `id` in a payload like `{"id":"tsk_1"}` (the fixture has no JSON parser).
+fn id_of(payload: &str) -> String {
+    payload
+        .split("\"id\":\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap_or_default()
+        .to_owned()
+}
+
 fn ok(message: &str) -> String {
     format!(r#"{{"ok":true,"message":{}}}"#, json_str(message))
 }
@@ -118,6 +128,23 @@ impl Guest for Fixture {
                 let d = decide::rules("t", "{}").err().map(|e| err_kind(&e)).unwrap_or("ok");
                 Ok(ok(&format!("tasks={t} decide={d}")))
             }
+            // The tasks service: the payload is the task (or {"id":...}, or the filter); the answer names the error kind, if any.
+            "task_upsert" => Ok(ok(&match tasks::upsert(&payload) {
+                Ok(id) => id,
+                Err(e) => format!("error={}", err_kind(&e)),
+            })),
+            "task_complete" => Ok(ok(&match tasks::complete(&id_of(&payload)) {
+                Ok(()) => "done".to_owned(),
+                Err(e) => format!("error={}", err_kind(&e)),
+            })),
+            "task_remove" => Ok(ok(&match tasks::remove(&id_of(&payload)) {
+                Ok(()) => "removed".to_owned(),
+                Err(e) => format!("error={}", err_kind(&e)),
+            })),
+            "task_list" => Ok(ok(&match tasks::list(&payload) {
+                Ok(list) => list,
+                Err(e) => format!("error={}", err_kind(&e)),
+            })),
             "log" => {
                 for i in 0..200 {
                     log::info(&format!("line {i}\nwith newline"));

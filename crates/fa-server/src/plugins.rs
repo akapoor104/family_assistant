@@ -53,9 +53,15 @@ struct LiveObserver {
     tx: broadcast::Sender<LiveEvent>,
     /// The bus, attached once it exists (it is built over this host).
     bus: Arc<OnceLock<fa_bus::Bus>>,
+    /// The tasks service behind `tasks.*`, attached by the server.
+    tasks: Arc<OnceLock<fa_bus::Tasks>>,
 }
 
 impl Observer for LiveObserver {
+    fn tasks(&self) -> Option<fa_bus::Tasks> {
+        self.tasks.get().cloned()
+    }
+
     fn record_changed(&self, plugin: &PluginId, subject: &Subject) {
         // No receivers is fine: nobody has a screen open.
         let _ = self.tx.send(LiveEvent::Record {
@@ -87,6 +93,7 @@ pub struct Plugins {
     registry: Registry,
     tx: broadcast::Sender<LiveEvent>,
     bus: Arc<OnceLock<fa_bus::Bus>>,
+    tasks: Arc<OnceLock<fa_bus::Tasks>>,
 }
 
 impl std::fmt::Debug for Plugins {
@@ -101,22 +108,35 @@ impl Plugins {
     pub async fn open(store: Store, data_dir: &Path, timezone: &str) -> Result<Self, PluginsError> {
         let (tx, _) = broadcast::channel(256);
         let bus = Arc::new(OnceLock::new());
+        let tasks = Arc::new(OnceLock::new());
         let observer = Arc::new(LiveObserver {
             tx: tx.clone(),
             bus: Arc::clone(&bus),
+            tasks: Arc::clone(&tasks),
         });
         let runtime =
             Runtime::new(store, observer, Limits::default()).map_err(PluginsError::Runtime)?;
         let root = data_dir.join("plugins");
         std::fs::create_dir_all(&root)?;
         let registry = Registry::open(runtime, root, timezone).await?;
-        Ok(Self { registry, tx, bus })
+        Ok(Self {
+            registry,
+            tx,
+            bus,
+            tasks,
+        })
     }
 
     /// The registry.
     #[must_use]
     pub fn registry(&self) -> &Registry {
         &self.registry
+    }
+
+    /// Gives plugins the tasks service. Until then `tasks.*` answers
+    /// `unavailable`. Only the first call has an effect.
+    pub fn attach_tasks(&self, tasks: fa_bus::Tasks) {
+        let _ = self.tasks.set(tasks);
     }
 
     /// Routes events plugins publish into `bus`. Only the first call has an
