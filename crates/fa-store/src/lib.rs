@@ -10,9 +10,11 @@
 //! ([`Plugins`]), WP-1.9 attachments ([`Files`]). WP-2.1 adds households,
 //! guardian links, delegate grants, enrolled devices and PIN state
 //! ([`Households`], [`Relations`], [`Delegations`], [`Devices`], [`Pins`]).
-//! The audit log arrives in a later package.
+//! WP-2.3 adds explicit consent levels and the audit log ([`Consent`],
+//! [`Audit`]).
 
 mod bus;
+mod consent;
 mod crypto;
 mod delegations;
 mod devices;
@@ -42,6 +44,10 @@ use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 
 pub use bus::{Bus, DeadLetter, Delivery, DeliveryState, ScheduleRow};
+pub use consent::{
+    AUDIT_KEEP_DAYS, Audit, AuditAction, AuditEntry, AuditVia, Consent, Grant, MAX_AUDIT_DETAIL,
+    MAX_AUDIT_PAGE, NewAuditEntry, level_str, parse_level,
+};
 pub use crypto::{MASTER_KEY_LEN, MasterKey};
 pub use delegations::{Delegation, Delegations, NewDelegation};
 pub use devices::{Device, DeviceKind, DeviceToken, Devices, NewDevice};
@@ -249,6 +255,18 @@ impl Store {
         Tasks::new(&self.pool, &self.tasks)
     }
 
+    /// Explicit consent levels (WP-2.3; `fa-server` decides what they mean).
+    #[must_use]
+    pub fn consent(&self) -> Consent<'_> {
+        Consent::new(&self.pool)
+    }
+
+    /// The audit log: who viewed or changed what.
+    #[must_use]
+    pub fn audit(&self) -> Audit<'_> {
+        Audit::new(&self.pool)
+    }
+
     /// Closes all connections.
     pub async fn close(&self) {
         self.pool.close().await;
@@ -294,6 +312,8 @@ mod tests {
         assert_eq!(
             names,
             [
+                "audit",
+                "consent",
                 "dead_letters",
                 "delegations",
                 "delivery_failures",

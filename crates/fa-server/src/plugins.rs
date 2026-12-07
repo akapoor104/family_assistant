@@ -8,9 +8,11 @@ use std::time::Duration;
 
 use fa_core::{Event, PluginId, Subject};
 use fa_host::{
-    InstallOutcome, Limits, NoticeError, Observer, PluginNotice, Registry, RegistryError, Runtime,
+    InstallOutcome, Limits, NoticeError, Observer, PeerError, PeerRequest, PluginNotice, Registry,
+    RegistryError, Runtime,
 };
 use fa_store::Store;
+use serde_json::Value;
 use tokio::sync::broadcast;
 
 use crate::clock::{Clock, system_clock};
@@ -68,6 +70,10 @@ struct LiveObserver {
     notifier: Arc<OnceLock<fa_notify::Notifier>>,
     /// The tasks service behind `tasks.*`, attached by the server.
     tasks: Arc<OnceLock<fa_bus::Tasks>>,
+    /// The store and the registry, for `peer.summary` (the registry is
+    /// built over this observer, so it is set once it exists).
+    store: Store,
+    registry: Arc<OnceLock<Registry>>,
 }
 
 impl Observer for LiveObserver {
@@ -77,6 +83,20 @@ impl Observer for LiveObserver {
 
     fn is_suspended(&self, plugin: &PluginId) -> bool {
         self.health.is_suspended(plugin)
+    }
+
+    fn peer_summary<'a>(
+        &'a self,
+        request: &'a PeerRequest,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Option<Value>, PeerError>> + Send + 'a>,
+    > {
+        Box::pin(async move {
+            let Some(registry) = self.registry.get() else {
+                return Err(PeerError::Unavailable);
+            };
+            crate::consent::peer_summary(&self.store, registry, request).await
+        })
     }
 
     fn call_failed<'a>(
@@ -166,18 +186,22 @@ impl Plugins {
             .map_err(|e| PluginsError::Runtime(e.to_string()))?;
         let notifier = Arc::new(OnceLock::new());
         let tasks = Arc::new(OnceLock::new());
+        let registry_slot = Arc::new(OnceLock::new());
         let observer = Arc::new(LiveObserver {
             tx: tx.clone(),
             bus: Arc::clone(&bus),
             health: health.clone(),
             notifier: Arc::clone(&notifier),
             tasks: Arc::clone(&tasks),
+            store: store.clone(),
+            registry: Arc::clone(&registry_slot),
         });
         let runtime =
             Runtime::new(store, observer, Limits::default()).map_err(PluginsError::Runtime)?;
         let root = data_dir.join("plugins");
         std::fs::create_dir_all(&root)?;
         let registry = Registry::open(runtime, root, timezone).await?;
+        let _ = registry_slot.set(registry.clone());
         Ok(Self {
             registry,
             tx,

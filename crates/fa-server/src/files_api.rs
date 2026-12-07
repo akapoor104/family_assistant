@@ -6,10 +6,15 @@
 //! | `GET /api/files/{file}` | The file's bytes |
 //! | `DELETE /api/files/{file}` | `204` |
 //!
-//! A file is visible to the members who may see its plugin's data for its
-//! subject: until consent lands (DECISIONS 101), its subject only, and only
-//! while its plugin is live and declares the `files` service. Anything else
-//! is `404`. File names and contents never reach the log.
+//! A file follows its plugin's consent decision for its subject
+//! (`consent::level`, WP-2.3), and only while the plugin is live and
+//! declares the `files` service: opening needs Full; uploading and deleting
+//! need the right to act (the subject, a household adult, a guardian or a
+//! delegate). A viewer who is not an owner or guardian never sees a file
+//! that only private records name (DECISIONS 78). Opening someone else's
+//! file, and a guardian's or delegate's upload or delete, are audited.
+//! Anything else is `404` (or `403` when the plugin is visible but the
+//! viewer may not act). File names and contents never reach the log.
 
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Multipart, Path, State};
@@ -18,9 +23,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use fa_contract::{Manifest, Service};
-use fa_core::{DataClass, FileId};
-use fa_store::{MAX_FILE_BYTES, Member, NewFile, StoreError, StoredFile};
+use fa_core::{ConsentLevel, DataClass, FileId};
+use fa_store::{AuditAction, MAX_FILE_BYTES, Member, NewFile, StoreError, StoredFile, Visibility};
 
+use crate::consent::{self, Access};
 use crate::plugin_api::{check_access, live, usable};
 use crate::{ApiError, AppState, CurrentSession};
 
@@ -121,11 +127,14 @@ async fn upload(
     let plugin = form.plugin.ok_or_else(invalid)?;
     let (name, declared, bytes) = form.file.ok_or_else(invalid)?;
 
-    let (active, subject) =
+    let (active, subject, access) =
         usable(&state, &plugin, &current.member, form.subject.as_deref()).await?;
     let manifest = active.manifest();
     if !takes_files(manifest) {
         return Err(ApiError::NotFound);
+    }
+    if !access.may_act() {
+        return Err(ApiError::Forbidden("forbidden"));
     }
     let data_class = match form.data_class.as_deref() {
         None | Some("") => DataClass::Personal,
@@ -149,6 +158,16 @@ async fn upload(
         Some(_) => return Err(unsupported()),
     }
 
+    consent::audit(
+        &state,
+        &current.member,
+        &access,
+        AuditAction::FileUpload,
+        &subject,
+        manifest,
+        "upload",
+    )
+    .await?;
     let stored = state
         .store()
         .files()
@@ -172,8 +191,14 @@ async fn upload(
     Ok((StatusCode::CREATED, Json(stored.to_ref())).into_response())
 }
 
-/// The file if this member may see it.
-async fn visible(state: &AppState, member: &Member, id: &str) -> Result<StoredFile, ApiError> {
+/// The file, its plugin and the member's access, if the member may see it:
+/// Full for its subject, and for anyone but owners and guardians, named by a
+/// record that is not private.
+async fn visible(
+    state: &AppState,
+    member: &Member,
+    id: &str,
+) -> Result<(StoredFile, fa_host::Active, Access), ApiError> {
     let id = FileId::parse(id).map_err(|_| ApiError::NotFound)?;
     let file = state
         .store()
@@ -185,8 +210,16 @@ async fn visible(state: &AppState, member: &Member, id: &str) -> Result<StoredFi
     if !takes_files(active.manifest()) {
         return Err(ApiError::NotFound);
     }
-    check_access(state, member, active.manifest(), &file.subject).await?;
-    Ok(file)
+    let access = check_access(state, member, active.manifest(), &file.subject).await?;
+    if access.level != ConsentLevel::Full {
+        return Err(ApiError::NotFound);
+    }
+    if access.visibility() == Visibility::OthersView
+        && !state.store().files().visible_to_others(&file.id).await?
+    {
+        return Err(ApiError::NotFound);
+    }
+    Ok((file, active, access))
 }
 
 /// `Content-Disposition` with a plain fallback name and the UTF-8 name.
@@ -223,7 +256,17 @@ async fn open(
     current: CurrentSession,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let file = visible(&state, &current.member, &id).await?;
+    let (file, active, access) = visible(&state, &current.member, &id).await?;
+    consent::audit(
+        &state,
+        &current.member,
+        &access,
+        AuditAction::FileOpen,
+        &file.subject,
+        active.manifest(),
+        file.id.as_str(),
+    )
+    .await?;
     let bytes = state
         .store()
         .files()
@@ -255,7 +298,20 @@ async fn remove(
     current: CurrentSession,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    let file = visible(&state, &current.member, &id).await?;
+    let (file, active, access) = visible(&state, &current.member, &id).await?;
+    if !access.may_act() {
+        return Err(ApiError::Forbidden("forbidden"));
+    }
+    consent::audit(
+        &state,
+        &current.member,
+        &access,
+        AuditAction::FileDelete,
+        &file.subject,
+        active.manifest(),
+        file.id.as_str(),
+    )
+    .await?;
     state.store().files().delete(&file.id).await?;
     tracing::info!(file = %file.id, plugin = %file.plugin, "file deleted");
     Ok(StatusCode::NO_CONTENT)

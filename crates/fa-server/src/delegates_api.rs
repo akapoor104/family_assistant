@@ -10,16 +10,17 @@
 //! you), so a PIN session cannot do it. Withdrawing does not: it only ever
 //! takes access away.
 //!
-//! This package only records grants. What a delegate may then do, and the
-//! audit entry for every such action, belong to WP-2.3: it asks
-//! `fa_store::Relations::has_delegate_grant` and writes the log.
+//! What a delegate may then do is decided by `consent::level` (WP-2.3): Full
+//! view and the right to act in that one plugin, each view and action
+//! written to the owner's audit log. Granting and withdrawing are written to
+//! the owner's audit log here.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get};
 use axum::{Json, Router};
-use fa_core::{MemberId, PluginId, Role};
-use fa_store::{Delegation, NewDelegation, StoreError};
+use fa_core::{MemberId, PluginId, Role, Subject};
+use fa_store::{AuditAction, AuditVia, Delegation, NewAuditEntry, NewDelegation, StoreError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -39,11 +40,14 @@ enum Change {
     Withdrawn,
 }
 
-/// Seam for WP-2.3's audit log. Delegate actions, and the grants and
-/// withdrawals themselves, must be logged and shown to the owner; the log
-/// does not exist yet, so this only writes a line without any plugin data.
-// TODO(WP-2.3): write an audit entry (owner, delegate, plugin, change) here.
-fn audit_delegation(grant: &Delegation, change: Change) {
+/// Writes a grant or withdrawal to the owner's audit log (WP-2.3): the
+/// owner acted, the detail names the delegate. Delegate actions themselves
+/// are logged where they happen (`plugin_api`, `files_api`).
+async fn audit_delegation(
+    state: &AppState,
+    grant: &Delegation,
+    change: Change,
+) -> Result<(), ApiError> {
     tracing::info!(
         delegation = %grant.id,
         owner = %grant.owner,
@@ -52,6 +56,25 @@ fn audit_delegation(grant: &Delegation, change: Change) {
         change = ?change,
         "delegate grant changed"
     );
+    state
+        .store()
+        .audit()
+        .record(
+            &NewAuditEntry {
+                actor: Some(grant.owner.clone()),
+                action: match change {
+                    Change::Granted => AuditAction::DelegateGranted,
+                    Change::Withdrawn => AuditAction::DelegateWithdrawn,
+                },
+                via: Some(AuditVia::Owner),
+                subject: Subject::Member(grant.owner.clone()),
+                plugin: Some(grant.plugin.clone()),
+                detail: grant.delegate.to_string(),
+            },
+            state.now(),
+        )
+        .await?;
+    Ok(())
 }
 
 fn adults_only(current: &CurrentSession) -> Result<(), ApiError> {
@@ -157,7 +180,7 @@ async fn grant(
             StoreError::NotFound => ApiError::NotFound,
             other => other.into(),
         })?;
-    audit_delegation(&d, Change::Granted);
+    audit_delegation(&state, &d, Change::Granted).await?;
     let json = grant_json(&state, &d, &d.delegate, "delegate").await?;
     Ok((StatusCode::CREATED, Json(json)))
 }
@@ -179,6 +202,6 @@ async fn withdraw(
     if !store.delegations().revoke(&d.id, state.now()).await? {
         return Err(ApiError::NotFound);
     }
-    audit_delegation(&d, Change::Withdrawn);
+    audit_delegation(&state, &d, Change::Withdrawn).await?;
     Ok(StatusCode::NO_CONTENT)
 }

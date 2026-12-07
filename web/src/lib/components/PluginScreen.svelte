@@ -20,15 +20,25 @@
 
 	let { plugin, view, params = {}, go = (href) => (location.href = href) }: Props = $props();
 
+	interface SummaryCard {
+		status: string;
+		headline: string;
+		metrics?: { label: string; value: string }[];
+	}
+	/** Full gives `screen`; Summary gives `summary` only (WP-2.3). */
 	interface ViewResponse {
 		version: string;
-		screen: Component;
+		level?: 'full' | 'summary';
+		screen?: Component;
+		summary?: SummaryCard;
 	}
 	type ActionResult =
 		| { ok: boolean; message?: string; view?: string; params?: Payload }
 		| Component;
 
 	let screen: Component | null = $state(null);
+	/** Shown instead of a screen when the viewer may see the summary only. */
+	let card: SummaryCard | null = $state(null);
 	let error = $state('');
 	/** The system paused this plugin; members see why, not data. */
 	let paused = $state(false);
@@ -43,11 +53,13 @@
 			: '';
 		try {
 			const r = await getJson<ViewResponse>(`${base}/view/${encodeURIComponent(view)}${query}`);
-			screen = r.screen;
+			screen = r.level === 'summary' ? null : (r.screen ?? null);
+			card = r.level === 'summary' ? (r.summary ?? null) : null;
 			error = '';
 			paused = false;
 		} catch (e) {
 			screen = null;
+			card = null;
 			paused = e instanceof ApiError && e.code === 'plugin_suspended';
 			error = paused ? '' : explain(e);
 		}
@@ -127,6 +139,18 @@
 <p class="status" role="status" aria-live="polite">{message}</p>
 {#if screen}
 	<View view={screen} mode={mode.current} {handlers} />
+{:else if card}
+	<section class="summary card" aria-label="Summary">
+		<p class="headline">{card.headline}</p>
+		{#if card.metrics?.length}
+			<dl>
+				{#each card.metrics as m (m.label)}
+					<dt>{m.label}</dt>
+					<dd>{m.value}</dd>
+				{/each}
+			</dl>
+		{/if}
+	</section>
 {:else if paused}
 	<section class="paused card" role="status" aria-labelledby="paused-heading">
 		<h2 id="paused-heading">Paused by the system</h2>

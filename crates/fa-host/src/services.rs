@@ -2,7 +2,8 @@
 //!
 //! Every function first checks the manifest grants the service (else
 //! `denied`). `store`, `log`, `bus`, `files`, and (when attached) `tasks` and
-//! `notify` work; `decide`, `peer` and `web` answer `unavailable` until
+//! `notify` work, and `peer` asks the observer (the server decides consent);
+//! `decide` and `web` answer `unavailable` until
 //! the packages that build them land (CLAUDE.md rule 7: plugins must cope).
 
 use fa_contract::{DecideKind, Service};
@@ -16,7 +17,7 @@ use crate::bindings::family::assistant::{
 use crate::bindings::{WitDataClass, WitError};
 use crate::ids;
 use crate::state::State;
-use crate::{NoticeError, NoticeSeverity, PluginNotice};
+use crate::{NoticeError, NoticeSeverity, PeerError, PeerRequest, PluginNotice};
 
 /// Largest plain-text file `files.text` returns, in bytes.
 const MAX_FILE_TEXT: usize = 1024 * 1024;
@@ -403,7 +404,27 @@ impl peer::Host for State {
         if !listed {
             return Err(denied(&format!("peer {plugin_id}")));
         }
-        Err(unavailable("peer"))
+        if self.env.in_peer {
+            return Err(WitError::Unavailable(
+                "peer summaries cannot ask for peers".into(),
+            ));
+        }
+        let peer =
+            PluginId::parse(&plugin_id).map_err(|_| WitError::Invalid("not a plugin id".into()))?;
+        let request = PeerRequest {
+            caller: self.plugin().clone(),
+            peer,
+            subject: self.env.scope.subject.clone(),
+            viewer: self.env.viewer.clone(),
+            now: self.env.now,
+            timezone: self.env.timezone.clone(),
+        };
+        match self.env.observer.peer_summary(&request).await {
+            Ok(card) => card
+                .map(|c| serde_json::to_string(&c).map_err(|_| WitError::Failed("encode".into())))
+                .transpose(),
+            Err(PeerError::Unavailable) => Err(unavailable("peer")),
+        }
     }
 }
 

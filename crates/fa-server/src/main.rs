@@ -10,7 +10,7 @@ use fa_server::{AppState, Settings, bootstrap, keyfile, router, system_clock};
 use fa_store::Store;
 use tracing_subscriber::EnvFilter;
 
-/// Expired sessions and unused attachments are swept this often.
+/// Expired sessions, unused attachments and old audit entries are swept this often.
 const SWEEP_EVERY: Duration = Duration::from_secs(3600);
 
 #[tokio::main]
@@ -65,6 +65,12 @@ async fn main() -> anyhow::Result<()> {
                     Ok(n) if n > 0 => tracing::info!(count = n, "unused attachments removed"),
                     Ok(_) => {}
                     Err(e) => tracing::error!(error = %e, "attachment sweep failed"),
+                }
+                // The audit log is kept for two years (ARCHITECTURE section 14).
+                match store.audit().prune(clock()).await {
+                    Ok(n) if n > 0 => tracing::info!(count = n, "old audit entries removed"),
+                    Ok(_) => {}
+                    Err(e) => tracing::error!(error = %e, "audit sweep failed"),
                 }
             }
         })

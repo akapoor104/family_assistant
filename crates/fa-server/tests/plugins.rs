@@ -440,22 +440,22 @@ async fn template_lifecycle_through_the_api() {
         StatusCode::NOT_FOUND
     );
 
-    // Another member's data is not visible (consent arrives in WP-2.3).
-    assert_eq!(
-        env.get(&admin, "/api/plugins/template/view/home?subject=m_adult")
-            .await
-            .0,
-        StatusCode::NOT_FOUND
-    );
+    // Another adult's data, outside their household: Summary by default
+    // (WP-2.3, DESIGN_SPEC 5), so the card and no screen, and no acting.
+    let (status, other) = env
+        .get(&admin, "/api/plugins/template/view/home?subject=m_adult")
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(other["level"], "summary");
+    assert!(other.get("screen").is_none());
     assert_eq!(
         env.post(
             &admin,
             "/api/plugins/template/action/delete_note?subject=m_adult",
             json!({ "payload": { "id": "n1" } })
         )
-        .await
-        .0,
-        StatusCode::NOT_FOUND
+        .await,
+        (StatusCode::FORBIDDEN, json!({ "error": "forbidden" }))
     );
     let (_, admins_view) = env.get(&admin, "/api/plugins/template/view/home").await;
     assert!(
@@ -638,7 +638,8 @@ async fn attachments_through_the_template() {
         )
         .await
         .0,
-        StatusCode::NOT_FOUND
+        StatusCode::FORBIDDEN,
+        "another adult's plugin is visible at Summary, but only they may add to it"
     );
     let big = vec![b'a'; fa_store::MAX_FILE_BYTES + 1];
     assert_eq!(
