@@ -148,4 +148,14 @@ describe('PluginScreen', () => {
 		await fireEvent.change(input, { target: { files: [new File(['x'], 'big.pdf')] } });
 		expect(await screen.findByText('That file is too big. The limit is 20 MB.')).toBeInTheDocument();
 	});
+
+	it('says a plugin the system paused is paused, without data or an error', async () => {
+		fakeFetch({
+			'GET /api/plugins/template/view/home': { status: 423, body: { error: 'plugin_suspended' } }
+		});
+		render(PluginScreen, { plugin: 'template', view: 'home' });
+		expect(await screen.findByRole('heading', { name: 'Paused by the system' })).toBeInTheDocument();
+		expect(screen.getByText(/An admin has been told/)).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
 });

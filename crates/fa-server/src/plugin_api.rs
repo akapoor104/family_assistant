@@ -121,6 +121,7 @@ fn call_error(e: CallError) -> ApiError {
             ApiError::NotFound
         }
         CallError::Timeout => ApiError::Status(StatusCode::BAD_GATEWAY, "plugin_timeout"),
+        CallError::Suspended => ApiError::Unavailable("plugin_suspended"),
         other => {
             tracing::warn!(error = %other, "plugin call failed");
             ApiError::Status(StatusCode::BAD_GATEWAY, "plugin_failed")
@@ -177,6 +178,11 @@ async fn list(
         };
         let m = active.manifest();
         if !audience_allows(m, &current.member) || m.scope == Scope::Household {
+            continue;
+        }
+        // A suspended plugin is not listed (api.openapi.yaml); its open
+        // screens answer 503 `plugin_suspended` and show the paused state.
+        if plugins.health().is_suspended(&id) {
             continue;
         }
         out.push(PluginInfo {
@@ -323,6 +329,10 @@ async fn stream(
                 .event("plugin")
                 .json_data(json!({ "plugin": plugin, "version": version }))
                 .ok()?,
+            LiveEvent::PluginState { plugin, state } => SseEvent::default()
+                .event("plugin_state")
+                .json_data(json!({ "plugin": plugin, "state": state }))
+                .ok()?,
         };
         Some(Ok(event))
     });
@@ -440,7 +450,7 @@ async fn admin_approve(
     match outcome {
         fa_host::InstallOutcome::Activated { plugin, version } => {
             tracing::info!(plugin, version, admin = %admin, "plugin version approved and live");
-            plugins(&state)?.announce_switch(&plugin, &version);
+            plugins(&state)?.switched(&plugin, &version).await;
         }
         fa_host::InstallOutcome::Failed { error, .. } => {
             tracing::warn!(
@@ -489,6 +499,6 @@ async fn admin_rollback(
         .await
         .map_err(registry_error)?;
     tracing::info!(plugin, from = done.from, to = done.to, records_lost = done.records_lost, admin = %current.member.id, "plugin rolled back");
-    plugins(&state)?.announce_switch(&plugin, &done.to);
+    plugins(&state)?.switched(&plugin, &done.to).await;
     Ok(Json(admin_status(&state, &plugin).await?))
 }

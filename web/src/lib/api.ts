@@ -113,6 +113,8 @@ export function explain(e: unknown): string {
 		case 'forbidden':
 		case 'not_admin':
 			return 'You cannot do that.';
+		case 'plugin_suspended':
+			return 'This has been paused by the system. An admin has been told.';
 		case 'plugin_timeout':
 			return 'That took too long. Please try again.';
 		case 'too_large':

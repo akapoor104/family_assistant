@@ -19,6 +19,7 @@ mod devices;
 mod error;
 mod files;
 mod filter;
+mod health;
 mod households;
 mod members;
 mod pins;
@@ -46,6 +47,7 @@ pub use files::{
     Files, MAX_FILE_BYTES, MAX_NAME_CHARS, NewFile, PENDING_HOURS, StoredFile, clean_name, sniff,
 };
 pub use filter::{Condition, DEFAULT_LIMIT, Dir, Filter, MAX_LIMIT, Op, OrderBy};
+pub use health::{Health, Suspension};
 pub use households::{Household, Households};
 pub use members::{Member, Members, NewMember};
 pub use pins::{PinState, Pins};
@@ -173,6 +175,12 @@ impl Store {
         Plugins::new(&self.pool)
     }
 
+    /// Plugin failure records and suspensions (WP-2.8).
+    #[must_use]
+    pub fn health(&self) -> Health<'_> {
+        Health::new(&self.pool)
+    }
+
     /// The event queue and schedule state (`fa-bus` owns the logic).
     #[must_use]
     pub fn bus(&self) -> Bus<'_> {
@@ -267,8 +275,10 @@ mod tests {
                 "households",
                 "members",
                 "pin_state",
+                "plugin_failures",
                 "plugin_snapshot_records",
                 "plugin_snapshots",
+                "plugin_suspensions",
                 "plugin_versions",
                 "plugins",
                 "records",

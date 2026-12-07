@@ -218,10 +218,20 @@ impl Bus {
             skip("event data class is above the plugin's data_class_max".into()).await?;
             return Ok(true);
         }
-        if let Admission::Refuse(reason) = self.inner.wiring.filter.admit(manifest, &d.event).await
-        {
-            skip(format!("filter: {reason}")).await?;
-            return Ok(true);
+        match self.inner.wiring.filter.admit(manifest, &d.event).await {
+            Admission::Allow => {}
+            Admission::Refuse(reason) => {
+                skip(format!("filter: {reason}")).await?;
+                return Ok(true);
+            }
+            Admission::Hold(reason) => {
+                tracing::debug!(event = id, plugin = %d.subscriber, reason, "delivery held");
+                let until = now
+                    + chrono::Duration::from_std(crate::HOLD_FOR)
+                        .unwrap_or(chrono::Duration::minutes(1));
+                bus.defer(id, &d.subscriber, until).await?;
+                return Ok(true);
+            }
         }
 
         let attempts = d.attempts + 1;
@@ -488,6 +498,12 @@ impl Bus {
             .bus()
             .discard_dead(event_id, plugin)
             .await?)
+    }
+
+    /// Wakes the worker now, for example after a suspended plugin resumed
+    /// and its held deliveries should go out without waiting.
+    pub fn wake(&self) {
+        self.inner.wake.notify_one();
     }
 
     /// Failed delivery attempts per plugin in the last `window`, most first.

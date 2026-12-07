@@ -14,6 +14,7 @@
 //! | `FA_OIDC_ISSUER` | OpenID Connect issuer | `https://accounts.google.com` |
 //! | `FA_CLIENT_IP_HEADER` | Header carrying the client address from the tunnel, e.g. `CF-Connecting-IP` | — |
 //! | `FA_ADMIN_EMAIL`, `FA_ADMIN_NAME` | First admin, created only while there are no members | — |
+//! | `FA_BACKUP_DIR` | Folder `fa-cli backup` writes to, read (never written) by the System screen to show the last backup | — |
 //! | `FA_TIMEZONE` | The family's IANA time zone, e.g. `Europe/London`; plugins get the time in it | `UTC` |
 //!
 //! Installed plugins live in `<FA_DATA_DIR>/plugins/` (DECISIONS 94).
@@ -105,6 +106,10 @@ pub struct ServerConfig {
     pub login_limits: LoginLimits,
     /// The family's time zone.
     pub timezone: chrono_tz::Tz,
+    /// The data folder, for the System screen's disk and database figures.
+    pub data_dir: PathBuf,
+    /// The backup folder, if the server knows of one (`FA_BACKUP_DIR`).
+    pub backup_dir: Option<PathBuf>,
 }
 
 impl ServerConfig {
@@ -120,6 +125,8 @@ impl ServerConfig {
             pin_session_ttl: chrono::Duration::hours(4),
             login_limits: LoginLimits::default(),
             timezone: chrono_tz::Tz::UTC,
+            data_dir: PathBuf::from("./data"),
+            backup_dir: None,
         }
     }
 
@@ -255,6 +262,8 @@ impl Settings {
         server.google = google;
         server.timezone = timezone;
         server.client_ip_header = client_ip_header;
+        server.data_dir = data_dir.clone();
+        server.backup_dir = get("FA_BACKUP_DIR").map(PathBuf::from);
         server.validate()?;
 
         Ok(Self {

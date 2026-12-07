@@ -381,6 +381,10 @@ paths:
           of that plugin for that subject.
         - `event: plugin` `{"plugin": "...", "version": "..."}`: a plugin
           was switched to another version; reload its open views.
+        - `event: plugin_state` `{"plugin": "...", "state": "suspended" | "resumed"}`:
+          the system paused a plugin after repeated failures, or an admin
+          resumed it; reload its open views (they answer `503
+          plugin_suspended` while paused). Sent to everyone.
 
         A comment line is sent every 30 seconds to keep the stream open.
       responses:
@@ -795,3 +799,124 @@ paths:
       responses:
         "204": { description: Withdrawn. }
         "404": { description: Not your grant, or already withdrawn., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/admin/system:
+    get:
+      summary: System health summary (admins; WP-2.8)
+      description: |
+        Plugin states with recent failure counts, event queue counts, last
+        backup, free disk space and database size. `ai_spend`, `local_model`
+        and `speech` are `{"state": "not_configured"}` until M4. Anyone who is
+        not an admin gets `404`, as if the route did not exist.
+      responses:
+        "200":
+          description: The summary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [now, suspension_rule, plugins, bus, backup, disk, database, ai_spend, local_model, speech]
+                properties:
+                  now: { type: string, format: date-time }
+                  suspension_rule:
+                    type: object
+                    properties:
+                      failures: { type: integer }
+                      window_minutes: { type: integer }
+                  plugins:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, state, live_version, failures_recent, can_roll_back]
+                      properties:
+                        id: { $ref: "common.schema.json#/$defs/plugin_id" }
+                        name: { type: string }
+                        state: { enum: [active, pending_approval, suspended, none] }
+                        live_version: { type: [string, "null"] }
+                        failures_recent: { type: integer, description: Counted failures in the suspension window. }
+                        can_roll_back: { type: boolean }
+                        suspended_at: { type: string, format: date-time }
+                        last_error: { type: string, description: What the runtime reported, shortened; admins only. }
+                  bus:
+                    type: object
+                    properties:
+                      queued: { type: integer }
+                      dead_letters: { type: integer }
+                  backup:
+                    type: object
+                    required: [state]
+                    properties:
+                      state: { enum: [unknown, none_found, ok] }
+                      last_at: { type: string, format: date-time }
+                      size_bytes: { type: integer }
+                  disk:
+                    type: object
+                    properties:
+                      free_bytes: { type: [integer, "null"] }
+                      total_bytes: { type: [integer, "null"] }
+                  database:
+                    type: object
+                    properties:
+                      size_bytes: { type: [integer, "null"] }
+                  ai_spend: { type: object, properties: { state: { type: string } } }
+                  local_model: { type: object, properties: { state: { type: string } } }
+                  speech: { type: object, properties: { state: { type: string } } }
+        "404": { description: Not an admin., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/admin/dead-letters:
+    get:
+      summary: Events that could not be delivered (admins; WP-2.8)
+      description: |
+        Newest first. Never carries the event's payload or owner id, only
+        the owner's kind. Non-admins get `404`.
+      responses:
+        "200":
+          description: The dead letters.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dead_letters]
+                properties:
+                  dead_letters:
+                    type: array
+                    items:
+                      type: object
+                      required: [event, topic, plugin, owner_kind, died_at, attempts, error]
+                      properties:
+                        event: { type: string }
+                        topic: { type: string }
+                        plugin: { $ref: "common.schema.json#/$defs/plugin_id" }
+                        owner_kind: { enum: [member, household, unknown] }
+                        died_at: { type: string, format: date-time }
+                        attempts: { type: integer }
+                        error: { type: string, description: "Shortened, control characters removed." }
+        "404": { description: Not an admin., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/admin/dead-letters/{event}/{plugin}/retry:
+    post:
+      summary: Queue a dead letter again (admins; WP-2.8)
+      parameters:
+        - { name: event, in: path, required: true, schema: { type: string } }
+        - $ref: "#/components/parameters/plugin"
+      responses:
+        "200": { description: "Queued with no attempts used; body `{\"ok\": true}`." }
+        "403": { description: "`google_sign_in_required`: an admin's PIN session cannot change things (DECISIONS 116).", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not an admin, or no such dead letter., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/admin/dead-letters/{event}/{plugin}/discard:
+    post:
+      summary: Give up on a dead letter (admins; WP-2.8)
+      parameters:
+        - { name: event, in: path, required: true, schema: { type: string } }
+        - $ref: "#/components/parameters/plugin"
+      responses:
+        "200": { description: "Discarded; body `{\"ok\": true}`." }
+        "403": { description: "`google_sign_in_required`: an admin's PIN session cannot change things (DECISIONS 116).", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not an admin, or no such dead letter., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/admin/plugins/{plugin}/resume:
+    post:
+      summary: Resume a plugin the system suspended (admins; WP-2.8)
+      description: Lifts the suspension and clears the failure window. A version switch or rollback does the same.
+      parameters:
+        - $ref: "#/components/parameters/plugin"
+      responses:
+        "200": { description: "Resumed; body `{\"plugin\": \"...\", \"state\": \"active\"}`." }
+        "403": { description: "`google_sign_in_required`: an admin's PIN session cannot change things (DECISIONS 116).", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not an admin, or the plugin is not suspended., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }

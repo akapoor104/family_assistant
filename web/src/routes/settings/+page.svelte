@@ -6,6 +6,7 @@
 	import Members from '#lib/components/Members.svelte';
 	import ModePicker from '#lib/components/ModePicker.svelte';
 	import PluginAdmin from '#lib/components/PluginAdmin.svelte';
+	import SystemLink from '#lib/components/SystemLink.svelte';
 	import { mode } from '#lib/mode.svelte.ts';
 	import type { Mode } from '#lib/modes.ts';
 
@@ -42,6 +43,8 @@
 	<Delegates />
 
 	<PluginAdmin />
+
+	<SystemLink />
 
 	<section class="card" aria-labelledby="later-heading">
 		<h2 id="later-heading">Coming later</h2>
