@@ -37,6 +37,8 @@ echo "ok  compose.yaml validates"
 
 if [[ -z ${SKIP_BUILD:-} ]]; then
     docker build -f deploy/Dockerfile -t "$IMAGE" .
+    # The image the tag pointed at before is now untagged: drop it.
+    docker image prune -f --filter label=family-assistant.image >/dev/null
 fi
 
 mkdir -p "$WORK/data"

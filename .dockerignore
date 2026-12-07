@@ -1,0 +1,16 @@
+# Build context for deploy/Dockerfile: only what the image is built from.
+# Local build output stays out, so `COPY web/ ./` cannot copy a host
+# node_modules over the one `npm ci` installed, and secrets in deploy/
+# (.env, keys) never reach the builder.
+*
+!Cargo.toml
+!Cargo.lock
+!crates/
+!plugins/
+!wit/
+!schemas/
+!web/
+**/target/
+web/node_modules/
+web/build/
+web/.svelte-kit/
