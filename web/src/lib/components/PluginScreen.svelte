@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { ApiError, explain, getJson, postForm, postJson, pluginHref } from '#lib/api.ts';
 	import { mode } from '#lib/mode.svelte.ts';
+	import SummaryCard, { type Card } from '#lib/components/SummaryCard.svelte';
 	import View from '#lib/view/View.svelte';
 	import type { Component, Field, FileRef, Payload, ViewHandlers } from '#lib/view/types.ts';
 
@@ -14,23 +15,20 @@
 		plugin: string;
 		view: string;
 		params?: Payload;
+		/** Whose data; the viewer's own when absent (the Family view passes another). */
+		subject?: string;
 		/** Opens another screen; the route passes SvelteKit's `goto`. */
 		go?: (href: string) => void;
 	}
 
-	let { plugin, view, params = {}, go = (href) => (location.href = href) }: Props = $props();
+	let { plugin, view, params = {}, subject = '', go = (href) => (location.href = href) }: Props = $props();
 
-	interface SummaryCard {
-		status: string;
-		headline: string;
-		metrics?: { label: string; value: string }[];
-	}
 	/** Full gives `screen`; Summary gives `summary` only (WP-2.3). */
 	interface ViewResponse {
 		version: string;
 		level?: 'full' | 'summary';
 		screen?: Component;
-		summary?: SummaryCard;
+		summary?: Card;
 	}
 	type ActionResult =
 		| { ok: boolean; message?: string; view?: string; params?: Payload }
@@ -38,7 +36,7 @@
 
 	let screen: Component | null = $state(null);
 	/** Shown instead of a screen when the viewer may see the summary only. */
-	let card: SummaryCard | null = $state(null);
+	let card: Card | null = $state(null);
 	let error = $state('');
 	/** The system paused this plugin; members see why, not data. */
 	let paused = $state(false);
@@ -46,11 +44,13 @@
 	let busy = 0;
 
 	const base = $derived(`/api/plugins/${encodeURIComponent(plugin)}`);
+	const subjectQuery = $derived(subject ? `?subject=${encodeURIComponent(subject)}` : '');
 
 	async function load() {
-		const query = Object.keys(params).length
-			? `?params=${encodeURIComponent(JSON.stringify(params))}`
-			: '';
+		const q: string[] = [];
+		if (Object.keys(params).length) q.push(`params=${encodeURIComponent(JSON.stringify(params))}`);
+		if (subject) q.push(`subject=${encodeURIComponent(subject)}`);
+		const query = q.length ? `?${q.join('&')}` : '';
 		try {
 			const r = await getJson<ViewResponse>(`${base}/view/${encodeURIComponent(view)}${query}`);
 			screen = r.level === 'summary' ? null : (r.screen ?? null);
@@ -67,7 +67,7 @@
 
 	$effect(() => {
 		// Reload whenever the plugin, view or params change.
-		void [plugin, view, params];
+		void [plugin, view, params, subject];
 		message = '';
 		load();
 	});
@@ -97,7 +97,7 @@
 			message = '';
 			try {
 				const r = await postJson<{ result: ActionResult }>(
-					`${base}/action/${encodeURIComponent(name)}`,
+					`${base}/action/${encodeURIComponent(name)}${subjectQuery}`,
 					{ payload }
 				).catch((e) => {
 					throw new Error(explain(e));
@@ -111,7 +111,7 @@
 				if (!short.ok) throw new Error(short.message || 'That did not work.');
 				message = short.message ?? '';
 				if (short.view) {
-					go(pluginHref(plugin, short.view, short.params));
+					go(pluginHref(plugin, short.view, short.params, subject));
 				} else {
 					await load();
 				}
@@ -131,7 +131,7 @@
 			}
 		},
 		navigate(next, nextParams) {
-			go(pluginHref(plugin, next, nextParams));
+			go(pluginHref(plugin, next, nextParams, subject));
 		}
 	};
 </script>
@@ -140,17 +140,7 @@
 {#if screen}
 	<View view={screen} mode={mode.current} {handlers} />
 {:else if card}
-	<section class="summary card" aria-label="Summary">
-		<p class="headline">{card.headline}</p>
-		{#if card.metrics?.length}
-			<dl>
-				{#each card.metrics as m (m.label)}
-					<dt>{m.label}</dt>
-					<dd>{m.value}</dd>
-				{/each}
-			</dl>
-		{/if}
-	</section>
+	<SummaryCard {card} label="Summary" />
 {:else if paused}
 	<section class="paused card" role="status" aria-labelledby="paused-heading">
 		<h2 id="paused-heading">Paused by the system</h2>
