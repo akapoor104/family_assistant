@@ -82,6 +82,30 @@ impl AdminAlerts for LogAlerts {
     }
 }
 
+/// [`AdminAlerts`] through the notifier (WP-2.6): one "action needed" inbox
+/// item for every admin, sent on by their channel preferences. The text names
+/// the plugin and the count only, never error text or member data (rule 6).
+#[derive(Clone)]
+pub struct NotifyAlerts(pub fa_notify::Notifier);
+
+impl AdminAlerts for NotifyAlerts {
+    fn plugin_suspended<'a>(&'a self, alert: &'a SuspensionAlert) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let body = format!(
+                "The plugin {} failed {} times in a short time and was paused for everyone. \
+                 Resume it or roll it back on the System screen.",
+                alert.plugin, alert.failures
+            );
+            if let Err(e) =
+                fa_notify::AdminAlerts::action_needed(&self.0, "A plugin was paused", &body).await
+            {
+                tracing::warn!(plugin = alert.plugin, error = %e, "could not notify admins");
+            }
+            LogAlerts.plugin_suspended(alert).await;
+        })
+    }
+}
+
 /// Failure window and suspension state. Cheap to clone.
 #[derive(Clone)]
 pub struct Health {

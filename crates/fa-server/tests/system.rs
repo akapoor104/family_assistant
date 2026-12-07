@@ -681,3 +681,56 @@ async fn open_screens_hear_about_event_handling_and_suspension() {
         "another member's record changes are not announced"
     );
 }
+
+/// Integration of WP-2.8 with WP-2.6: a suspension reaches every admin's
+/// inbox as one "action needed" item, and nobody else's.
+#[tokio::test]
+async fn suspension_alert_reaches_admins_inboxes_only() {
+    let store = Store::open_in_memory(&MasterKey::from_bytes([7; 32]))
+        .await
+        .unwrap();
+    let start = t(START);
+    for (id, role) in [
+        ("m_admin", Role::Admin),
+        ("m_admin2", Role::Admin),
+        ("m_adult", Role::Adult),
+    ] {
+        store
+            .members()
+            .insert(
+                NewMember {
+                    id: MemberId::parse(id).unwrap(),
+                    name: id.into(),
+                    role,
+                    mode: Mode::Standard,
+                    birth_year: None,
+                    email: None,
+                },
+                start,
+            )
+            .await
+            .unwrap();
+    }
+    let clock: Clock = Arc::new(move || start);
+    let notifier = fa_notify::Notifier::new(
+        store.clone(),
+        fa_notify::Config::new(chrono_tz::Tz::UTC, "https://family.example"),
+        clock,
+    );
+    let alerts = fa_server::health::NotifyAlerts(notifier.clone());
+    alerts
+        .plugin_suspended(&SuspensionAlert {
+            plugin: "fixture".into(),
+            failures: 5,
+            at: start,
+        })
+        .await;
+    for (id, expected) in [("m_admin", 1), ("m_admin2", 1), ("m_adult", 0)] {
+        let member = MemberId::parse(id).unwrap();
+        assert_eq!(
+            notifier.unread_count(&member).await.unwrap(),
+            expected,
+            "{id}"
+        );
+    }
+}

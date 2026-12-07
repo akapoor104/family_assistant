@@ -101,6 +101,9 @@ async fn main() -> anyhow::Result<()> {
         tracing::info!("FA_SMTP_HOST is not set: the email channel is off");
     }
     plugins.attach_notifier(notifier.clone());
+    plugins.set_admin_alerts(std::sync::Arc::new(fa_server::health::NotifyAlerts(
+        notifier.clone(),
+    )));
     let notify_worker = notifier.spawn();
 
     let state = AppState::new(store.clone(), settings.server.clone(), clock)?;
