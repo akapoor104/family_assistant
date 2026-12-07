@@ -6,12 +6,14 @@
 //!
 //! This package (WP-0.3) provides the base: members, sessions and encrypted
 //! secrets. Records, files and the audit log arrive in later packages.
+//! WP-0.7 adds consistent snapshots for backups.
 
 mod crypto;
 mod error;
 mod members;
 mod secrets;
 mod sessions;
+mod snapshot;
 mod time;
 
 use std::path::Path;
@@ -26,6 +28,7 @@ pub use error::StoreError;
 pub use members::{Member, Members, NewMember};
 pub use secrets::Secrets;
 pub use sessions::{NewSession, Session, SessionToken, Sessions};
+pub use snapshot::{check_database, snapshot_database};
 
 use crypto::FieldCipher;
 
