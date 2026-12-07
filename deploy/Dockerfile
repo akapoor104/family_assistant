@@ -39,6 +39,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # --- Runtime -----------------------------------------------------------------
 FROM ${RUNTIME_IMAGE}
+# Lets scripts/docker-tidy.sh find this project's images, and only these.
+LABEL family-assistant.image=fa-server
 # ca-certificates: TLS to Google uses the system roots.
 # curl: the health check below.
 RUN apt-get update \
