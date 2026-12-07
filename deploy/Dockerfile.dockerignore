@@ -3,6 +3,9 @@
 !Cargo.toml
 !Cargo.lock
 !crates
+!plugins
+!wit
+!schemas
 !web
 web/node_modules
 web/build
