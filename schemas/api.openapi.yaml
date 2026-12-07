@@ -574,7 +574,7 @@ paths:
           schema: { $ref: "common.schema.json#/$defs/semver" }
       responses:
         "200": { description: The plugin after the switch., content: { application/json: { schema: { $ref: "#/components/schemas/AdminPlugin" } } } }
-        "403": { description: "`not_admin`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`not_admin`; `google_sign_in_required` (a PIN session); `recent_sign_in_required` (Google sign-in not recent).", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { description: No such pending version., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "409": { description: "`conflict`: migrate failed; the old version stays live.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /api/admin/plugins/{plugin}/rollback:
@@ -591,7 +591,7 @@ paths:
       description: Restores the plugin's records from the snapshot taken before the upgrade.
       responses:
         "200": { description: The plugin after the rollback., content: { application/json: { schema: { $ref: "#/components/schemas/AdminPlugin" } } } }
-        "403": { description: "`not_admin`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`not_admin`; `google_sign_in_required` (a PIN session); `recent_sign_in_required` (Google sign-in not recent).", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { description: No previous version., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   # ---- Added by WP-2.1: members, households, devices, PIN login, delegates.
   # Additions only (DECISIONS 75). Admin changes need a session that began with
@@ -1176,6 +1176,7 @@ paths:
       responses:
         "201": { description: Registered., content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string } } } } } }
         "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`shared_device`: the request is from a shared enrolled device or a PIN session.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /api/notifications/push/unsubscribe:
     post:
       summary: Remove this browser's web push registration

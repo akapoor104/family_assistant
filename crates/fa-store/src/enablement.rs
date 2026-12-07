@@ -189,6 +189,12 @@ impl<'a> Enablement<'a> {
             .execute(&mut *tx)
             .await?
             .rows_affected();
+        // Tasks the plugin made for this subject go with its records.
+        sqlx::query("DELETE FROM tasks WHERE source = ? AND owner = ?")
+            .bind(plugin.as_str())
+            .bind(subject.as_str())
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         // Bytes after the rows: a crash leaves bytes with no row, which the
         // files sweep removes.

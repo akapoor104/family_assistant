@@ -88,6 +88,13 @@ async fn env() -> Env {
                 .await
                 .unwrap();
         }
+        // A plugin's tasks show only while it is on for their owner.
+        let plugin = fa_core::PluginId::parse("fixture").unwrap();
+        let en = store.enablement();
+        en.make_available(&plugin, &id, at()).await.unwrap();
+        en.enable(&plugin, &Subject::Member(id.clone()), &id, at())
+            .await
+            .unwrap();
     }
     let tasks = Tasks::new(store.clone(), chrono_tz::America::Los_Angeles);
     let runtime =

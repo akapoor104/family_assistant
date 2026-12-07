@@ -405,12 +405,12 @@ async fn sensitive_plain_tasks_are_sealed_and_input_is_validated() {
         )
         .await;
     assert_eq!(made.status, StatusCode::CREATED, "{:?}", made.body);
-    // The creator (owner) sees the real title; the kid (assignee) too.
+    // The creator (owner) sees the real title; the kid (assignee) does not.
     assert_eq!(made.body["title"], "Test results at 3");
     let id = id_of(&made);
     assert_eq!(
         e.get(&kid, &format!("/api/tasks/{id}")).await.body["title"],
-        "Test results at 3"
+        "Private reminder"
     );
     // The title in the database is sealed.
     let task = e
@@ -449,4 +449,66 @@ async fn sensitive_plain_tasks_are_sealed_and_input_is_validated() {
         e.get(&mom, "/api/tasks?filter=sometime").await.status,
         StatusCode::BAD_REQUEST
     );
+}
+
+#[tokio::test]
+async fn a_sensitive_title_is_for_its_owner_only() {
+    use fa_core::{DataClass, Subject, TaskId};
+    use fa_store::{Task, TaskState};
+    let e = env().await;
+    let (mom, dad, kid, _other) = family(&e).await;
+    let mk = |id: &str, owner: &str| Task {
+        id: TaskId::parse(id).unwrap(),
+        owner: Subject::parse(owner).unwrap(),
+        source: "core".into(),
+        source_ref: id.into(),
+        occurrence: 1,
+        assignee: MemberId::parse("m_kid").unwrap(),
+        requester: None,
+        approver: None,
+        title: "Dose of the secret medicine".into(),
+        public_title: Some("Health reminder".into()),
+        data_class: DataClass::Sensitive,
+        severity: "info".into(),
+        due: Some("2026-12-07".into()),
+        anchor_due: None,
+        recurrence: None,
+        link: None,
+        state: TaskState::Open,
+        external_calendar_id: None,
+        reminded_at: None,
+        completed_at: None,
+        created_at: now(),
+        updated_at: now(),
+    };
+    // Mom's own sensitive task for the kid, and one owned by the household.
+    e.store.tasks().insert(&mk("tsk_m", "m_mom")).await.unwrap();
+    e.store
+        .tasks()
+        .insert(&mk("tsk_h", "h_home"))
+        .await
+        .unwrap();
+
+    // The assignee is not the owner: outward title, and no `source`.
+    let r = e.get(&kid, "/api/tasks?filter=today").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let rows = r.body["tasks"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{}", r.body);
+    for row in rows {
+        assert_eq!(row["title"], "Health reminder");
+        assert!(row["source"].is_null());
+    }
+    // Mom owns one and is an adult of the household that owns the other.
+    let r = e.get(&mom, "/api/tasks?filter=today&scope=children").await;
+    let rows = r.body["tasks"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{}", r.body);
+    for row in rows {
+        assert_eq!(row["title"], "Dose of the secret medicine");
+        assert_eq!(row["source"], "core");
+    }
+    // Dad is an adult of the household too, so he sees only that one's title.
+    let r = e.get(&dad, "/api/tasks?filter=today&scope=children").await;
+    for row in r.body["tasks"].as_array().unwrap() {
+        assert_eq!(row["title"], "Health reminder");
+    }
 }

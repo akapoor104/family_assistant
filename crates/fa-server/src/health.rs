@@ -18,6 +18,7 @@
 //! same path, so they are counted once.
 
 use std::collections::HashSet;
+use std::path::Path;
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
@@ -103,6 +104,55 @@ impl AdminAlerts for NotifyAlerts {
             }
             LogAlerts.plugin_suspended(alert).await;
         })
+    }
+}
+
+/// A backup older than this is overdue (a daily backup plus two hours' slack).
+pub const BACKUP_OVERDUE_AFTER: chrono::Duration = chrono::Duration::hours(26);
+/// The overdue alert is raised at most this often.
+pub const BACKUP_ALERT_EVERY: chrono::Duration = chrono::Duration::hours(24);
+
+/// Raises one "Backup is overdue" alert for admins when a backup folder is
+/// configured and its newest backup is older than [`BACKUP_OVERDUE_AFTER`] (or
+/// there is none, or the folder cannot be read), at most once per
+/// [`BACKUP_ALERT_EVERY`]. `last_alert` is the caller's memory of the last
+/// alert (in memory: a restart may alert again). Returns whether it alerted.
+/// Text names no member data (rule 6).
+pub async fn alert_if_backup_overdue(
+    dir: Option<&Path>,
+    now: Timestamp,
+    last_alert: &mut Option<Timestamp>,
+    alerts: &dyn fa_notify::AdminAlerts,
+) -> bool {
+    let Some(dir) = dir else {
+        return false;
+    };
+    if last_alert.is_some_and(|at| now - at < BACKUP_ALERT_EVERY) {
+        return false;
+    }
+    let dir = dir.to_owned();
+    let newest = tokio::task::spawn_blocking(move || crate::system_api::newest_backup(&dir))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .flatten();
+    let fresh = newest.is_some_and(|(time, _)| {
+        now.to_utc() - chrono::DateTime::<chrono::Utc>::from(time) < BACKUP_OVERDUE_AFTER
+    });
+    if fresh {
+        return false;
+    }
+    let body = "No recent backup was found in the backup folder. \
+                See the System screen (Settings, System) and run a backup.";
+    match alerts.action_needed("Backup is overdue", body).await {
+        Ok(()) => {
+            *last_alert = Some(now);
+            true
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "could not raise the backup alert");
+            false
+        }
     }
 }
 
@@ -329,5 +379,45 @@ mod tests {
         assert!(!CallError::Undeclared("v".into()).counts_as_failure());
         assert!(!CallError::Host("x".into()).counts_as_failure());
         assert!(!CallError::Suspended.counts_as_failure());
+    }
+
+    #[derive(Default)]
+    struct Spy(std::sync::Mutex<Vec<String>>);
+
+    impl fa_notify::AdminAlerts for Spy {
+        fn action_needed<'a>(
+            &'a self,
+            title: &'a str,
+            _body: &'a str,
+        ) -> fa_notify::BoxFuture<'a, Result<(), fa_notify::NotifyError>> {
+            self.0.lock().unwrap().push(title.to_owned());
+            Box::pin(std::future::ready(Ok(())))
+        }
+    }
+
+    #[tokio::test]
+    async fn an_overdue_backup_alerts_admins_once_a_day() {
+        let dir = tempfile::tempdir().unwrap();
+        let spy = Spy::default();
+        let base = chrono::Utc::now().fixed_offset();
+        let hours = |h| base + chrono::Duration::hours(h);
+        let mut last = None;
+
+        // No folder configured: nothing to watch.
+        assert!(!alert_if_backup_overdue(None, hours(100), &mut last, &spy).await);
+        // A folder with no backup: overdue at once.
+        assert!(alert_if_backup_overdue(Some(dir.path()), hours(0), &mut last, &spy).await);
+        // Once per 24 hours.
+        assert!(!alert_if_backup_overdue(Some(dir.path()), hours(23), &mut last, &spy).await);
+        assert!(alert_if_backup_overdue(Some(dir.path()), hours(24), &mut last, &spy).await);
+
+        // A backup just made (its file time is the real now) is fresh for 26 hours.
+        std::fs::write(dir.path().join("fa-backup-2026.tar.gz.age"), b"x").unwrap();
+        let mut last = None;
+        assert!(!alert_if_backup_overdue(Some(dir.path()), hours(25), &mut last, &spy).await);
+        assert!(alert_if_backup_overdue(Some(dir.path()), hours(27), &mut last, &spy).await);
+        assert!(!alert_if_backup_overdue(Some(dir.path()), hours(30), &mut last, &spy).await);
+        let titles = spy.0.lock().unwrap().clone();
+        assert_eq!(titles, ["Backup is overdue"; 3]);
     }
 }

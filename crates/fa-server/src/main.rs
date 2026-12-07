@@ -112,6 +112,29 @@ async fn main() -> anyhow::Result<()> {
     )));
     let notify_worker = notifier.spawn();
 
+    // An overdue backup is an "action needed" alert, at most once a day. The
+    // time of the last alert is kept in memory: after a restart it may alert
+    // again (DECISIONS 232).
+    let backup_watch = {
+        let notifier = notifier.clone();
+        let clock = clock.clone();
+        let dir = settings.server.backup_dir.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(SWEEP_EVERY);
+            let mut last_alert = None;
+            loop {
+                tick.tick().await;
+                fa_server::health::alert_if_backup_overdue(
+                    dir.as_deref(),
+                    clock(),
+                    &mut last_alert,
+                    &notifier,
+                )
+                .await;
+            }
+        })
+    };
+
     // Tasks: plugins and the routes share one service, which publishes
     // `task.*` events on the bus and sends reminders through the notifier
     // (set before the ticker starts: only the first `set_reminders` counts).
@@ -156,6 +179,7 @@ async fn main() -> anyhow::Result<()> {
     .await?;
 
     sweeper.abort();
+    backup_watch.abort();
     watcher.abort();
     bus_worker.abort();
     notify_worker.abort();

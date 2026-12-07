@@ -580,6 +580,8 @@ async fn admin_approve(
     Path((plugin, version)): Path<(String, String)>,
 ) -> Result<Json<Value>, ApiError> {
     require_admin(&current)?;
+    crate::people::require_admin_change(&current)?;
+    crate::people::require_recent_google(&state, &current)?;
     let id = PluginId::parse(&plugin).map_err(|_| ApiError::NotFound)?;
     let admin: &MemberId = &current.member.id;
     let outcome = plugins(&state)?
@@ -632,6 +634,8 @@ async fn admin_rollback(
     Path(plugin): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     require_admin(&current)?;
+    crate::people::require_admin_change(&current)?;
+    crate::people::require_recent_google(&state, &current)?;
     let id = PluginId::parse(&plugin).map_err(|_| ApiError::NotFound)?;
     let done = plugins(&state)?
         .registry()

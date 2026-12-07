@@ -159,6 +159,10 @@ impl Env {
     }
 
     async fn sign_in(&self, id: &str) -> Who {
+        self.sign_in_as(id, true).await
+    }
+
+    async fn sign_in_as(&self, id: &str, google: bool) -> Who {
         let now = (self.clock)();
         let (token, _) = self
             .store
@@ -167,7 +171,7 @@ impl Env {
                 NewSession {
                     member_id: MemberId::parse(id).unwrap(),
                     expires_at: now + chrono::Duration::days(1),
-                    google_auth_at: Some(now),
+                    google_auth_at: google.then_some(now),
                 },
                 now,
             )
@@ -757,4 +761,18 @@ async fn attachments_through_the_template() {
         .await
         .unwrap();
     assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn approve_and_rollback_need_a_google_session() {
+    let env = env().await;
+    let pin_admin = env.sign_in_as("m_admin", false).await;
+    for path in [
+        "/api/admin/plugins/template/versions/0.1.0/approve",
+        "/api/admin/plugins/template/rollback",
+    ] {
+        let (status, body) = env.post(&pin_admin, path, json!({})).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+        assert_eq!(body, json!({ "error": "google_sign_in_required" }));
+    }
 }

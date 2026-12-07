@@ -140,17 +140,10 @@ async fn system(
     })))
 }
 
-/// `{"state":"unknown"}` unless a backup folder is known and holds a backup.
-/// Names follow `fa-cli backup` (`fa-backup-<time>.tar.gz.age`); the newest
-/// by modification time is reported. Nothing is written.
-fn last_backup(dir: Option<&Path>) -> Value {
-    let Some(dir) = dir else {
-        return json!({ "state": "unknown" });
-    };
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return json!({ "state": "unknown" });
-    };
-    let newest = entries
+/// The newest backup in `dir` by modification time, and its size. Names
+/// follow `fa-cli backup` (`fa-backup-<time>.tar.gz.age`). Nothing is written.
+pub(crate) fn newest_backup(dir: &Path) -> std::io::Result<Option<(std::time::SystemTime, u64)>> {
+    Ok(std::fs::read_dir(dir)?
         .flatten()
         .filter(|e| {
             let name = e.file_name();
@@ -161,7 +154,14 @@ fn last_backup(dir: Option<&Path>) -> Value {
             let meta = e.metadata().ok()?;
             Some((meta.modified().ok()?, meta.len()))
         })
-        .max_by_key(|(t, _)| *t);
+        .max_by_key(|(t, _)| *t))
+}
+
+/// `{"state":"unknown"}` unless a backup folder is known and holds a backup.
+fn last_backup(dir: Option<&Path>) -> Value {
+    let Some(Ok(newest)) = dir.map(newest_backup) else {
+        return json!({ "state": "unknown" });
+    };
     match newest {
         Some((time, size)) => json!({
             "state": "ok",

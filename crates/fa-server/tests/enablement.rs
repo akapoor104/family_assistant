@@ -165,6 +165,12 @@ async fn setup() -> Env {
         .await
         .unwrap();
     plugins.scan(&clock).await;
+    plugins.attach_bus(fa_server::bus::build(
+        store.clone(),
+        plugins.registry().clone(),
+        chrono_tz::America::Los_Angeles,
+        clock.clone(),
+    ));
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -781,4 +787,79 @@ async fn files_follow_the_switch_and_go_with_deleted_data() {
     let (_, body) = env.turn_off(&mom, "template", "m_mom", "delete").await;
     assert_eq!(body["deleted"]["files"], 1);
     assert!(env.store.files().get(&fid).await.unwrap().is_none());
+}
+
+async fn count_events(env: &Env, topic: &str) -> i64 {
+    let n: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM events WHERE topic = ?")
+        .bind(topic)
+        .fetch_one(env.store.pool())
+        .await
+        .unwrap();
+    n.0
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn turning_a_plugin_on_publishes_one_event_and_off_publishes_none() {
+    let env = setup().await;
+    env.available("template").await;
+    let mom = env.sign_in("m_mom", true).await;
+    let (status, out) = env.turn_on(&mom, "template", "m_mom").await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(count_events(&env, "member.plugin.enabled").await, 1);
+    // Already on: nothing new. Turning off sends no `.disabled` event.
+    env.turn_on(&mom, "template", "m_mom").await;
+    assert_eq!(count_events(&env, "member.plugin.enabled").await, 1);
+    env.turn_off(&mom, "template", "m_mom", "keep").await;
+    assert_eq!(count_events(&env, "member.plugin.disabled").await, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugins_tasks_follow_its_switch_through_the_api() {
+    use fa_core::{DataClass, Subject, TaskId};
+    use fa_store::{Task, TaskState};
+    let env = setup().await;
+    env.available("template").await;
+    let mom = env.sign_in("m_mom", true).await;
+    env.turn_on(&mom, "template", "m_mom").await;
+    let now = chrono::DateTime::parse_from_rfc3339(NOW).unwrap();
+    let task = Task {
+        id: TaskId::parse("tsk_plug").unwrap(),
+        owner: Subject::parse("m_mom").unwrap(),
+        source: "template".into(),
+        source_ref: "r".into(),
+        occurrence: 1,
+        assignee: MemberId::parse("m_mom").unwrap(),
+        requester: None,
+        approver: None,
+        title: "From the plugin".into(),
+        public_title: None,
+        data_class: DataClass::Personal,
+        severity: "info".into(),
+        due: None,
+        anchor_due: None,
+        recurrence: None,
+        link: None,
+        state: TaskState::Open,
+        external_calendar_id: None,
+        reminded_at: None,
+        completed_at: None,
+        created_at: now,
+        updated_at: now,
+    };
+    env.store.tasks().insert(&task).await.unwrap();
+    let shown = |v: &Value| v["tasks"].as_array().unwrap().len();
+    let (_, v) = env.get(&mom, "/api/tasks?filter=upcoming&scope=mine").await;
+    let (_, w) = env.get(&mom, "/api/tasks?filter=today").await;
+    assert_eq!(shown(&v) + shown(&w), 1, "{v} {w}");
+    // Off, data kept: hidden. On again: back.
+    env.turn_off(&mom, "template", "m_mom", "keep").await;
+    let (_, v) = env.get(&mom, "/api/tasks?filter=upcoming&scope=mine").await;
+    let (_, w) = env.get(&mom, "/api/tasks?filter=today").await;
+    assert_eq!(shown(&v) + shown(&w), 0, "{v} {w}");
+    env.turn_on(&mom, "template", "m_mom").await;
+    assert!(env.store.tasks().get(&task.id).await.unwrap().is_some());
+    // Off and delete: gone for good, even after turning it on again.
+    env.turn_off(&mom, "template", "m_mom", "delete").await;
+    env.turn_on(&mom, "template", "m_mom").await;
+    assert!(env.store.tasks().get(&task.id).await.unwrap().is_none());
 }
