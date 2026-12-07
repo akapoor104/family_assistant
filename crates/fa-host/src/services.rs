@@ -180,7 +180,10 @@ impl bus::Host for State {
             payload,
         )
         .map_err(|_| WitError::Invalid("sensitive events are refused".into()))?;
-        self.env.observer.published(&event);
+        self.env.observer.publish(&event).await.map_err(|reason| {
+            tracing::error!(plugin = %self.plugin(), reason, "event was not accepted by the bus");
+            WitError::Failed("could not queue the event".into())
+        })?;
         Ok(id.to_string())
     }
 }

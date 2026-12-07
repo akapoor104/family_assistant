@@ -3,7 +3,7 @@
 //! behind `/api/stream`.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use fa_core::{Event, PluginId, Subject};
@@ -51,6 +51,8 @@ pub enum LiveEvent {
 
 struct LiveObserver {
     tx: broadcast::Sender<LiveEvent>,
+    /// The bus, attached once it exists (it is built over this host).
+    bus: Arc<OnceLock<fa_bus::Bus>>,
 }
 
 impl Observer for LiveObserver {
@@ -62,8 +64,20 @@ impl Observer for LiveObserver {
         });
     }
 
-    fn published(&self, _event: &Event) {
-        // Delivered by the bus once it exists (WP-2.4).
+    fn publish<'a>(
+        &'a self,
+        event: &'a Event,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
+        Box::pin(async move {
+            let Some(bus) = self.bus.get() else {
+                tracing::warn!(topic = %event.topic(), "event published before the bus started; dropped");
+                return Ok(());
+            };
+            bus.publish(event)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
     }
 }
 
@@ -72,6 +86,7 @@ impl Observer for LiveObserver {
 pub struct Plugins {
     registry: Registry,
     tx: broadcast::Sender<LiveEvent>,
+    bus: Arc<OnceLock<fa_bus::Bus>>,
 }
 
 impl std::fmt::Debug for Plugins {
@@ -85,19 +100,29 @@ impl Plugins {
     /// `<data_dir>/plugins/`.
     pub async fn open(store: Store, data_dir: &Path, timezone: &str) -> Result<Self, PluginsError> {
         let (tx, _) = broadcast::channel(256);
-        let observer = Arc::new(LiveObserver { tx: tx.clone() });
+        let bus = Arc::new(OnceLock::new());
+        let observer = Arc::new(LiveObserver {
+            tx: tx.clone(),
+            bus: Arc::clone(&bus),
+        });
         let runtime =
             Runtime::new(store, observer, Limits::default()).map_err(PluginsError::Runtime)?;
         let root = data_dir.join("plugins");
         std::fs::create_dir_all(&root)?;
         let registry = Registry::open(runtime, root, timezone).await?;
-        Ok(Self { registry, tx })
+        Ok(Self { registry, tx, bus })
     }
 
     /// The registry.
     #[must_use]
     pub fn registry(&self) -> &Registry {
         &self.registry
+    }
+
+    /// Routes events plugins publish into `bus`. Only the first call has an
+    /// effect; until then published events are dropped with a warning.
+    pub fn attach_bus(&self, bus: fa_bus::Bus) {
+        let _ = self.bus.set(bus);
     }
 
     /// Live updates for `/api/stream`.

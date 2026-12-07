@@ -64,7 +64,7 @@ pub(crate) fn plugins(state: &AppState) -> Result<&Plugins, ApiError> {
 }
 
 /// Whether the manifest's audience includes this member.
-fn audience_allows(manifest: &Manifest, member: &Member) -> bool {
+pub(crate) fn audience_allows(manifest: &Manifest, member: &Member) -> bool {
     match manifest.audience {
         Audience::Adults => member.role.is_adult(),
         Audience::Everyone | Audience::GuardianManaged => true,

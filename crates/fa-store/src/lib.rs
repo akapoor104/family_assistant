@@ -9,6 +9,7 @@
 //! plugins use ([`Records`]), WP-1.6 the plugin registry state
 //! ([`Plugins`]). Files and the audit log arrive in later packages.
 
+mod bus;
 mod crypto;
 mod error;
 mod files;
@@ -28,6 +29,7 @@ use std::time::Duration;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 
+pub use bus::{Bus, DeadLetter, Delivery, DeliveryState, ScheduleRow};
 pub use crypto::{MASTER_KEY_LEN, MasterKey};
 pub use error::StoreError;
 pub use files::{
@@ -158,6 +160,12 @@ impl Store {
         Plugins::new(&self.pool)
     }
 
+    /// The event queue and schedule state (`fa-bus` owns the logic).
+    #[must_use]
+    pub fn bus(&self) -> Bus<'_> {
+        Bus::new(&self.pool)
+    }
+
     /// Closes all connections.
     pub async fn close(&self) {
         self.pool.close().await;
@@ -203,6 +211,10 @@ mod tests {
         assert_eq!(
             names,
             [
+                "dead_letters",
+                "delivery_failures",
+                "event_deliveries",
+                "events",
                 "file_links",
                 "files",
                 "members",
@@ -211,6 +223,7 @@ mod tests {
                 "plugin_versions",
                 "plugins",
                 "records",
+                "schedules",
                 "secrets",
                 "sessions"
             ]

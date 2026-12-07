@@ -80,6 +80,18 @@ async fn main() -> anyhow::Result<()> {
     plugins.scan(&clock).await;
     let watcher = plugins.spawn_watcher(clock.clone());
 
+    // Events and schedules. Started after the first scan so the live
+    // manifests are known; the worker also resumes deliveries that were
+    // pending when the server last stopped.
+    let bus = fa_server::bus::build(
+        store.clone(),
+        plugins.registry().clone(),
+        settings.server.timezone,
+        clock.clone(),
+    );
+    plugins.attach_bus(bus.clone());
+    let bus_worker = bus.spawn();
+
     let state = AppState::new(store.clone(), settings.server.clone(), clock)?;
     state.set_plugins(plugins);
     let listener = tokio::net::TcpListener::bind(settings.listen)
@@ -100,6 +112,7 @@ async fn main() -> anyhow::Result<()> {
 
     sweeper.abort();
     watcher.abort();
+    bus_worker.abort();
     store.close().await;
     tracing::info!("stopped");
     Ok(())

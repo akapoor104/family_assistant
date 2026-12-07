@@ -1,7 +1,9 @@
 //! The WebAssembly runtime: loading plugins and calling them.
 
 use std::fmt;
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -57,8 +59,20 @@ impl Default for Limits {
 pub trait Observer: Send + Sync {
     /// A plugin wrote or deleted a record for `subject`.
     fn record_changed(&self, _plugin: &PluginId, _subject: &Subject) {}
-    /// A plugin published an event. Until the bus exists, nothing delivers it.
+    /// A plugin published an event. Fire-and-forget notification; the bus
+    /// takes the event through [`Observer::publish`].
     fn published(&self, _event: &Event) {}
+    /// Takes a published event into the bus. The plugin's `bus.publish` call
+    /// returns only after this, so an event the plugin was told about is
+    /// stored. An error makes `bus.publish` fail with `failed`. The default
+    /// accepts and drops the event, for tests and tools without a bus.
+    fn publish<'a>(
+        &'a self,
+        event: &'a Event,
+    ) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>> {
+        self.published(event);
+        Box::pin(std::future::ready(Ok(())))
+    }
 }
 
 /// An observer that ignores everything.
