@@ -1,0 +1,88 @@
+{
+  "format": "family-assistant/data-pack",
+  "pack": "home-maintenance-intervals",
+  "applies_to": "2027",
+  "source": [
+    { "title": "U.S. Department of Energy, Energy Saver: home heating, cooling, water heating and appliance maintenance pages", "url": "https://www.energy.gov/energysaver" },
+    { "title": "National Fire Protection Association: smoke alarm guidance", "url": "https://www.nfpa.org/education-and-research/home-fire-safety/smoke-alarms" },
+    { "title": "U.S. Fire Administration: home fire prevention guidance, including clothes dryers", "url": "https://www.usfa.fema.gov" },
+    { "title": "Carpet and Rug Institute: carpet care guidance", "url": "https://www.carpet-rug.org" }
+  ],
+  "prepared_on": "2026-12-07",
+  "reviewed_by": "m_unreviewed",
+  "reviewed_on": "0001-01-01",
+  "data": {
+    "review": {
+      "status": "unreviewed",
+      "note": "Drafted by a model from the named sources. No person has checked it yet. reviewed_by and reviewed_on hold placeholders (the data pack schema has no pending value); the plugin treats the sentinel reviewed_by m_unreviewed as unreviewed and says so on screen. An administrator checks every figure against the sources and the appliance manuals, then replaces reviewed_by and reviewed_on with their own member id and the date. The source links above are the sites' front pages; the reviewer pins the exact pages."
+    },
+    "seasons": {
+      "spring": "04-01",
+      "summer": "07-01",
+      "autumn": "10-01",
+      "winter": "01-01"
+    },
+    "items": [
+      {
+        "key": "hvac",
+        "name": "Heating and cooling system",
+        "tasks": [
+          { "key": "hvac_filter", "title": "Replace or clean the air filter", "every": { "count": 3, "unit": "months" }, "source": [0], "basis": "Energy Saver advises checking filters monthly and changing at least every three months. The filter label and the maker's manual come first." },
+          { "key": "hvac_cooling_check", "title": "Book a professional cooling check-up", "season": "spring", "source": [0], "basis": "Energy Saver recommends a yearly professional check before the cooling season." },
+          { "key": "hvac_heating_check", "title": "Book a professional heating check-up", "season": "autumn", "source": [0], "basis": "Energy Saver recommends a yearly professional check before the heating season." }
+        ]
+      },
+      {
+        "key": "room_ac",
+        "name": "Room or window air conditioner",
+        "tasks": [
+          { "key": "room_ac_filter", "title": "Clean the air conditioner filter", "every": { "count": 1, "unit": "months" }, "source": [0], "basis": "Energy Saver advises regular filter cleaning while the unit is in use; monthly is the conservative choice. Remove this task in the months the unit is stored." }
+        ]
+      },
+      {
+        "key": "water_heater",
+        "name": "Water heater",
+        "tasks": [
+          { "key": "water_heater_check", "title": "Check the water heater for leaks and test the pressure relief valve", "every": { "count": 12, "unit": "months" }, "source": [0], "basis": "Makers' manuals commonly ask for a yearly check. Follow your model's manual for flushing and valve testing." }
+        ]
+      },
+      {
+        "key": "smoke_alarms",
+        "name": "Smoke and carbon monoxide alarms",
+        "tasks": [
+          { "key": "alarms_test", "title": "Test every smoke and carbon monoxide alarm", "every": { "count": 1, "unit": "months" }, "source": [1], "basis": "NFPA advises testing alarms every month." },
+          { "key": "alarms_battery", "title": "Replace alarm batteries", "every": { "count": 12, "unit": "months" }, "source": [1], "basis": "NFPA advises changing batteries at least once a year unless the alarm has a sealed long-life battery. Alarms themselves are replaced as their label says (commonly 10 years)." }
+        ]
+      },
+      {
+        "key": "refrigerator",
+        "name": "Refrigerator",
+        "tasks": [
+          { "key": "fridge_coils", "title": "Clean the refrigerator coils and drip tray", "every": { "count": 6, "unit": "months" }, "source": [0], "basis": "Energy Saver advises cleaning condenser coils; makers commonly say every 6 to 12 months, so the shorter figure is used." },
+          { "key": "fridge_filter", "title": "Replace the refrigerator water filter", "every": { "count": 6, "unit": "months" }, "source": [], "basis": "Manufacturer figure for most models; check the model's manual. Remove this task if the fridge has no water filter." }
+        ]
+      },
+      {
+        "key": "dryer",
+        "name": "Clothes dryer",
+        "tasks": [
+          { "key": "dryer_vent", "title": "Clean the dryer vent and duct", "every": { "count": 12, "unit": "months" }, "source": [2], "basis": "Fire safety guidance advises cleaning the vent system at least once a year." }
+        ]
+      },
+      {
+        "key": "carpets",
+        "name": "Carpets and rugs",
+        "tasks": [
+          { "key": "carpet_clean", "title": "Deep clean the carpets", "every": { "count": 12, "unit": "months" }, "source": [3], "basis": "Carpet makers and the industry institute commonly advise a deep clean every 12 to 18 months; the shorter figure is used. Follow the carpet warranty." }
+        ]
+      },
+      {
+        "key": "drains",
+        "name": "Drains",
+        "tasks": [
+          { "key": "drain_flush", "title": "Flush the kitchen and bathroom drains and check for slow ones", "every": { "count": 3, "unit": "months" }, "source": [], "basis": "General household practice. No official figure was found, so the reviewer should keep, change or remove this entry." }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "name": "a normal action: add an item and a job, mark it done, see the history, remove it",
+  "ctx": { "viewer": "m_parent1", "subject": "h_home1", "role": "adult", "now": "2027-01-12T09:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "action", "name": "add_item", "payload": { "kind": "custom", "name": "Hallway air conditioner" },
+      "expect": {
+        "result": { "view": "item", "params": { "id": "i1" } },
+        "records": [ { "collection": "items", "id": "i1", "body": { "name": "Hallway air conditioner", "kind": "custom" } } ]
+      }
+    },
+    {
+      "call": "action", "name": "add_job", "payload": { "item": "i1", "title": "Clean the filter", "count": 1, "unit": "months", "season": "none", "first_due": "2027-01-10" },
+      "expect": {
+        "result": { "ok": true, "message": "Job added" },
+        "records": [ { "collection": "jobs", "id": "j2", "body": { "next_due": "2027-01-10", "last_done": null, "schedule": { "every": { "count": 1, "unit": "months" } } } } ],
+        "tasks": [ { "source_ref": "job:j2", "due": "2027-01-10", "recurrence": "every:1m" } ]
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "stat", "label": "Overdue", "value": 1, "status": "urgent" },
+          { "id": "j2", "title": "Clean the filter", "subtitle": "Hallway air conditioner · Overdue since 10 January", "status": "urgent" }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "mark_done", "payload": { "job": "j2", "note": "Rinsed and dried" },
+      "expect": {
+        "result": { "ok": true, "message": "Done. Next due 12 February" },
+        "records": [
+          { "collection": "jobs", "id": "j2", "data_class": "personal", "body": { "next_due": "2027-02-12", "last_done": "2027-01-12", "notified_due": null } },
+          { "collection": "history", "id": "h3", "data_class": "personal", "body": { "job": "j2", "item_name": "Hallway air conditioner", "title": "Clean the filter", "done_on": "2027-01-12", "note": "Rinsed and dried", "via": "manual" } }
+        ],
+        "tasks": [ { "source_ref": "job:j2", "due": "2027-02-12" } ],
+        "events": [ { "topic": "home.task.done", "data_class": "personal", "payload": { "item": "Hallway air conditioner", "task": "Clean the filter", "done_on": "2027-01-12" } } ]
+      }
+    },
+    {
+      "call": "render", "view": "history",
+      "expect": { "contains": [ { "date": "2027-01-12", "title": "Clean the filter (Hallway air conditioner)", "note": "Rinsed and dried", "done": true } ] }
+    },
+    {
+      "call": "render", "view": "item", "params": { "id": "i1" },
+      "ctx": { "mode": "senior" },
+      "expect": {
+        "contains": [
+          { "id": "j2", "note": "Every month · Last done 12 January" },
+          { "type": "button", "action": "mark_done" },
+          { "type": "button", "action": "remove_job", "hide_in": ["kid", "senior"] },
+          { "type": "form", "action": "add_job", "hide_in": ["kid", "senior"] }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "add_job", "payload": { "item": "i1", "title": "x", "count": 0, "unit": "months" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_job", "payload": { "item": "i1", "title": "x", "count": 2, "unit": "days" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_job", "payload": { "item": "i1", "title": "x", "season": "monsoon" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_job", "payload": { "item": "i1", "title": "x", "count": 1, "unit": "months", "first_due": "2027-02-30" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_job", "payload": { "item": "nope", "title": "x", "count": 1, "unit": "months" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "mark_done", "payload": { "job": "j99" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "mark_done", "payload": { "job": "../j2" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_job", "payload": { "item": "i1", "title": "Service before summer", "season": "spring" },
+      "expect": { "records": [ { "collection": "jobs", "id": "j4", "body": { "next_due": "2027-04-01", "schedule": { "season": "spring" } } } ] }
+    },
+    {
+      "call": "action", "name": "remove_job", "payload": { "job": "j2" },
+      "expect": { "result": { "ok": true, "view": "item" }, "absent_records": [ { "collection": "jobs", "id": "j2" } ] }
+    },
+    {
+      "call": "action", "name": "remove_item", "payload": { "item": "i1" },
+      "expect": {
+        "result": { "ok": true, "view": "home" },
+        "absent_records": [ { "collection": "items", "id": "i1" }, { "collection": "jobs", "id": "j4" } ]
+      }
+    }
+  ],
+  "expect": {
+    "records": [ { "collection": "history", "id": "h3", "body": { "title": "Clean the filter" } } ],
+    "record_count": 2
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "name": "first use: empty home, add a furnace from the data pack, look at it, bad input",
+  "ctx": { "viewer": "m_parent1", "subject": "h_home1", "role": "adult", "now": "2027-01-04T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "empty", "title": "Nothing here yet" },
+          { "type": "form", "action": "add_item", "hide_in": ["kid", "senior"] },
+          { "type": "callout", "kind": "disclaimer" }
+        ],
+        "not_contains": [ { "type": "stat" } ]
+      }
+    },
+    {
+      "call": "action", "name": "add_item", "payload": { "kind": "hvac", "name": "" },
+      "expect": {
+        "result": { "ok": true, "message": "Added", "view": "item", "params": { "id": "i1" } },
+        "records": [
+          { "collection": "items", "id": "i1", "data_class": "personal", "private": false, "body": { "name": "Heating and cooling system", "kind": "hvac", "added": "2027-01-04" } },
+          { "collection": "jobs", "id": "j2", "data_class": "personal", "body": { "item": "i1", "title": "Replace or clean the air filter", "next_due": "2027-04-04", "assignee": "m_parent1", "schedule": { "every": { "count": 3, "unit": "months" } } } },
+          { "collection": "jobs", "id": "j3", "body": { "title": "Book a professional cooling check-up", "next_due": "2027-04-01", "schedule": { "season": "spring" } } },
+          { "collection": "jobs", "id": "j4", "body": { "title": "Book a professional heating check-up", "next_due": "2027-10-01", "schedule": { "season": "autumn" } } }
+        ],
+        "tasks": [
+          { "source_ref": "job:j2", "title": "Replace or clean the air filter (Heating and cooling system)", "due": "2027-04-04", "recurrence": "every:3m", "data_class": "personal" },
+          { "source_ref": "job:j3", "due": "2027-04-01", "recurrence": "yearly" },
+          { "source_ref": "job:j4", "due": "2027-10-01", "recurrence": "yearly" }
+        ],
+        "events": []
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "stat", "label": "Overdue", "value": 0 },
+          { "id": "i1", "title": "Heating and cooling system", "subtitle": "3 jobs", "view": "item" }
+        ],
+        "not_contains": [ { "type": "empty", "title": "Nothing here yet" } ]
+      }
+    },
+    {
+      "call": "render", "view": "item", "params": { "id": "i1" },
+      "expect": {
+        "contains": [
+          { "id": "j2", "title": "Replace or clean the air filter", "subtitle": "Due 4 April", "note": "Every 3 months · Not done yet" },
+          { "id": "j3", "subtitle": "Due 1 April", "note": "Every spring · Not done yet" },
+          { "type": "form", "action": "add_job", "payload": { "item": "i1" } },
+          { "type": "button", "action": "remove_item", "style": "danger" }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "item", "params": { "id": "i99" },
+      "expect": { "contains": [ { "type": "empty", "title": "That is gone" } ] }
+    },
+    {
+      "call": "action", "name": "add_item", "payload": { "kind": "no_such_kind" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_item", "payload": { "kind": "custom", "name": "   " },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "no_such_action",
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_item", "payload": { "kind": "custom", "name": "Gutters" },
+      "ctx": { "viewer": "system", "role": "system" },
+      "expect": { "error": "invalid" }
+    }
+  ],
+  "expect": { "record_count": 5 }
+}

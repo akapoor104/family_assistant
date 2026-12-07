@@ -13,6 +13,7 @@ members = [
     "crates/fa-plugin-sdk",
     "crates/fa-cli",
     "plugins/_template",
+    "plugins/home-maintenance",
 ]
 
 [workspace.package]
