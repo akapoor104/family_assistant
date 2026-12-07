@@ -184,10 +184,18 @@ export async function listPlugins(): Promise<PluginInfo[]> {
 	return (await getJson<{ plugins: PluginInfo[] }>('/api/plugins')).plugins;
 }
 
-/** The URL of a plugin screen. */
-export function pluginHref(plugin: string, view: string, params?: Record<string, unknown>): string {
+/** The URL of a plugin screen; `subject` opens someone else's data (Family view). */
+export function pluginHref(
+	plugin: string,
+	view: string,
+	params?: Record<string, unknown>,
+	subject?: string
+): string {
 	const base = `/p/${encodeURIComponent(plugin)}/${encodeURIComponent(view)}`;
-	return params && Object.keys(params).length
-		? `${base}?params=${encodeURIComponent(JSON.stringify(params))}`
-		: base;
+	const query: string[] = [];
+	if (params && Object.keys(params).length) {
+		query.push(`params=${encodeURIComponent(JSON.stringify(params))}`);
+	}
+	if (subject) query.push(`subject=${encodeURIComponent(subject)}`);
+	return query.length ? `${base}?${query.join('&')}` : base;
 }

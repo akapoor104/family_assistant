@@ -10,10 +10,11 @@
 	import PluginAdmin from '#lib/components/PluginAdmin.svelte';
 	import SystemLink from '#lib/components/SystemLink.svelte';
 	import { mode } from '#lib/mode.svelte.ts';
+	import { wording } from '#lib/people.ts';
 	import type { Mode } from '#lib/modes.ts';
 
 	// Sections from ARCHITECTURE section 12; each arrives with its own work package.
-	const upcoming = ['Sharing', 'Budget', 'Backup'];
+	const upcoming = ['Budget', 'Backup'];
 
 	/** Applies the mode here at once, and tells the server so it follows the member. */
 	function pick(m: Mode) {
@@ -47,6 +48,18 @@
 	<Delegates />
 
 	<Enablement />
+
+	<section class="card" aria-labelledby="sharing-link-heading">
+		<h2 id="sharing-link-heading">{wording('Sharing', 'Who sees what')}</h2>
+		<p>
+			<a href="/settings/sharing">
+				{wording(
+					'Choose who sees each plugin, and see who looked at your data.',
+					'Choose who sees your things, and see who looked.'
+				)}
+			</a>
+		</p>
+	</section>
 
 	<PluginAdmin />
 

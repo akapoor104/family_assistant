@@ -34,6 +34,13 @@ describe('PluginScreen', () => {
 		expect(calls[0].path).toBe('/api/plugins/template/view/home?params=%7B%22tab%22%3A%22all%22%7D');
 	});
 
+	it('asks for another member\'s data with the subject', async () => {
+		const calls = fakeFetch({ 'GET /api/plugins/template/view/home': page(0) });
+		render(PluginScreen, { plugin: 'template', view: 'home', subject: 'm_ben' });
+		await screen.findByRole('heading', { name: 'Notes' });
+		expect(calls[0].path).toBe('/api/plugins/template/view/home?subject=m_ben');
+	});
+
 	it('shows the summary card when the viewer may see the summary only', async () => {
 		fakeFetch({
 			'GET /api/plugins/template/view/home': {
