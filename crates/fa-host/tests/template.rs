@@ -1,8 +1,6 @@
 //! The template plugin (`plugins/_template`) builds to a component, loads,
 //! and passes every scenario in its `tests/` folder.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 
 use fa_host::scenario::run_scenario;
@@ -10,41 +8,19 @@ use fa_host::{Limits, NoObserver, Runtime};
 use fa_store::{MasterKey, Store};
 use serde_json::Value;
 
-fn template_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/_template")
-}
-
-fn build_template() -> PathBuf {
-    let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fa-host-template");
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    let status = Command::new(cargo)
-        .args([
-            "build",
-            "--release",
-            "--locked",
-            "--target",
-            "wasm32-wasip2",
-        ])
-        .arg("--manifest-path")
-        .arg(template_dir().join("Cargo.toml"))
-        .arg("--target-dir")
-        .arg(&target)
-        .status()
-        .expect("run cargo");
-    assert!(status.success(), "building the template plugin failed");
-    target.join("wasm32-wasip2/release/fa_plugin_template.wasm")
-}
+mod common;
+use common::{template_dir, template_wasm};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn template_passes_its_scenarios() {
-    let wasm = build_template();
+    let wasm = template_wasm();
     let dir = tempfile::tempdir().unwrap();
     std::fs::copy(
         template_dir().join("manifest.toml"),
         dir.path().join("manifest.toml"),
     )
     .unwrap();
-    std::fs::copy(&wasm, dir.path().join("plugin.wasm")).unwrap();
+    std::fs::copy(wasm, dir.path().join("plugin.wasm")).unwrap();
 
     let store = Store::open_in_memory(&MasterKey::from_bytes([7; 32]))
         .await

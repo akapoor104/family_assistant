@@ -145,6 +145,16 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 87 | The plugin id `core` is refused in manifests | Core events carry `core` as their source |
 | 88 | The template plugin makes record ids from a counter record (`meta/counter`), since plugins have no clock beyond `ctx.now` and should be deterministic under test. Its decision table in `assets/` is an example only; the template does not call `decide` until rules land (WP-4.4) | Keeps the template's permissions to `store` and `log` |
 
+## Added 2026-12-06, during WP-1.6 (hot-swap)
+
+| # | Decision | Reason |
+|---|---|---|
+| 89 | Install state lives in four fa-store tables: `plugin_versions` (hash, manifest text, state), `plugins` (live and previous version, approved permission items, switch time), `plugin_snapshots` and `plugin_snapshot_records`. The host loads a version's manifest from the database, not from disk, and refuses a live version whose `plugin.wasm` hash changed | An edited manifest or swapped binary cannot widen what an admin approved |
+| 90 | A version needs approval when any of its permission items (services, data class, web hosts, decide kinds, peers) is not yet approved for that plugin; a first install always does. Approved items only grow, including across a rollback. A version not newer than the live one is refused (rollback is the way back), and a known version with different code is refused (give it a new version) | Matches ARCHITECTURE section 3 step 3; versions stay meaningful |
+| 91 | Each plugin has a read/write gate: calls hold it for reading, a switch or rollback for writing. A switch waits for running calls, snapshots the records under the old version's name, calls `migrate` for every subject with records, and switches in one transaction; if any `migrate` fails the snapshot is restored and the old version stays live. One rollback level is kept (the previous version and its snapshot); `records_lost` in the preview counts records created or changed since the switch | Calls never see a half-migrated plugin; rollback has an honest count |
+| 92 | The watcher polls the plugins folder (`Registry::watch`, interval chosen by the server) instead of using file-system notifications. Folders that fail to load are retried on each scan | No new dependency; dropping a folder is rare and a few seconds' delay is fine |
+| 93 | The fake Google provider in `fa-server/tests/google_login.rs` generates its RSA keys during setup instead of inside its request handlers | Under load (the wasm tests running in parallel) key generation inside a request exceeded the server's 10 s HTTP timeout and failed every sign-in test |
+
 ## Open items
 
 | Item | Needed by |

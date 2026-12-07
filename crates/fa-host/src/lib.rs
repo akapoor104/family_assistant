@@ -22,10 +22,15 @@
 mod bindings;
 mod call;
 mod ids;
+mod registry;
 mod runtime;
 pub mod scenario;
 mod services;
 mod state;
 
 pub use call::{CallContext, CallError, PluginErrorKind, Viewer};
+pub use registry::{
+    Active, Clock, InstallOutcome, PluginStatus, Registry, RegistryError, RollbackPreview,
+    VersionStatus,
+};
 pub use runtime::{Limits, LoadError, LoadedPlugin, MAX_WASM_BYTES, NoObserver, Observer, Runtime};

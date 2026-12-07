@@ -6,12 +6,14 @@
 //!
 //! WP-0.3 provided the base: members, sessions and encrypted secrets. WP-0.7
 //! added consistent snapshots for backups. WP-1.2 adds the record store
-//! plugins use ([`Records`]). Files and the audit log arrive in later packages.
+//! plugins use ([`Records`]), WP-1.6 the plugin registry state
+//! ([`Plugins`]). Files and the audit log arrive in later packages.
 
 mod crypto;
 mod error;
 mod filter;
 mod members;
+mod plugins;
 mod records;
 mod secrets;
 mod sessions;
@@ -29,6 +31,7 @@ pub use crypto::{MASTER_KEY_LEN, MasterKey};
 pub use error::StoreError;
 pub use filter::{Condition, DEFAULT_LIMIT, Dir, Filter, MAX_LIMIT, Op, OrderBy};
 pub use members::{Member, Members, NewMember};
+pub use plugins::{InstalledPlugin, PluginVersion, Plugins, Switch, VersionState};
 pub use records::{
     MAX_BODY_BYTES, MAX_RECORDS_PER_COLLECTION, PutOptions, RawRecord, Record, RecordScope,
     Records, Visibility,
@@ -126,6 +129,12 @@ impl Store {
         Records::new(&self.pool, &self.records)
     }
 
+    /// Installed plugin versions and hot-swap state.
+    #[must_use]
+    pub fn plugins(&self) -> Plugins<'_> {
+        Plugins::new(&self.pool)
+    }
+
     /// Closes all connections.
     pub async fn close(&self) {
         self.pool.close().await;
@@ -168,6 +177,18 @@ mod tests {
         .await
         .unwrap();
         let names: Vec<_> = tables.into_iter().map(|(n,)| n).collect();
-        assert_eq!(names, ["members", "records", "secrets", "sessions"]);
+        assert_eq!(
+            names,
+            [
+                "members",
+                "plugin_snapshot_records",
+                "plugin_snapshots",
+                "plugin_versions",
+                "plugins",
+                "records",
+                "secrets",
+                "sessions"
+            ]
+        );
     }
 }

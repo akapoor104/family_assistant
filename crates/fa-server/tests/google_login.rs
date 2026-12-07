@@ -266,6 +266,10 @@ fn write_web(dir: &Path) {
 }
 
 async fn env(options: Options) -> Env {
+    // Generate the keys before any request: done lazily inside the fake
+    // provider's handlers, a slow (loaded) machine can exceed the server's
+    // HTTP timeout and fail every sign-in waiting on them.
+    tokio::task::spawn_blocking(keys).await.unwrap();
     let idp = spawn_idp().await;
     let web = tempfile::tempdir().unwrap();
     write_web(web.path());
