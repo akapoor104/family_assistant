@@ -6,7 +6,10 @@
 //! subset: every key given must be present with an equal value; arrays must
 //! have the same length and match element by element. In this host `decide`
 //! and the other services that are not built yet answer `unavailable`, so
-//! scenarios also prove the plugin's fallbacks.
+//! scenarios also prove the plugin's fallbacks. The `tasks` service works
+//! (DECISIONS 86, 159): every member id the scenario mentions is created as an
+//! adult first, so `assignee` and `approver` can name them; households are
+//! not created, so a task for someone outside the subject becomes a request.
 
 use std::sync::{Arc, Mutex};
 
@@ -47,9 +50,9 @@ impl ScenarioOutcome {
     }
 }
 
-#[derive(Default)]
 struct Recorder {
     events: Mutex<Vec<Event>>,
+    tasks: fa_bus::Tasks,
 }
 
 impl Observer for Recorder {
@@ -57,6 +60,10 @@ impl Observer for Recorder {
         if let Ok(mut events) = self.events.lock() {
             events.push(event.clone());
         }
+    }
+
+    fn tasks(&self) -> Option<fa_bus::Tasks> {
+        Some(self.tasks.clone())
     }
 }
 
@@ -158,13 +165,38 @@ pub async fn run_scenario(
     let store = Store::open_in_memory(&MasterKey::from_bytes(key))
         .await
         .map_err(|e| ScenarioError::Host(e.to_string()))?;
-    let recorder = Arc::new(Recorder::default());
+    let timezone = scenario["ctx"]["timezone"]
+        .as_str()
+        .and_then(|z| z.parse::<chrono_tz::Tz>().ok())
+        .unwrap_or(chrono_tz::UTC);
+    let recorder = Arc::new(Recorder {
+        events: Mutex::default(),
+        tasks: fa_bus::Tasks::new(store.clone(), timezone),
+    });
     let runtime = runtime.fork(store.clone(), recorder.clone());
     let plugin_id = plugin.manifest().id.clone();
 
     let mut base: Map<String, Value> = serde_json::from_str(DEFAULT_CTX).unwrap_or_default();
     merge(&mut base, scenario.get("ctx"));
     let default_ctx = call_context(&base).map_err(ScenarioError::Invalid)?;
+
+    let mut ids = std::collections::BTreeSet::new();
+    member_ids(scenario, &mut ids);
+    for id in ids {
+        let new = fa_store::NewMember {
+            id,
+            name: "Scenario member".to_owned(),
+            role: Role::Adult,
+            mode: Mode::Standard,
+            birth_year: None,
+            email: None,
+        };
+        store
+            .members()
+            .insert(new, default_ctx.now)
+            .await
+            .map_err(|e| ScenarioError::Host(e.to_string()))?;
+    }
 
     for record in scenario["records"].as_array().into_iter().flatten() {
         seed(&store, &plugin_id, &default_ctx, record).await?;
@@ -224,6 +256,24 @@ pub async fn run_scenario(
     }
     store.close().await;
     Ok(ScenarioOutcome { name, failures })
+}
+
+/// Every member id that appears as a string anywhere in the scenario, and the
+/// default test member.
+fn member_ids(value: &Value, out: &mut std::collections::BTreeSet<MemberId>) {
+    match value {
+        Value::String(s) => {
+            if let Ok(id) = MemberId::parse(s.as_str()) {
+                out.insert(id);
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|v| member_ids(v, out)),
+        Value::Object(map) => map.values().for_each(|v| member_ids(v, out)),
+        _ => {}
+    }
+    if let Ok(id) = MemberId::parse("m_test") {
+        out.insert(id);
+    }
 }
 
 async fn seed(
@@ -459,12 +509,45 @@ async fn check_state(
             failures.push(format!("{label}: expected {n} records, found {count}"));
         }
     }
-    if let Some(tasks) = expect.get("tasks").and_then(Value::as_array)
-        && !tasks.is_empty()
-    {
-        failures.push(format!(
-            "{label}: task expectations need the tasks service, which this host does not have yet"
-        ));
+    for wanted in expect["tasks"].as_array().into_iter().flatten() {
+        let source_ref = wanted["source_ref"].as_str().unwrap_or_default();
+        let owner = match wanted["subject"].as_str() {
+            Some(s) => Subject::parse(s).map_err(|e| ScenarioError::Invalid(e.to_string()))?,
+            None => ctx.subject.clone(),
+        };
+        let mut wanted = wanted.clone();
+        if let Some(w) = wanted.as_object_mut() {
+            w.remove("subject");
+        }
+        let all = store
+            .tasks()
+            .query_source(
+                plugin.as_str(),
+                &owner,
+                &fa_store::Filter::from_json(&json!({ "limit": 1000 })).map_err(host)?,
+            )
+            .await
+            .map_err(host)?;
+        let any_state = wanted.get("state").is_some();
+        let found = all.iter().filter(|t| t.source_ref == source_ref).find(|t| {
+            let open = !matches!(
+                t.state,
+                fa_store::TaskState::Done | fa_store::TaskState::Declined
+            );
+            (any_state || open) && subset(&wanted, &t.schema_json())
+        });
+        if found.is_none() {
+            let have: Vec<Value> = all
+                .iter()
+                .filter(|t| t.source_ref == source_ref)
+                .map(fa_store::Task::schema_json)
+                .collect();
+            failures.push(format!(
+                "{label}: no open task {source_ref} matches {}\n  tasks with that ref: {}",
+                short(&wanted),
+                short(&Value::Array(have))
+            ));
+        }
     }
     Ok(())
 }

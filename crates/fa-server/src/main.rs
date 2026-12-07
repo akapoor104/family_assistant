@@ -106,8 +106,32 @@ async fn main() -> anyhow::Result<()> {
     )));
     let notify_worker = notifier.spawn();
 
+    // Tasks: plugins and the routes share one service, which publishes
+    // `task.*` events on the bus and sends reminders through the notifier
+    // (set before the ticker starts: only the first `set_reminders` counts).
+    let tasks = fa_bus::Tasks::new(store.clone(), settings.server.timezone);
+    tasks.attach_bus(bus.clone());
+    tasks.set_reminders(std::sync::Arc::new(fa_server::notify::TaskNotices(
+        notifier.clone(),
+    )));
+    plugins.attach_tasks(tasks.clone());
+    let reminder_ticker = {
+        let tasks = tasks.clone();
+        let clock = clock.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(60));
+            loop {
+                tick.tick().await;
+                if let Err(e) = tasks.remind_due(clock()).await {
+                    tracing::error!(error = %e, "task reminders failed");
+                }
+            }
+        })
+    };
+
     let state = AppState::new(store.clone(), settings.server.clone(), clock)?;
     state.set_notifier(notifier);
+    state.set_tasks(tasks);
     state.set_plugins(plugins);
     let listener = tokio::net::TcpListener::bind(settings.listen)
         .await
@@ -129,6 +153,7 @@ async fn main() -> anyhow::Result<()> {
     watcher.abort();
     bus_worker.abort();
     notify_worker.abort();
+    reminder_ticker.abort();
     store.close().await;
     tracing::info!("stopped");
     Ok(())

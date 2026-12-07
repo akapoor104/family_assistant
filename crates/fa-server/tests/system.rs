@@ -745,4 +745,25 @@ async fn suspension_alert_reaches_admins_inboxes_only() {
             "{id}"
         );
     }
+
+    // Integration of WP-2.5 with WP-2.6: a task reminder lands in the
+    // member's inbox under the outward title it was given, with its class.
+    use fa_bus::TaskReminders as _;
+    let reminders = fa_server::notify::TaskNotices(notifier.clone());
+    let adult = MemberId::parse("m_adult").unwrap();
+    reminders
+        .remind(&fa_bus::TaskReminder {
+            task_id: fa_core::TaskId::parse("tsk_01JEXAMPLE").unwrap(),
+            member: adult.clone(),
+            kind: fa_bus::ReminderKind::Due,
+            title: fa_bus::GENERIC_TITLE.into(),
+            data_class: fa_core::DataClass::Sensitive,
+            due: None,
+        })
+        .await;
+    let page = notifier.list(&adult, false, None, 10).await.unwrap();
+    assert_eq!(page.items.len(), 1);
+    assert_eq!(page.items[0].title, fa_bus::GENERIC_TITLE);
+    assert_eq!(page.items[0].data_class, fa_core::DataClass::Sensitive);
+    assert_eq!(page.items[0].source, "tasks");
 }

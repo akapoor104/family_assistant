@@ -87,3 +87,29 @@ pub(crate) async fn deliver_plugin_notice(
         }
     }
 }
+
+/// Task reminders (WP-2.5) through the notifier (WP-2.6). The reminder's title
+/// is already the outward one (a sensitive task's public title or the generic
+/// title), so it is also given as the vouched `public_title`; the data class
+/// is copied, so outside channels apply the same rules as to any item.
+#[derive(Clone)]
+pub struct TaskNotices(pub Notifier);
+
+impl fa_bus::TaskReminders for TaskNotices {
+    fn remind<'a>(&'a self, r: &'a fa_bus::TaskReminder) -> fa_bus::BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let body = match r.kind {
+                fa_bus::ReminderKind::Due => "This task is due.",
+                fa_bus::ReminderKind::Request => "Someone asked you to take this task.",
+                fa_bus::ReminderKind::ApprovalNeeded => "This task is waiting for your approval.",
+            };
+            let mut n =
+                Notification::core(Severity::ActionNeeded, r.title.clone(), body, r.data_class);
+            n.source = "tasks".into();
+            n.public_title = Some(r.title.clone());
+            if let Err(e) = self.0.notify(&r.member, &n).await {
+                tracing::warn!(error = %e, "could not send a task reminder");
+            }
+        })
+    }
+}

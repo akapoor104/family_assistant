@@ -31,6 +31,7 @@ mod relations;
 mod secrets;
 mod sessions;
 mod snapshot;
+mod tasks;
 mod time;
 
 use std::path::Path;
@@ -67,6 +68,7 @@ pub use relations::Relations;
 pub use secrets::Secrets;
 pub use sessions::{NewSession, Session, SessionToken, Sessions};
 pub use snapshot::{check_database, snapshot_database};
+pub use tasks::{Task, TaskState, Tasks};
 
 use crypto::FieldCipher;
 
@@ -79,6 +81,7 @@ pub struct Store {
     secrets: std::sync::Arc<FieldCipher>,
     records: std::sync::Arc<FieldCipher>,
     notify: std::sync::Arc<FieldCipher>,
+    tasks: std::sync::Arc<FieldCipher>,
     files: std::sync::Arc<files::Vault>,
 }
 
@@ -138,6 +141,7 @@ impl Store {
             secrets: std::sync::Arc::new(master_key.cipher("secrets")),
             records: std::sync::Arc::new(master_key.cipher("records")),
             notify: std::sync::Arc::new(master_key.cipher("notifications")),
+            tasks: std::sync::Arc::new(master_key.cipher("tasks")),
             files: std::sync::Arc::new(vault),
         })
     }
@@ -239,6 +243,12 @@ impl Store {
         Pins::new(&self.pool)
     }
 
+    /// Tasks (`fa-bus` owns the rules).
+    #[must_use]
+    pub fn tasks(&self) -> Tasks<'_> {
+        Tasks::new(&self.pool, &self.tasks)
+    }
+
     /// Closes all connections.
     pub async fn close(&self) {
         self.pool.close().await;
@@ -312,7 +322,8 @@ mod tests {
                 "records",
                 "schedules",
                 "secrets",
-                "sessions"
+                "sessions",
+                "tasks"
             ]
         );
     }

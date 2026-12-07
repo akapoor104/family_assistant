@@ -66,9 +66,15 @@ struct LiveObserver {
     health: Health,
     /// The notifier, attached once it exists.
     notifier: Arc<OnceLock<fa_notify::Notifier>>,
+    /// The tasks service behind `tasks.*`, attached by the server.
+    tasks: Arc<OnceLock<fa_bus::Tasks>>,
 }
 
 impl Observer for LiveObserver {
+    fn tasks(&self) -> Option<fa_bus::Tasks> {
+        self.tasks.get().cloned()
+    }
+
     fn is_suspended(&self, plugin: &PluginId) -> bool {
         self.health.is_suspended(plugin)
     }
@@ -127,6 +133,7 @@ pub struct Plugins {
     bus: Arc<OnceLock<fa_bus::Bus>>,
     health: Health,
     notifier: Arc<OnceLock<fa_notify::Notifier>>,
+    tasks: Arc<OnceLock<fa_bus::Tasks>>,
 }
 
 impl std::fmt::Debug for Plugins {
@@ -158,11 +165,13 @@ impl Plugins {
             .await
             .map_err(|e| PluginsError::Runtime(e.to_string()))?;
         let notifier = Arc::new(OnceLock::new());
+        let tasks = Arc::new(OnceLock::new());
         let observer = Arc::new(LiveObserver {
             tx: tx.clone(),
             bus: Arc::clone(&bus),
             health: health.clone(),
             notifier: Arc::clone(&notifier),
+            tasks: Arc::clone(&tasks),
         });
         let runtime =
             Runtime::new(store, observer, Limits::default()).map_err(PluginsError::Runtime)?;
@@ -175,6 +184,7 @@ impl Plugins {
             bus,
             health,
             notifier,
+            tasks,
         })
     }
 
@@ -199,6 +209,12 @@ impl Plugins {
     /// Plugs the admin notification in (see [`crate::health::AdminAlerts`]).
     pub fn set_admin_alerts(&self, alerts: Arc<dyn crate::health::AdminAlerts>) {
         self.health.set_admin_alerts(alerts);
+    }
+
+    /// Gives plugins the tasks service. Until then `tasks.*` answers
+    /// `unavailable`. Only the first call has an effect.
+    pub fn attach_tasks(&self, tasks: fa_bus::Tasks) {
+        let _ = self.tasks.set(tasks);
     }
 
     /// Routes events plugins publish into `bus`. Only the first call has an

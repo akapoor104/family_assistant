@@ -22,6 +22,8 @@ pub(crate) struct CallEnv {
     pub manifest: Arc<Manifest>,
     pub scope: RecordScope,
     pub now: Timestamp,
+    /// The signed-in member the call is for (`None` for the system).
+    pub actor: Option<fa_core::MemberId>,
     pub log_lines_left: u32,
 }
 

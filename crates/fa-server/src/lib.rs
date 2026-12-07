@@ -22,6 +22,7 @@
 //! WP-2.8 adds failure handling ([`health`]) and the System screen's routes
 //! (`/api/admin/system`, `/api/admin/dead-letters`, plugin resume).
 //! WP-2.6 adds notifications ([`notify`], `/api/notifications/*`).
+//! WP-2.5 adds tasks (`tasks_api`).
 
 mod api;
 mod auth;
@@ -48,6 +49,7 @@ pub mod plugins;
 mod rate_limit;
 mod session;
 mod system_api;
+mod tasks_api;
 mod web;
 
 use std::sync::Arc;
@@ -90,6 +92,8 @@ struct Inner {
     plugins: std::sync::OnceLock<plugins::Plugins>,
     /// The notifier, once started (`AppState::set_notifier`).
     notifier: std::sync::OnceLock<fa_notify::Notifier>,
+    /// The tasks service (`AppState::set_tasks`); a plain one until then.
+    tasks: std::sync::OnceLock<fa_bus::Tasks>,
 }
 
 impl AppState {
@@ -117,6 +121,7 @@ impl AppState {
                 secure_cookies,
                 plugins: std::sync::OnceLock::new(),
                 notifier: std::sync::OnceLock::new(),
+                tasks: std::sync::OnceLock::new(),
             }),
         })
     }
@@ -149,6 +154,23 @@ impl AppState {
     #[must_use]
     pub fn notifier(&self) -> Option<&fa_notify::Notifier> {
         self.inner.notifier.get()
+    }
+
+    /// Attaches the tasks service that also has the bus and reminders wired
+    /// (`main`). Only the first call, before the first use, has an effect.
+    pub fn set_tasks(&self, tasks: fa_bus::Tasks) {
+        let _ = self.inner.tasks.set(tasks);
+    }
+
+    /// The tasks service. Without `set_tasks` it has no bus and no reminders.
+    #[must_use]
+    pub fn tasks(&self) -> fa_bus::Tasks {
+        self.inner
+            .tasks
+            .get_or_init(|| {
+                fa_bus::Tasks::new(self.inner.store.clone(), self.inner.config.timezone)
+            })
+            .clone()
     }
 
     fn now(&self) -> fa_core::Timestamp {

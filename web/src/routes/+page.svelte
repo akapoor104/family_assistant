@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ApiError, explain, listPlugins, pluginHref, type PluginInfo } from '#lib/api.ts';
+	import TodayList from '#lib/components/TodayList.svelte';
 	import { mode } from '#lib/mode.svelte.ts';
 
 	let plugins: PluginInfo[] | null = $state(null);
@@ -34,6 +35,8 @@
 </svelte:head>
 
 <h1>Home</h1>
+
+<TodayList />
 
 <section class="card" aria-labelledby="cards-heading">
 	<h2 id="cards-heading">Your plugins</h2>

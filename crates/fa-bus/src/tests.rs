@@ -715,3 +715,5 @@ async fn the_worker_delivers_what_is_published() {
     worker.abort();
     assert_eq!(fakes.delivered.lock().unwrap().len(), 1);
 }
+
+mod tasks_tests;

@@ -280,6 +280,56 @@ components:
           properties:
             enabled: { type: boolean }
             time: { type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$" }
+    TaskView:
+      type: object
+      description: A task as the signed-in member sees it. A sensitive task's `title` is real only for its assignee and owner; everyone else gets its public title.
+      required: [id, title, state, due, recurrence, severity, data_class, source, assignee, approver, requester, mine, can_complete, can_approve, can_answer, can_edit]
+      properties:
+        id: { $ref: "common.schema.json#/$defs/task_id" }
+        title: { type: string }
+        state: { enum: [requested, open, awaiting_approval, done, declined] }
+        due: { type: [string, "null"], description: A date, or a timestamp with offset. }
+        recurrence: { type: [string, "null"] }
+        severity: { $ref: "common.schema.json#/$defs/severity" }
+        data_class: { $ref: "common.schema.json#/$defs/data_class" }
+        source: { type: string, description: The plugin id, or `core` for a plain task. }
+        assignee: { $ref: "#/components/schemas/NameRef" }
+        approver: { oneOf: [{ $ref: "#/components/schemas/NameRef" }, { type: "null" }] }
+        requester: { oneOf: [{ $ref: "#/components/schemas/NameRef" }, { type: "null" }] }
+        mine: { type: boolean, description: Assigned to the viewer. }
+        completed_at: { type: [string, "null"], format: date-time }
+        can_complete: { type: boolean }
+        can_approve: { type: boolean }
+        can_answer: { type: boolean, description: The viewer may accept or decline this request. }
+        can_edit: { type: boolean, description: A plain task the viewer made. }
+    TaskList:
+      type: object
+      required: [tasks]
+      properties:
+        tasks: { type: array, items: { $ref: "#/components/schemas/TaskView" } }
+    TodayList:
+      type: object
+      required: [today, approvals, requests, done_today, streak_days]
+      properties:
+        today: { type: array, items: { $ref: "#/components/schemas/TaskView" }, description: Open and due today or overdue, assigned to the viewer. }
+        approvals: { type: array, items: { $ref: "#/components/schemas/TaskView" }, description: Waiting for the viewer's approval. }
+        requests: { type: array, items: { $ref: "#/components/schemas/TaskView" }, description: Requests the viewer may accept or decline. }
+        done_today: { type: integer }
+        streak_days: { type: integer, description: Days in a row with a finished task, up to today or yesterday. }
+    NewTask:
+      type: object
+      description: A plain task. `data_class` defaults to `personal`; a sensitive task without `public_title` leaves the server under a generic title.
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        due: { type: string }
+        recurrence: { type: string, pattern: "^(daily|weekly|monthly|yearly|every:[1-9]\\d{0,2}[dwmy])$" }
+        assignee: { $ref: "common.schema.json#/$defs/member_id" }
+        approver: { $ref: "common.schema.json#/$defs/member_id" }
+        severity: { $ref: "common.schema.json#/$defs/severity" }
+        data_class: { $ref: "common.schema.json#/$defs/data_class" }
+        public_title: { type: string, minLength: 1, maxLength: 200 }
+      additionalProperties: false
 security:
   - session: []
 paths:
@@ -1208,3 +1258,102 @@ paths:
         "403": { description: "`guardian_only` (a child for themselves) or `adults_only` (a child of the household).", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { description: No such plugin or subject, not available to the family, or the viewer has no relation to the subject., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "409": { description: "`not_eligible`: scope, audience or the money rule forbids it for this subject.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/tasks:
+    get:
+      summary: The viewer's tasks
+      description: "`filter` is `today` (open, due today or overdue; default), `upcoming` (open with a later or no due, and tasks awaiting approval), `done` or `requests`. `scope` is `mine` (default), `children` (a guardian's children) or `created` (plain tasks the viewer made for someone else)."
+      parameters:
+        - { name: filter, in: query, schema: { enum: [today, upcoming, done, requests] } }
+        - { name: scope, in: query, schema: { enum: [mine, children, created] } }
+      responses:
+        "200": { description: The tasks., content: { application/json: { schema: { $ref: "#/components/schemas/TaskList" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    post:
+      summary: Make a plain task (no plugin)
+      description: Assigning it to someone outside the viewer's household makes it a request (`state` is `requested`) unless the viewer is the assignee's guardian. An approver must be the assignee, the viewer, the assignee's guardian or in the assignee's household.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NewTask" } } }
+      responses:
+        "201": { description: The task., content: { application/json: { schema: { $ref: "#/components/schemas/TaskView" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/tasks/today:
+    get:
+      summary: Home "Today" list
+      responses:
+        "200": { description: Today, approvals, requests and progress., content: { application/json: { schema: { $ref: "#/components/schemas/TodayList" } } } }
+  /api/tasks/{task}:
+    parameters:
+      - { name: task, in: path, required: true, schema: { type: string } }
+    get:
+      summary: One task
+      responses:
+        "200": { description: The task., content: { application/json: { schema: { $ref: "#/components/schemas/TaskView" } } } }
+        "404": { description: No such task, or the viewer may not see it., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    patch:
+      summary: Edit a plain task the viewer made
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { title: { type: string }, due: { type: [string, "null"] }, recurrence: { type: [string, "null"] }, public_title: { type: [string, "null"] } }, additionalProperties: false } } }
+      responses:
+        "200": { description: The task., content: { application/json: { schema: { $ref: "#/components/schemas/TaskView" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`forbidden`: not a plain task the viewer made.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not visible., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      summary: Delete a plain task the viewer made
+      responses:
+        "204": { description: Deleted. }
+        "403": { description: "`forbidden`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not visible., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/tasks/{task}/complete:
+    post:
+      summary: Finish a task (the assignee, or their guardian)
+      description: A task with an approver other than the assignee becomes `awaiting_approval`; a recurring one adds its next occurrence once it is done.
+      parameters:
+        - { name: task, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The task., content: { application/json: { schema: { $ref: "#/components/schemas/TaskView" } } } }
+        "403": { description: "`forbidden`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not visible., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`wrong_state`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/tasks/{task}/approve:
+    post:
+      summary: Confirm a task that is awaiting approval (the approver)
+      parameters:
+        - { name: task, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The task., content: { application/json: { schema: { $ref: "#/components/schemas/TaskView" } } } }
+        "403": { description: "`forbidden`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not visible., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`wrong_state`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/tasks/{task}/send-back:
+    post:
+      summary: Send a task back to its assignee (the approver)
+      parameters:
+        - { name: task, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The task, open again., content: { application/json: { schema: { $ref: "#/components/schemas/TaskView" } } } }
+        "403": { description: "`forbidden`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not visible., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`wrong_state`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/tasks/{task}/accept:
+    post:
+      summary: Accept a request (the assignee)
+      parameters:
+        - { name: task, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The task, open., content: { application/json: { schema: { $ref: "#/components/schemas/TaskView" } } } }
+        "403": { description: "`forbidden`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not visible., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`wrong_state`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/tasks/{task}/decline:
+    post:
+      summary: Decline a request (the assignee)
+      parameters:
+        - { name: task, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The task, declined., content: { application/json: { schema: { $ref: "#/components/schemas/TaskView" } } } }
+        "403": { description: "`forbidden`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not visible., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`wrong_state`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }

@@ -99,6 +99,11 @@ pub trait Observer: Send + Sync {
     ) -> Pin<Box<dyn Future<Output = Result<(), NoticeError>> + Send + 'a>> {
         Box::pin(std::future::ready(Err(NoticeError::Unavailable)))
     }
+    /// The tasks service behind `tasks.*` (WP-2.5). `None` makes the
+    /// service answer `unavailable`, as in a host without tasks.
+    fn tasks(&self) -> Option<fa_bus::Tasks> {
+        None
+    }
 }
 
 /// How urgent a plugin's notification is.
@@ -557,6 +562,10 @@ impl Runtime {
                 visibility: ctx.visibility,
             },
             now: ctx.now,
+            actor: match &ctx.viewer {
+                Viewer::Member { id, .. } => Some(id.clone()),
+                Viewer::System => None,
+            },
             log_lines_left: self.inner.limits.log_lines_per_call,
         };
         let mut store = wasmtime::Store::new(
