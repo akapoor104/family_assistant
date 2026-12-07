@@ -33,7 +33,14 @@ Rust toolchain is pinned in `rust-toolchain.toml` (rustup installs it automatica
 - Lint: `cargo clippy --workspace --all-targets -- -D warnings`
 - All of the above as CI runs them: `scripts/check.sh`
 
-Web, plugin and deploy commands are added by the packages that create them.
+Web (run in `web/`, Node 24; SvelteKit 3, so config lives in `vite.config.ts` and the library alias is `#lib/…` with explicit `.ts` extensions):
+
+- Install: `npm ci`
+- Type check: `npm run check`
+- Component tests: `npm test`
+- Static build into `web/build/` (SPA fallback `200.html`): `npm run build`
+
+Plugin and deploy commands are added by the packages that create them.
 
 ## When unsure
 
