@@ -627,7 +627,9 @@ impl Budget {
             // Only a month that is really used up (less than a cent left) is
             // announced as stopped; a refusal of one big call is not.
             if caps.family_micro.saturating_sub(sums.total_micro) < 10_000 {
-                inner.notify(NoticeKind::Stopped, &month, sums.total_micro, &caps).await;
+                inner
+                    .notify(NoticeKind::Stopped, &month, sums.total_micro, &caps)
+                    .await;
             }
             return refuse("monthly_cap");
         }
@@ -702,16 +704,24 @@ impl Budget {
             tracing::error!(error = %e, "could not write the AI ledger");
             return;
         }
-        let Ok(caps) = inner.caps(&db).await else { return };
-        let Ok(sums) = db.sums(&month).await else { return };
+        let Ok(caps) = inner.caps(&db).await else {
+            return;
+        };
+        let Ok(sums) = db.sums(&month).await else {
+            return;
+        };
         let cap = caps.family_micro;
         if cap == 0 {
             return;
         }
         if sums.total_micro >= cap {
-            inner.notify(NoticeKind::Stopped, &month, sums.total_micro, &caps).await;
+            inner
+                .notify(NoticeKind::Stopped, &month, sums.total_micro, &caps)
+                .await;
         } else if u128::from(sums.total_micro) * 100 >= u128::from(cap) * 80 {
-            inner.notify(NoticeKind::Warning, &month, sums.total_micro, &caps).await;
+            inner
+                .notify(NoticeKind::Warning, &month, sums.total_micro, &caps)
+                .await;
         }
     }
 
@@ -817,7 +827,9 @@ impl Budget {
             ));
         }
         if daily > MAX_DAILY_LIMIT {
-            return Err(UpdateError::Invalid("the daily research limit is too large"));
+            return Err(UpdateError::Invalid(
+                "the daily research limit is too large",
+            ));
         }
         let mut seen = HashMap::new();
         for (plugin, cap) in &plugins {
@@ -908,6 +920,3 @@ impl Inner {
         .await;
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -265,7 +265,14 @@ impl Ladder {
                 web_search: false,
             };
             match self
-                .hosted_gate(Step::Jev, plugin, CallKind::Classify, &text, declared, &shape)
+                .hosted_gate(
+                    Step::Jev,
+                    plugin,
+                    CallKind::Classify,
+                    &text,
+                    declared,
+                    &shape,
+                )
                 .await
             {
                 // An identical question was answered within the day.
@@ -473,7 +480,14 @@ impl Ladder {
             return Err(Skipped::Privacy);
         }
         let (clean, restore) = self.guard.redact(text);
-        let key = CacheKey::new(step, shape.provider, shape.model, kind, &clean, shape.options);
+        let key = CacheKey::new(
+            step,
+            shape.provider,
+            shape.model,
+            kind,
+            &clean,
+            shape.options,
+        );
         if let Some(cached) = self.budget.cache_get(&key).await {
             return Ok(Gated::Hit { cached, restore });
         }

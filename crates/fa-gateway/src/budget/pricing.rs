@@ -118,18 +118,25 @@ impl Pricing {
         let header: Header =
             serde_json::from_str(json).map_err(|e| PricingError::Parse(e.to_string()))?;
         if header.name.trim().is_empty() || header.currency != "USD" {
-            return Err(PricingError::Invalid("name and currency (USD) are required"));
+            return Err(PricingError::Invalid(
+                "name and currency (USD) are required",
+            ));
         }
         if header.checked_on.trim().is_empty() || header.sources.is_empty() {
             return Err(PricingError::Invalid("checked_on and sources are required"));
         }
-        if header.reviewer.as_deref().is_some_and(|r| r.trim().is_empty()) {
+        if header
+            .reviewer
+            .as_deref()
+            .is_some_and(|r| r.trim().is_empty())
+        {
             return Err(PricingError::Invalid("reviewer must be a name or null"));
         }
         for m in &header.models {
-            let tier_ok = m.long_prompt.as_ref().is_none_or(|t| {
-                nonneg(t.input_usd_per_mtok) && nonneg(t.output_usd_per_mtok)
-            });
+            let tier_ok = m
+                .long_prompt
+                .as_ref()
+                .is_none_or(|t| nonneg(t.input_usd_per_mtok) && nonneg(t.output_usd_per_mtok));
             if m.model.trim().is_empty()
                 || m.provider.trim().is_empty()
                 || !nonneg(m.input_usd_per_mtok)
@@ -137,7 +144,9 @@ impl Pricing {
                 || !m.web_search_usd_per_1000.is_none_or(nonneg)
                 || !tier_ok
             {
-                return Err(PricingError::Invalid("a model has a missing name or a bad price"));
+                return Err(PricingError::Invalid(
+                    "a model has a missing name or a bad price",
+                ));
             }
             if !m.source_url.starts_with("https://") || m.checked_on.trim().is_empty() {
                 return Err(PricingError::Invalid(
@@ -205,7 +214,8 @@ impl ModelPrice {
             _ => (self.input_usd_per_mtok, self.output_usd_per_mtok),
         };
         let search = self.web_search_usd_per_1000.unwrap_or(0.0) * 1000.0;
-        let micro = to_f(input_tokens) * inp + to_f(output_tokens) * out + f64::from(searches) * search;
+        let micro =
+            to_f(input_tokens) * inp + to_f(output_tokens) * out + f64::from(searches) * search;
         // Rounded up; a tiny epsilon keeps 0.1 * 10 from becoming 2.
         let rounded = (micro - 1e-6).ceil().max(0.0);
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -227,7 +237,10 @@ mod tests {
     #[test]
     fn the_embedded_pack_is_valid_unreviewed_and_has_its_sources() {
         let p = Pricing::embedded();
-        assert!(!p.is_reviewed(), "a pack is reviewed by a person, not shipped as such");
+        assert!(
+            !p.is_reviewed(),
+            "a pack is reviewed by a person, not shipped as such"
+        );
         let info = p.info();
         assert_eq!(info.checked_on, "2026-12-08");
         assert_eq!(
@@ -249,9 +262,13 @@ mod tests {
         let p = Pricing::embedded();
         let haiku = p.model("claude-haiku-5-5").unwrap();
         // $0.10 per million in, $0.50 per million out: 0.1 and 0.5 micro-dollars a token.
-        assert_eq!(haiku.cost_micro(1_000_000, 0, 0), 100_000);
+        assert_eq!(haiku.cost_micro(100_000, 0, 0), 10_000);
         assert_eq!(haiku.cost_micro(0, 1_000_000, 0), 500_000);
-        assert_eq!(haiku.cost_micro(1, 0, 0), 1, "a fraction of a micro-dollar rounds up");
+        assert_eq!(
+            haiku.cost_micro(1, 0, 0),
+            1,
+            "a fraction of a micro-dollar rounds up"
+        );
         assert_eq!(haiku.cost_micro(0, 0, 0), 0);
         // $10 per 1,000 searches is a cent each.
         assert_eq!(haiku.cost_micro(0, 0, 3), 30_000);
@@ -275,7 +292,13 @@ mod tests {
         assert!(Pricing::parse(&named).unwrap().is_reviewed());
         assert!(Pricing::parse(&ok.replace("\"reviewer\": null", "\"reviewer\": \" \"")).is_err());
         assert!(Pricing::parse(&ok.replace("0.042", "-1")).is_err());
-        assert!(Pricing::parse(&ok.replace("\"source_url\": \"https://typesafe", "\"source_url\": \"http://typesafe")).is_err());
+        assert!(
+            Pricing::parse(&ok.replace(
+                "\"source_url\": \"https://typesafe",
+                "\"source_url\": \"http://typesafe"
+            ))
+            .is_err()
+        );
         assert!(Pricing::parse("{}").is_err());
         assert!(Pricing::parse(&ok.replace("jev-latest", "claude-haiku-5-5")).is_err());
     }
