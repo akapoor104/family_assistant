@@ -155,6 +155,9 @@ async fn upload(
     match declared.as_deref() {
         None | Some("" | "application/octet-stream") => {}
         Some(t) if t == sniffed => {}
+        // Browsers declare `.json` files as `application/json`; the content
+        // is still judged as text and stored as `text/plain` (DECISIONS 470).
+        Some("application/json") if sniffed == "text/plain" => {}
         Some(_) => return Err(unsupported()),
     }
 
