@@ -1339,6 +1339,12 @@ dependencies = [
 [[package]]
 name = "fa-intake"
 version = "0.1.0"
+dependencies = [
+ "fa-contract",
+ "fa-core",
+ "serde_json",
+ "tokio",
+]
 
 [[package]]
 name = "fa-notify"
