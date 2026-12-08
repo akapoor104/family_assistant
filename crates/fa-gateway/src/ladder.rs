@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use fa_core::{DataClass, PluginId, Timestamp};
 
 use crate::Clock;
-use crate::budget::{Budget, CallKind, Step};
+use crate::budget::{Budget, CacheKey, Cached, CallKind, Estimate, Permit, Step};
 use crate::privacy::Guard;
 use crate::provider::{ChatRequest, ChatResponse, ChoiceRequest, Provider, ProviderError, Source};
 
@@ -258,11 +258,35 @@ impl Ladder {
             // must be one of them), so if redaction would change any of them
             // the step is skipped rather than sending them.
             let text = format!("{question}{SEP}{state}{SEP}{}", options.join("\n"));
+            let choices = options.join(&SEP.to_string());
+            let shape = Shape {
+                provider: jev.name(),
+                model: jev.model(),
+                options: &choices,
+                extra_chars: choices.chars().count(),
+                max_tokens: CHOICE_TOKENS,
+                web_search: false,
+            };
             match self
-                .hosted_gate(Step::Jev, plugin, CallKind::Classify, &text, declared)
+                .hosted_gate(
+                    Step::Jev,
+                    plugin,
+                    CallKind::Classify,
+                    &text,
+                    declared,
+                    &shape,
+                )
                 .await
             {
-                Ok((clean, _restore)) => {
+                // An identical question was answered within the day.
+                Ok(Gated::Hit { cached, .. }) => {
+                    if let Some(choice) = options.iter().find(|o| **o == cached.text) {
+                        return Ok(choice.clone());
+                    }
+                }
+                Ok(Gated::Go {
+                    clean, permit, key, ..
+                }) => {
                     // The answer is one of the plugin's own options: nothing to restore.
                     let mut parts = clean.splitn(3, SEP);
                     let (q, s, o) = (
@@ -287,7 +311,21 @@ impl Ladder {
                     match jev.choose(&hosted).await {
                         Ok(answer) => {
                             self.budget
-                                .record(Step::Jev, plugin, jev.model(), &answer.usage)
+                                .record(
+                                    Step::Jev,
+                                    plugin,
+                                    CallKind::Classify,
+                                    jev.model(),
+                                    &answer.usage,
+                                )
+                                .await;
+                            drop(permit);
+                            self.budget
+                                .cache_put(
+                                    &key,
+                                    CallKind::Classify,
+                                    &Cached::new(&answer.choice, &[]),
+                                )
                                 .await;
                             self.note(Which::Jev, true);
                             return Ok(answer.choice);
@@ -384,9 +422,42 @@ impl Ladder {
         let Some(cloud) = &self.providers.cloud else {
             return Err(Skipped::NotConfigured);
         };
-        let (hosted, restore) = self
-            .hosted_gate(Step::Cloud, plugin, kind, &request.user, declared)
-            .await?;
+        let options = format!(
+            "{}\u{1f}{}\u{1f}{}",
+            request.system.as_deref().unwrap_or(""),
+            request.max_tokens,
+            request.web_search
+        );
+        let shape = Shape {
+            provider: cloud.name(),
+            model: cloud.model(),
+            options: &options,
+            extra_chars: request.system.as_deref().map_or(0, |s| s.chars().count()),
+            max_tokens: request.max_tokens,
+            web_search: request.web_search,
+        };
+        let (hosted, restore, permit, key) = match self
+            .hosted_gate(Step::Cloud, plugin, kind, &request.user, declared, &shape)
+            .await?
+        {
+            Gated::Hit { cached, restore } => {
+                let mut sources = cached.sources();
+                for source in &mut sources {
+                    source.title = restore.apply(&source.title);
+                }
+                return Ok(ChatResponse {
+                    text: restore.apply(&cached.text),
+                    usage: crate::provider::Usage::default(),
+                    sources,
+                });
+            }
+            Gated::Go {
+                clean,
+                restore,
+                permit,
+                key,
+            } => (clean, restore, permit, key),
+        };
         let outgoing = ChatRequest {
             user: hosted,
             ..request.clone()
@@ -394,7 +465,12 @@ impl Ladder {
         match cloud.chat(&outgoing).await {
             Ok(mut answer) => {
                 self.budget
-                    .record(Step::Cloud, plugin, cloud.model(), &answer.usage)
+                    .record(Step::Cloud, plugin, kind, cloud.model(), &answer.usage)
+                    .await;
+                drop(permit);
+                // Cached as the provider said it, placeholders and all.
+                self.budget
+                    .cache_put(&key, kind, &Cached::new(&answer.text, &answer.sources))
                     .await;
                 self.note(Which::Cloud, true);
                 answer.text = restore.apply(&answer.text);
@@ -413,8 +489,8 @@ impl Ladder {
     }
 
     /// The checks before any hosted call: the guard's class and its answer,
-    /// then the budget, then redaction. Returns the redacted text and the way
-    /// back.
+    /// then redaction, then the cache (an identical request is answered
+    /// without a call, so it costs nothing), then the budget.
     async fn hosted_gate(
         &self,
         step: Step,
@@ -422,21 +498,88 @@ impl Ladder {
         kind: CallKind,
         text: &str,
         declared: DataClass,
-    ) -> Result<(String, crate::privacy::Restore), Skipped> {
+        shape: &Shape<'_>,
+    ) -> Result<Gated, Skipped> {
         self.guard.refresh().await;
         let class = self.guard.assess(text, declared);
         if class.is_sensitive() || !self.guard.allows_hosted(class) {
             return Err(Skipped::Privacy);
         }
-        self.budget
-            .check(step, plugin, kind)
+        // Redact, then check the redacted text again: fail closed.
+        let (clean, restore) = self
+            .guard
+            .redact_checked(text)
+            .map_err(|_| Skipped::Privacy)?;
+        let key = CacheKey::new(
+            step,
+            shape.provider,
+            shape.model,
+            kind,
+            &clean,
+            shape.options,
+        );
+        if let Some(cached) = self.budget.cache_get(&key).await {
+            return Ok(Gated::Hit { cached, restore });
+        }
+        let estimate = Estimate::for_chat(
+            shape.model,
+            clean.chars().count() + shape.extra_chars,
+            shape.max_tokens,
+            shape.web_search,
+        );
+        let permit = self
+            .budget
+            .check(step, plugin, kind, &estimate)
             .await
             .map_err(|r| Skipped::Budget(r.reason))?;
-        // Redact, then check the redacted text again: fail closed.
-        self.guard
-            .redact_checked(text)
-            .map_err(|_| Skipped::Privacy)
+        Ok(Gated::Go {
+            clean,
+            restore,
+            permit,
+            key,
+        })
     }
+
+    /// The models of the hosted steps that are configured.
+    #[must_use]
+    pub fn hosted_models(&self) -> Vec<(Step, String)> {
+        let mut out = Vec::new();
+        if let Some(p) = &self.providers.jev {
+            out.push((Step::Jev, p.model().to_owned()));
+        }
+        if let Some(p) = &self.providers.cloud {
+            out.push((Step::Cloud, p.model().to_owned()));
+        }
+        out
+    }
+}
+
+/// What the gate needs to know about the call it is guarding.
+struct Shape<'a> {
+    provider: &'a str,
+    model: &'a str,
+    /// Anything besides the prompt that changes the answer.
+    options: &'a str,
+    /// Characters sent besides the prompt (system prompt, option list).
+    extra_chars: usize,
+    max_tokens: u32,
+    web_search: bool,
+}
+
+/// The gate's answer.
+enum Gated {
+    /// An identical request was answered before.
+    Hit {
+        cached: Cached,
+        restore: crate::privacy::Restore,
+    },
+    /// Go ahead; the permit holds the reservation until it is dropped.
+    Go {
+        clean: String,
+        restore: crate::privacy::Restore,
+        permit: Permit,
+        key: CacheKey,
+    },
 }
 
 #[derive(Clone, Copy)]

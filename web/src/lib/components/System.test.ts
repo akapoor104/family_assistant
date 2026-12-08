@@ -70,6 +70,34 @@ describe('System', () => {
 		expect(screen.queryByRole('button', { name: /Resume/ })).toBeNull();
 	});
 
+	it('says what online AI spending is, or why it is off', async () => {
+		const on = {
+			...summary(false),
+			ai_spend: { state: 'ok', summary: '$6.00 of $20.00', pricing: 'reviewed', reason: null }
+		};
+		fakeFetch({
+			'GET /api/admin/system': { body: on },
+			'GET /api/admin/dead-letters': { body: { dead_letters: [] } }
+		});
+		const { unmount } = render(System);
+		expect(await screen.findByText(/\$6.00 of \$20.00 this month/)).toBeInTheDocument();
+		unmount();
+		const off = {
+			...summary(false),
+			ai_spend: { state: 'unavailable', reason: 'pricing_unreviewed', pricing: 'unreviewed' }
+		};
+		fakeFetch({
+			'GET /api/admin/system': { body: off },
+			'GET /api/admin/dead-letters': { body: { dead_letters: [] } }
+		});
+		render(System);
+		expect(await screen.findByText(/price list has not been reviewed/)).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'AI budget' })).toHaveAttribute(
+			'href',
+			'/settings/budget'
+		);
+	});
+
 	it('says the backup is unknown when the server does not know the folder', async () => {
 		const s = { ...summary(false), backup: { state: 'unknown' } };
 		fakeFetch({

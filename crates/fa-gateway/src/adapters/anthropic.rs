@@ -21,9 +21,9 @@ use crate::provider::{
 };
 
 /// How many times a paused turn is continued.
-const MAX_CONTINUATIONS: usize = 3;
+pub(crate) const MAX_CONTINUATIONS: usize = 3;
 /// Searches one request may use.
-const MAX_SEARCHES: u32 = 5;
+pub(crate) const MAX_SEARCHES: u32 = 5;
 const VERSION: &str = "2023-06-01";
 
 /// The Anthropic API.

@@ -1,0 +1,47 @@
+{
+  "name": "AI provider prices",
+  "currency": "USD",
+  "sources": [
+    "https://typesafe.ai/pricing",
+    "https://platform.claude.com/docs/en/about-claude/pricing",
+    "https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool"
+  ],
+  "checked_on": "2026-12-08",
+  "reviewer": null,
+  "reviewed_on": null,
+  "models": [
+    {
+      "provider": "jev",
+      "model": "jev-latest",
+      "input_usd_per_mtok": 0.042,
+      "output_usd_per_mtok": 0.0,
+      "source_url": "https://typesafe.ai/pricing",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "input_usd_per_mtok": 0.10,
+      "output_usd_per_mtok": 0.50,
+      "long_prompt": {
+        "over_input_tokens": 100000,
+        "input_usd_per_mtok": 0.50,
+        "output_usd_per_mtok": 2.50
+      },
+      "web_search_usd_per_1000": 10.0,
+      "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "web_search_source_url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "input_usd_per_mtok": 2.0,
+      "output_usd_per_mtok": 10.0,
+      "web_search_usd_per_1000": 10.0,
+      "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "web_search_source_url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool",
+      "checked_on": "2026-12-08"
+    }
+  ]
+}

@@ -251,6 +251,7 @@ fn local_only(url: &str) -> GatewayConfig {
         }),
         jev: None,
         cloud: None,
+        ..GatewayConfig::default()
     }
 }
 
@@ -311,6 +312,7 @@ async fn an_unconfigured_ladder_still_gives_the_plugin_a_result() {
         local: None,
         jev: None,
         cloud: None,
+        ..GatewayConfig::default()
     })
     .await;
     assert_eq!(env.act("classify").await, "error=unavailable");
@@ -340,6 +342,10 @@ async fn high_quality_goes_to_the_cloud_for_public_text_only() {
             model: "claude-haiku-5-5".into(),
         },
     });
+    // Hosted steps need a reviewed price list (WP-4.3).
+    let pack = include_str!("../../fa-gateway/data/pricing.json")
+        .replace("\"reviewer\": null", "\"reviewer\": \"Test Reviewer\"");
+    config.budget.pricing = fa_gateway::Pricing::parse(&pack).unwrap();
     let env = setup(config).await;
 
     // Public and high quality: the cloud answers.

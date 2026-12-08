@@ -35,7 +35,11 @@ use fa_store::{JobKind, Store};
 use thiserror::Error;
 
 pub use adapters::{Anthropic, Gemini, Jev, OpenAiCompatible, Secret};
-pub use budget::{Budget, CallKind, Refusal, Step};
+pub use budget::{
+    Budget, BudgetConfig, BudgetNotice, BudgetNotices, BudgetState, BudgetUpdate, CacheKey, Cached,
+    CallKind, Caps, Estimate, NoticeKind, Permit, Pricing, PricingError, Refusal, Report, Step,
+    UpdateError,
+};
 pub use jobs::{Delivery, Outcome, ResultSink};
 pub use ladder::{
     GenerateOptions, Generated, Ladder, LastCall, NoAnswer, Providers, Skipped, Status, StepStatus,
@@ -104,7 +108,7 @@ pub struct CloudConfig {
 }
 
 /// What the server configures. A step with `None` is off.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct GatewayConfig {
     /// Step 2.
     pub local: Option<Endpoint>,
@@ -112,6 +116,8 @@ pub struct GatewayConfig {
     pub jev: Option<Endpoint>,
     /// Step 4.
     pub cloud: Option<CloudConfig>,
+    /// Caps, time zone and prices for the budget (WP-4.3).
+    pub budget: BudgetConfig,
 }
 
 /// Timings.
@@ -196,7 +202,8 @@ impl std::fmt::Debug for Gateway {
 
 impl Gateway {
     /// Builds the adapters for the configured steps, with the privacy guard
-    /// reading the family's names from the store, and the stub budget.
+    /// reading the family's names from the store, and the real budget over
+    /// `store`.
     pub fn new(
         store: Store,
         clock: Clock,
@@ -257,11 +264,11 @@ impl Gateway {
             });
         let store_for_guard = store.clone();
         Ok(Self::with_providers(
-            store,
-            clock,
+            store.clone(),
+            clock.clone(),
             Providers { local, jev, cloud },
             Guard::with_store(store_for_guard),
-            Budget::new(),
+            Budget::with_store(store, clock, config.budget.clone()),
             tuning,
         ))
     }
@@ -293,6 +300,12 @@ impl Gateway {
     #[must_use]
     pub fn ladder(&self) -> &Ladder {
         &self.inner.ladder
+    }
+
+    /// The budget: ledger, caps and cache (WP-4.3).
+    #[must_use]
+    pub fn budget(&self) -> &Budget {
+        self.inner.ladder.budget()
     }
 
     /// Which steps are configured and how their last calls went.

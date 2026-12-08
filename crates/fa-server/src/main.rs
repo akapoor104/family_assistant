@@ -123,6 +123,12 @@ async fn main() -> anyhow::Result<()> {
     plugins.set_admin_alerts(std::sync::Arc::new(fa_server::health::NotifyAlerts(
         notifier.clone(),
     )));
+    // The 80% and 100% budget notices go to the admins through it.
+    gateway
+        .budget()
+        .set_notices(std::sync::Arc::new(fa_server::budget_api::BudgetAlerts(
+            notifier.clone(),
+        )));
     let notify_worker = notifier.spawn();
 
     // An overdue backup is an "action needed" alert, at most once a day. The

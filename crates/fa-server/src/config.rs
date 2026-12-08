@@ -29,6 +29,9 @@
 //! | `FA_CLOUD_PROVIDER` | `anthropic`, `openai` (any hosted OpenAI-compatible service) or `gemini` | `anthropic` |
 //! | `FA_CLOUD_MODEL` | Cloud model name; required for `openai` and `gemini` | `claude-haiku-5-5` for `anthropic` |
 //! | `FA_CLOUD_URL` | Cloud API root: tests, proxies and other OpenAI-compatible hosts | the provider's own |
+//! | `FA_AI_BUDGET_USD` | Default monthly cap for hosted AI, in dollars; an admin can change it on the AI budget screen | `20` |
+//! | `FA_AI_RESEARCH_USD` | Default research share of that cap, in dollars (not more than the cap) | `8` |
+//! | `FA_AI_PRICING_FILE` | A copy of the pricing pack (`crates/fa-gateway/data/pricing.json`) whose `reviewer` names the person who checked the prices; hosted steps stay off until the pack in use is reviewed | the built-in, unreviewed pack |
 //!
 //! Installed plugins live in `<FA_DATA_DIR>/plugins/` (DECISIONS 94).
 
@@ -284,7 +287,7 @@ impl Settings {
         };
 
         let smtp = smtp_from(&get)?;
-        let gateway = gateway_from(&get)?;
+        let gateway = gateway_from(&get, timezone)?;
         let mut google_endpoints = fa_google::GoogleEndpoints::default();
         for (name, slot) in [
             ("FA_GOOGLE_AUTH_URL", &mut google_endpoints.auth_url),
@@ -323,6 +326,7 @@ impl Settings {
 /// unless its settings are there; half a step is an error.
 fn gateway_from(
     get: &impl Fn(&str) -> Option<String>,
+    timezone: chrono_tz::Tz,
 ) -> Result<fa_gateway::GatewayConfig, ConfigError> {
     use fa_gateway::{CloudConfig, CloudKind, Endpoint, Secret};
     let url = |name: &'static str, value: String| -> Result<Url, ConfigError> {
@@ -423,7 +427,67 @@ fn gateway_from(
         }
     };
 
-    Ok(fa_gateway::GatewayConfig { local, jev, cloud })
+    let budget = budget_from(get, timezone)?;
+    Ok(fa_gateway::GatewayConfig {
+        local,
+        jev,
+        cloud,
+        budget,
+    })
+}
+
+/// The budget's defaults and prices (WP-4.3).
+fn budget_from(
+    get: &impl Fn(&str) -> Option<String>,
+    timezone: chrono_tz::Tz,
+) -> Result<fa_gateway::BudgetConfig, ConfigError> {
+    use fa_gateway::budget::{DEFAULT_FAMILY_CAP_MICRO, DEFAULT_RESEARCH_CAP_MICRO, MAX_CAP_MICRO};
+    let dollars = |name: &'static str, default: u64| -> Result<u64, ConfigError> {
+        let Some(text) = get(name) else {
+            return Ok(default);
+        };
+        let usd: f64 = text
+            .trim()
+            .parse()
+            .map_err(|_| ConfigError::Invalid(name, "must be a number of dollars".into()))?;
+        let micro = (usd * 1_000_000.0).round();
+        if !usd.is_finite() || micro < 0.0 || micro > MAX_CAP_MICRO as f64 {
+            return Err(ConfigError::Invalid(
+                name,
+                "must be between 0 and 10000".into(),
+            ));
+        }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        Ok(micro as u64)
+    };
+    let family = dollars("FA_AI_BUDGET_USD", DEFAULT_FAMILY_CAP_MICRO)?;
+    let research = dollars("FA_AI_RESEARCH_USD", DEFAULT_RESEARCH_CAP_MICRO.min(family))?;
+    if research > family {
+        return Err(ConfigError::Invalid(
+            "FA_AI_RESEARCH_USD",
+            "must not be more than FA_AI_BUDGET_USD".into(),
+        ));
+    }
+    let pricing = match get("FA_AI_PRICING_FILE") {
+        None => fa_gateway::Pricing::embedded(),
+        Some(path) => {
+            let text = std::fs::read_to_string(path.trim()).map_err(|e| {
+                ConfigError::Invalid(
+                    "FA_AI_PRICING_FILE",
+                    format!("cannot read it: {}", e.kind()),
+                )
+            })?;
+            fa_gateway::Pricing::parse(&text)
+                .map_err(|e| ConfigError::Invalid("FA_AI_PRICING_FILE", e.to_string()))?
+        }
+    };
+    Ok(fa_gateway::BudgetConfig {
+        timezone,
+        family_cap_micro: family,
+        research_cap_micro: research,
+        pricing,
+        ..fa_gateway::BudgetConfig::default()
+    })
 }
 
 fn smtp_from(
@@ -536,6 +600,44 @@ mod tests {
         let mut bad = v.clone();
         bad.push(("FA_SMTP_TLS", "maybe"));
         assert!(Settings::from_lookup(lookup(&bad)).is_err());
+    }
+
+    #[test]
+    fn the_ai_budget_has_defaults_and_checks_its_settings() {
+        let with = |extra: &[(&'static str, &'static str)]| {
+            let mut v = BASE.to_vec();
+            v.extend_from_slice(extra);
+            Settings::from_lookup(lookup(&v))
+        };
+        let b = with(&[("FA_TIMEZONE", "America/New_York")])
+            .unwrap()
+            .gateway
+            .budget;
+        assert_eq!(b.family_cap_micro, 20_000_000);
+        assert_eq!(b.research_cap_micro, 8_000_000);
+        assert_eq!(b.timezone, chrono_tz::America::New_York);
+        assert!(
+            !b.pricing.is_reviewed(),
+            "the built-in pack has no reviewer"
+        );
+
+        let b = with(&[("FA_AI_BUDGET_USD", "12.5"), ("FA_AI_RESEARCH_USD", "3")])
+            .unwrap()
+            .gateway
+            .budget;
+        assert_eq!(
+            (b.family_cap_micro, b.research_cap_micro),
+            (12_500_000, 3_000_000)
+        );
+        // A small budget lowers the research default with it.
+        let b = with(&[("FA_AI_BUDGET_USD", "5")]).unwrap().gateway.budget;
+        assert_eq!(b.research_cap_micro, 5_000_000);
+
+        assert!(with(&[("FA_AI_BUDGET_USD", "lots")]).is_err());
+        assert!(with(&[("FA_AI_BUDGET_USD", "-1")]).is_err());
+        assert!(with(&[("FA_AI_BUDGET_USD", "1000000")]).is_err());
+        assert!(with(&[("FA_AI_BUDGET_USD", "5"), ("FA_AI_RESEARCH_USD", "6")]).is_err());
+        assert!(with(&[("FA_AI_PRICING_FILE", "/nonexistent/pricing.json")]).is_err());
     }
 
     #[test]
