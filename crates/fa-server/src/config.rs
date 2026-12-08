@@ -710,6 +710,30 @@ mod tests {
     }
 
     #[test]
+    fn speech_is_off_without_a_url_and_takes_plain_http() {
+        let with = |extra: &[(&'static str, &'static str)]| {
+            let mut v = BASE.to_vec();
+            v.extend_from_slice(extra);
+            Settings::from_lookup(lookup(&v))
+        };
+        assert!(with(&[]).unwrap().server.speech.is_none());
+        // A model name alone changes nothing (the compose file always passes it).
+        let only_model = [("FA_SPEECH_MODEL", "small")];
+        assert!(with(&only_model).unwrap().server.speech.is_none());
+        let both = [
+            ("FA_SPEECH_URL", "http://speech:8000/v1"),
+            ("FA_SPEECH_MODEL", " Systran/faster-whisper-small "),
+        ];
+        let speech = with(&both).unwrap().server.speech.unwrap();
+        assert_eq!(speech.url.as_str(), "http://speech:8000/v1");
+        assert_eq!(speech.model.as_deref(), Some("Systran/faster-whisper-small"));
+        let url_only = with(&both[..1]).unwrap().server.speech.unwrap();
+        assert!(url_only.model.is_none());
+        assert!(with(&[("FA_SPEECH_URL", "ftp://x/v1")]).is_err());
+        assert!(with(&[("FA_SPEECH_URL", "not a url")]).is_err());
+    }
+
+    #[test]
     fn decision_steps_are_off_unless_configured() {
         let with = |extra: &[(&'static str, &'static str)]| {
             let mut v = BASE.to_vec();
