@@ -49,13 +49,13 @@ Wave 1 is the agreed first set: one plugin per family. Waves 2 and 3 are suggest
 ### `home-maintenance` (Home)
 - **For:** adults. **Scope:** household. **Data class:** personal.
 - **Does:** a list of home items (HVAC, fridge, carpets, drains), each with tasks on an interval or season. Ships a data pack of default intervals. Generates tasks, tracks completion history, publishes `home.task.due` and `home.task.done`.
-- **AI use:** none needed. Intake routing only.
+- **AI use:** none needed. Claims intake text that names a job and confirms a reminder (DECISIONS, WP-4.5).
 - **Why first:** simplest full path through store, schedules, tasks, notifications and summary. It is the reference plugin.
 
 ### `car-care` (Vehicles)
 - **For:** adults. **Scope:** household. **Data class:** personal.
 - **Does:** vehicles with mileage and dates; service rules by time or distance (tire rotation, oil, battery age, registration). Publishes `vehicle.service.due`, and `purchase.planned` when a part is due.
-- **AI use:** none needed.
+- **AI use:** none needed. Claims intake text about a vehicle and confirms a reminder, asking which car when several fit (DECISIONS, WP-4.5).
 
 ### `event-planner` (Lifestyle)
 - **For:** everyone; child via guardian. **Scope:** member or household, chosen per plan. **Data class:** personal.

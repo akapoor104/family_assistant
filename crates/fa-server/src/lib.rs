@@ -44,6 +44,7 @@ mod error;
 mod files_api;
 pub mod google;
 pub mod health;
+mod intake_api;
 pub mod keyfile;
 pub mod notify;
 mod notify_api;
