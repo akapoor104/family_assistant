@@ -22,7 +22,7 @@ and can ask for public ideas or an itinerary. Built like
 ## Events
 
 ```
-event.birthday.upcoming  { person: "p_1", date, days_ahead, plan, age_turning? }
+event.birthday.upcoming  { person: "p_1", date, days_ahead, plan, turning? }
 event.trip.planned       { plan, destination, start, end?, travel_mode }
 ```
 

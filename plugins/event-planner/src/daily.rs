@@ -72,7 +72,7 @@ fn daily(cx: &Ctx) -> Result<()> {
 
 /// The payload of `event.birthday.upcoming` when the birthday is inside its
 /// lead time (today counts): the plan's own `p_` reference, never a name
-/// (DECISIONS 463). `age_turning` is left out when no birth year is known.
+/// (DECISIONS 463). `turning` is left out when no birth year is known.
 pub fn birthday_payload(plan: &Plan, today: &str) -> Option<Value> {
     if plan.kind != Kind::Birthday || plan.person_ref.is_empty() {
         return None;
@@ -88,7 +88,7 @@ pub fn birthday_payload(plan: &Plan, today: &str) -> Option<Value> {
         "plan": plan.id,
     });
     if let Some(age) = plan.age_turning() {
-        payload["age_turning"] = json!(age);
+        payload["turning"] = json!(age);
     }
     Some(payload)
 }
@@ -171,7 +171,7 @@ mod tests {
         assert_eq!(
             payload,
             json!({
-                "person": "p_1", "date": "2027-03-03", "age_turning": 11,
+                "person": "p_1", "date": "2027-03-03", "turning": 11,
                 "days_ahead": 11, "plan": "pl1",
             })
         );
@@ -196,7 +196,7 @@ mod tests {
         let mut p = sample();
         p.birth_year = None;
         let payload = birthday_payload(&p, "2027-02-20").unwrap();
-        assert!(payload.get("age_turning").is_none());
+        assert!(payload.get("turning").is_none());
     }
 
     #[test]

@@ -101,7 +101,7 @@ Plugins interoperate by publishing and subscribing to these topics. Payloads car
 
 | Topic | Published by | Typical subscribers | Payload (personal class unless noted) |
 |---|---|---|---|
-| `event.birthday.upcoming` | event-planner | shopper | `person` (the plan's own `p_` reference, never a name), `date`, `age_turning` (only when a birth year is known), `days_ahead`, `plan` |
+| `event.birthday.upcoming` | event-planner | shopper | `person` (the plan's own `p_` reference, never a name), `date`, `turning` (only when a birth year is known), `days_ahead`, `plan` |
 | `event.trip.planned` | event-planner | shopper, savings-goals, car-care | `plan`, `destination`, `start`, `end` (when set), `travel_mode` (`car`, `plane`, `train`, `bus`, `boat`, `other` or `unknown`) |
 | `purchase.planned` | shopper, car-care, home-maintenance | spend-bills, savings-goals | item, category, estimate band, needed by |
 | `purchase.made` | shopper | spend-bills, warranty | item, category, date |

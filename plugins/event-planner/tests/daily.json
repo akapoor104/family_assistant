@@ -18,7 +18,7 @@
       "call": "handle_event", "event": { "topic": "schedule.event-planner.daily", "payload": { "schedule": "daily" } },
       "ctx": { "now": "2027-02-10T07:00:00-08:00" },
       "expect": {
-        "events": [ { "topic": "event.birthday.upcoming", "data_class": "personal", "payload": { "person": "p_1", "date": "2027-03-03", "age_turning": 11, "days_ahead": 21, "plan": "pl1" } } ],
+        "events": [ { "topic": "event.birthday.upcoming", "data_class": "personal", "payload": { "person": "p_1", "date": "2027-03-03", "turning": 11, "days_ahead": 21, "plan": "pl1" } } ],
         "records": [ { "collection": "plans", "id": "pl1", "body": { "notified_for": "2027-03-03" } } ]
       }
     },
@@ -43,7 +43,7 @@
     {
       "call": "handle_event", "event": { "topic": "schedule.event-planner.daily", "payload": { "schedule": "daily" } },
       "ctx": { "now": "2028-02-11T07:00:00-08:00" },
-      "expect": { "events": [ { "topic": "event.birthday.upcoming", "payload": { "person": "p_1", "date": "2028-03-03", "age_turning": 12, "days_ahead": 21, "plan": "pl1" } } ] }
+      "expect": { "events": [ { "topic": "event.birthday.upcoming", "payload": { "person": "p_1", "date": "2028-03-03", "turning": 12, "days_ahead": 21, "plan": "pl1" } } ] }
     },
     {
       "call": "handle_event", "event": { "topic": "something.else", "payload": {} },
