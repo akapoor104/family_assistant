@@ -1,0 +1,90 @@
+{
+  "name": "a normal action: add a vehicle, mark the tire rotation done, add a custom service, remove things, check history",
+  "ctx": { "viewer": "m_parent1", "subject": "h_home1", "role": "adult", "now": "2027-02-10T09:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "action", "name": "add_vehicle", "payload": { "name": "Family car", "unit": "km", "odometer": 40000, "read_on": "2027-02-10" },
+      "expect": {
+        "result": { "ok": true, "view": "vehicle", "params": { "id": "v1" } },
+        "records": [ { "collection": "vehicles", "id": "v1", "body": { "name": "Family car", "unit": "km" } } ]
+      }
+    },
+    {
+      "call": "action", "name": "mark_done", "payload": { "service": "s3", "note": "Front to back" },
+      "expect": {
+        "result": { "ok": true, "message": "Done. Next due 10 February" },
+        "records": [
+          { "collection": "services", "id": "s3", "data_class": "personal", "body": { "last_done": "2027-02-10", "base_date": "2027-02-10", "base_odo": 40000, "next_due": "2028-02-10", "notified_due": null } },
+          { "collection": "history", "id": "h7", "data_class": "personal", "body": { "vehicle": "v1", "vehicle_name": "Family car", "service": "s3", "title": "Rotate the tires", "done_on": "2027-02-10", "note": "Front to back", "via": "manual" } }
+        ],
+        "tasks": [ { "source_ref": "service:s3", "due": "2028-02-10" } ],
+        "events": [ { "topic": "vehicle.service.done", "data_class": "personal", "payload": { "vehicle": "v1", "service": "tire_rotation", "done_on": "2027-02-10" } } ]
+      }
+    },
+    {
+      "call": "render", "view": "history",
+      "expect": { "contains": [ { "date": "2027-02-10", "title": "Rotate the tires (Family car)", "note": "Front to back", "done": true } ] }
+    },
+    {
+      "call": "render", "view": "vehicle", "params": { "id": "v1" },
+      "expect": {
+        "contains": [
+          { "id": "s3", "note": "Every year or every 8000 on the odometer · Last done 10 February" },
+          { "type": "button", "action": "remove_service", "hide_in": ["kid", "senior"] }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "add_service", "payload": { "vehicle": "v1", "title": "Check the coolant", "months": 3 },
+      "expect": {
+        "result": { "ok": true, "message": "Service added", "view": "vehicle", "params": { "id": "v1" } },
+        "records": [ { "collection": "services", "id": "s8", "body": { "key": "custom", "title": "Check the coolant", "months": 3, "next_due": "2027-05-10", "assignee": "m_parent1" } } ],
+        "tasks": [ { "source_ref": "service:s8", "due": "2027-05-10", "recurrence": "every:3m" } ]
+      }
+    },
+    {
+      "call": "action", "name": "add_service", "payload": { "vehicle": "v1", "title": "Nothing set" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_service", "payload": { "vehicle": "v1", "title": "Wiper blades", "months": 0 },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_service", "payload": { "vehicle": "v1", "title": "Wiper blades", "months": 200 },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_service", "payload": { "vehicle": "v9", "title": "Wiper blades", "months": 6 },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "remove_service", "payload": { "service": "s8" },
+      "expect": { "result": { "ok": true, "view": "vehicle", "params": { "id": "v1" } }, "absent_records": [ { "collection": "services", "id": "s8" } ] }
+    },
+    {
+      "call": "action", "name": "update_vehicle", "payload": { "vehicle": "v1", "name": "Family car", "battery_installed": "2025-03-01", "purchased": "" },
+      "expect": {
+        "result": { "ok": true },
+        "records": [ { "collection": "vehicles", "id": "v1", "body": { "battery_installed": "2025-03-01", "purchased": null } } ],
+        "tasks": [ { "source_ref": "service:s5", "due": "2029-03-01" } ]
+      }
+    },
+    {
+      "call": "action", "name": "mark_done", "payload": { "service": "s5" },
+      "expect": {
+        "records": [ { "collection": "vehicles", "id": "v1", "body": { "battery_installed": "2027-02-10" } }, { "collection": "services", "id": "s5", "body": { "next_due": "2031-02-10" } } ]
+      }
+    },
+    {
+      "call": "action", "name": "remove_vehicle", "payload": { "vehicle": "v1" },
+      "expect": {
+        "result": { "ok": true, "view": "home" },
+        "absent_records": [ { "collection": "vehicles", "id": "v1" }, { "collection": "services", "id": "s2" } ]
+      }
+    }
+  ],
+  "expect": {
+    "records": [ { "collection": "history", "id": "h7", "body": { "title": "Rotate the tires" } } ]
+  }
+}

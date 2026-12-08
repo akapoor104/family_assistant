@@ -1,0 +1,78 @@
+{
+  "name": "the summary and the report: counts and dates only, no vehicle or service names",
+  "ctx": {
+    "viewer": "m_parent1",
+    "subject": "h_home1",
+    "role": "adult",
+    "now": "2027-03-10T09:00:00-08:00",
+    "timezone": "America/Los_Angeles"
+  },
+  "records": [
+    { "collection": "vehicles", "id": "v1", "body": { "name": "Secret Garage Car", "unit": "km", "odometer": 50000, "read_on": "2027-03-01", "first_odometer": 40000, "first_on": "2026-01-01", "purchased": null, "battery_installed": null, "registration_expiry": null } },
+    { "collection": "services", "id": "s2", "body": { "vehicle": "v1", "key": "oil_change", "title": "Change the engine oil and filter", "months": 6, "distance": null, "anchor": null, "part": null, "base_date": "2026-09-01", "base_odo": null, "last_done": null, "next_due": "2027-03-01", "notified_due": null, "assignee": "m_parent1" } },
+    { "collection": "services", "id": "s3", "body": { "vehicle": "v1", "key": "tire_rotation", "title": "Rotate the tires", "months": 12, "distance": null, "anchor": null, "part": null, "base_date": "2026-03-05", "base_odo": null, "last_done": null, "next_due": "2027-03-05", "notified_due": null, "assignee": "m_parent1" } },
+    { "collection": "services", "id": "s4", "body": { "vehicle": "v1", "key": "brake_check", "title": "Have the brakes and tires inspected", "months": 12, "distance": null, "anchor": null, "part": null, "base_date": "2026-09-01", "base_odo": null, "last_done": null, "next_due": "2027-09-01", "notified_due": null, "assignee": "m_parent1" } },
+    { "collection": "history", "id": "h5", "body": { "vehicle": "v1", "vehicle_name": "Secret Garage Car", "service": "s2", "title": "Change the engine oil and filter", "done_on": "2027-02-01", "note": "", "via": "manual" } },
+    { "collection": "history", "id": "h6", "body": { "vehicle": "v1", "vehicle_name": "Secret Garage Car", "service": "s3", "title": "Rotate the tires", "done_on": "2027-03-02", "note": "", "via": "manual" } }
+  ],
+  "steps": [
+    {
+      "call": "summary",
+      "expect": {
+        "result": {
+          "status": "attention",
+          "headline": "2 vehicle services are overdue",
+          "metrics": [ { "label": "Overdue", "value": "2" }, { "label": "Next due", "value": "1 March" } ]
+        }
+      }
+    },
+    {
+      "call": "summary",
+      "ctx": { "subject": "h_home9" },
+      "expect": {
+        "result": {
+          "status": "none",
+          "headline": "No vehicle services set up",
+          "metrics": [ { "label": "Overdue", "value": "0" } ]
+        }
+      }
+    },
+    {
+      "call": "report",
+      "period": "2027-03",
+      "expect": {
+        "result": {
+          "period": "2027-03",
+          "title": "Car care",
+          "highlights": [ "1 vehicle services were done" ],
+          "numbers": [ { "label": "Services done", "value": "1" }, { "label": "Services overdue now", "value": "2" } ],
+          "next_steps": [ "Do: Change the engine oil and filter", "Do: Rotate the tires" ]
+        }
+      }
+    },
+    {
+      "call": "report",
+      "period": "2027",
+      "expect": {
+        "result": {
+          "numbers": [ { "label": "Services done", "value": "2" }, { "label": "Services overdue now", "value": "2" } ]
+        }
+      }
+    },
+    {
+      "call": "report",
+      "period": "2027-Q4",
+      "expect": {
+        "result": {
+          "highlights": [],
+          "numbers": [ { "label": "Services done", "value": "0" }, { "label": "Services overdue now", "value": "2" } ]
+        }
+      }
+    },
+    {
+      "call": "report",
+      "period": "soon",
+      "expect": { "error": "invalid" }
+    }
+  ]
+}

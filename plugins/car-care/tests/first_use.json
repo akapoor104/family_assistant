@@ -1,0 +1,108 @@
+{
+  "name": "first use: no vehicles, add a family car from the data pack, look at it, bad input",
+  "ctx": { "viewer": "m_parent1", "subject": "h_home1", "role": "adult", "now": "2027-01-04T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "empty", "title": "Nothing here yet" },
+          { "type": "form", "action": "add_vehicle", "hide_in": ["kid", "senior"] },
+          { "type": "callout", "kind": "disclaimer" }
+        ],
+        "not_contains": [ { "type": "stat" } ]
+      }
+    },
+    {
+      "call": "action", "name": "add_vehicle", "payload": { "name": "Family car", "unit": "km", "odometer": 40000, "read_on": "", "battery_installed": "", "registration_expiry": "2027-08-31" },
+      "expect": {
+        "result": { "ok": true, "message": "Added", "view": "vehicle", "params": { "id": "v1" } },
+        "records": [
+          { "collection": "vehicles", "id": "v1", "data_class": "personal", "private": false, "body": { "name": "Family car", "unit": "km", "odometer": 40000, "read_on": "2027-01-04", "first_odometer": 40000, "registration_expiry": "2027-08-31" } },
+          { "collection": "services", "id": "s2", "data_class": "personal", "body": { "key": "oil_change", "title": "Change the engine oil and filter", "months": 6, "distance": 8000, "base_odo": 40000, "next_due": "2027-07-04", "assignee": "m_parent1" } },
+          { "collection": "services", "id": "s3", "body": { "key": "tire_rotation", "next_due": "2028-01-04" } },
+          { "collection": "services", "id": "s5", "body": { "key": "battery_check", "next_due": null, "part": { "item": "car battery", "category": "car-part" } } },
+          { "collection": "services", "id": "s6", "body": { "key": "registration_renewal", "next_due": "2027-08-31" } }
+        ],
+        "tasks": [
+          { "source_ref": "service:s2", "due": "2027-07-04", "data_class": "personal" },
+          { "source_ref": "service:s6", "due": "2027-08-31" }
+        ],
+        "events": []
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "stat", "label": "Overdue", "value": 0 },
+          { "id": "v1", "title": "Family car", "subtitle": "5 services", "view": "vehicle" }
+        ],
+        "not_contains": [ { "type": "empty", "title": "Nothing here yet" } ]
+      }
+    },
+    {
+      "call": "render", "view": "vehicle", "params": { "id": "v1" },
+      "expect": {
+        "contains": [
+          { "type": "stat", "label": "Odometer", "value": "40000 km" },
+          { "type": "form", "action": "update_odometer", "payload": { "vehicle": "v1" } },
+          { "id": "s2", "title": "Change the engine oil and filter", "subtitle": "Due 4 July", "note": "Every 6 months or every 8000 on the odometer · Not done yet" },
+          { "id": "s5", "subtitle": "Set a date or add a reading to plan this" },
+          { "type": "form", "action": "mark_done", "payload": { "service": "s6" } },
+          { "type": "button", "action": "remove_service", "hide_in": ["kid", "senior"] },
+          { "type": "form", "action": "add_service", "hide_in": ["kid", "senior"] }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "vehicle", "params": { "id": "v1" },
+      "ctx": { "mode": "senior" },
+      "expect": {
+        "contains": [
+          { "type": "button", "action": "mark_done" },
+          { "type": "form", "action": "update_odometer" },
+          { "type": "form", "action": "add_service", "hide_in": ["kid", "senior"] }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "vehicle", "params": { "id": "v99" },
+      "expect": { "contains": [ { "type": "empty", "title": "That is gone" } ] }
+    },
+    {
+      "call": "action", "name": "add_vehicle", "payload": { "name": "Bike", "unit": "furlongs", "odometer": 10 },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_vehicle", "payload": { "name": "   ", "odometer": 10 },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_vehicle", "payload": { "name": "Bike", "odometer": "lots" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_vehicle", "payload": { "name": "Bike", "odometer": -5 },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_vehicle", "payload": { "name": "Bike", "odometer": 10, "read_on": "2030-01-01" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "mark_done", "payload": { "service": "s6" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_vehicle", "payload": { "name": "Bike", "odometer": 10 },
+      "ctx": { "viewer": "system", "role": "system" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "no_such_action",
+      "expect": { "error": "invalid" }
+    }
+  ],
+  "expect": { "record_count": 7 }
+}
