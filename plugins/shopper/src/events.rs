@@ -3,7 +3,7 @@
 //! `event.birthday.upcoming` is published by `event-planner` for the owner
 //! of a birthday plan and reaches that member's shopper (DECISIONS 463). Its
 //! payload names no one: `person` (a member id, or the plan's own `p_`
-//! reference), `date`, `age_turning` (optional), `days_ahead` and `plan`.
+//! reference), `date`, `turning` (optional), `days_ahead` and `plan`.
 //! The plugin turns it into a gift need and a "Choose a gift" task. Delivery
 //! is at least once, so a gift need is created once per person and date.
 
@@ -56,8 +56,8 @@ fn birthday(cx: &Ctx, event: &Event) -> Result<()> {
     }) {
         return Ok(());
     }
-    // The payload says `age_turning`; the catalogue's example says `turning`.
-    let age = ["age_turning", "turning"]
+    // The age is `turning` (DATA_FORMATS section 2).
+    let age = ["turning"]
         .iter()
         .find_map(|k| p.get(*k).and_then(Value::as_u64))
         .and_then(|a| u32::try_from(a).ok())
