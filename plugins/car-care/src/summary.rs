@@ -21,7 +21,10 @@ pub fn summary(cx: &Ctx) -> Result<Value> {
         (0, _) => (Status::None, "No vehicle services set up".to_owned()),
         (_, 0) => (Status::Ok, "Vehicle services are up to date".to_owned()),
         (_, 1) => (Status::Attention, "1 vehicle service is overdue".to_owned()),
-        (_, n) if n < 4 => (Status::Attention, format!("{n} vehicle services are overdue")),
+        (_, n) if n < 4 => (
+            Status::Attention,
+            format!("{n} vehicle services are overdue"),
+        ),
         (_, n) => (Status::Urgent, format!("{n} vehicle services are overdue")),
     };
     let mut metrics = vec![("Overdue", overdue.to_string())];

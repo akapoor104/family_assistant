@@ -124,7 +124,12 @@ fn home(cx: &Ctx) -> Result<Value> {
         return Ok(page(children));
     }
 
-    let name_of = |id: &str| vehicles.iter().find(|v| v.id == id).map(|v| v.name.as_str());
+    let name_of = |id: &str| {
+        vehicles
+            .iter()
+            .find(|v| v.id == id)
+            .map(|v| v.name.as_str())
+    };
     let overdue = services.iter().filter(|s| s.is_overdue(today)).count();
     let horizon = Date::parse(today).map(|d| d.add_days(SOON_DAYS).text());
     let soon: Vec<&Service> = services
@@ -212,10 +217,7 @@ fn add_vehicle_form() -> Value {
                     ui::field("read_on", "Read on", "date"),
                     json!({ "help": "Leave empty for today." }),
                 ),
-                ui::with(
-                    ui::field("purchased", "Bought on", "date"),
-                    json!({}),
-                ),
+                ui::with(ui::field("purchased", "Bought on", "date"), json!({})),
                 ui::with(
                     ui::field("battery_installed", "Battery fitted on", "date"),
                     json!({ "help": "Leave empty if not known; the battery check then waits for a date." }),
@@ -252,9 +254,9 @@ fn vehicle_view(cx: &Ctx, params: &Value) -> Result<Value> {
     let services: Vec<Service> = model::services_of(id)?;
     let mut children = Vec::new();
 
-    children.push(ui::with(
-        ui::stat("Odometer", format!("{} {}", vehicle.odometer, vehicle.unit.as_str())),
-        json!({ "help": format!("Read {}", model::due_label(&vehicle.read_on)) }),
+    children.push(ui::stat(
+        "Odometer",
+        format!("{} {}", vehicle.odometer, vehicle.unit.as_str()),
     ));
     children.push(odometer_form(&vehicle));
 
@@ -321,7 +323,10 @@ fn vehicle_view(cx: &Ctx, params: &Value) -> Result<Value> {
         }),
     ));
     children.push(ui::view_button("Back", "home", json!({})));
-    Ok(ui::page(&vehicle.name, children))
+    Ok(ui::with(
+        ui::page(&vehicle.name, children),
+        json!({ "subtitle": format!("Odometer read {}", model::due_label(&vehicle.read_on)) }),
+    ))
 }
 
 /// The form that records a new odometer reading and its date.

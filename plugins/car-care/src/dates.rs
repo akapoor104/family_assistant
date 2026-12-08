@@ -149,5 +149,4 @@ mod tests {
         assert_eq!(d("2027-01-04").days_until(d("2027-01-10")), 6);
         assert_eq!(d("2027-01-10").days_until(d("2027-01-04")), -6);
     }
-
 }

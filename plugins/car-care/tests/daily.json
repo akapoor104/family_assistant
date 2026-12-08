@@ -1,0 +1,59 @@
+{
+  "name": "a scheduled event: each due date is announced once, a battery due date also plans a part, a missing task is restored",
+  "ctx": { "viewer": "system", "subject": "h_home1", "role": "system", "now": "2027-02-12T07:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "vehicles", "id": "v1", "body": { "name": "Family car", "unit": "km", "odometer": 50000, "read_on": "2026-12-01", "first_odometer": 40000, "first_on": "2026-01-01", "purchased": null, "battery_installed": "2023-03-01", "registration_expiry": null } },
+    { "collection": "services", "id": "s2", "body": { "vehicle": "v1", "key": "oil_change", "title": "Change the engine oil and filter", "months": 6, "distance": null, "anchor": null, "part": null, "base_date": "2026-08-12", "base_odo": null, "last_done": "2026-08-12", "next_due": "2027-02-12", "notified_due": null, "assignee": "m_parent1" } },
+    { "collection": "services", "id": "s3", "body": { "vehicle": "v1", "key": "battery_check", "title": "Check the battery and replace it if it is weak", "months": null, "distance": null, "anchor": { "field": "battery_installed", "months": 48 }, "part": { "item": "car battery", "category": "car-part" }, "base_date": "2023-03-01", "base_odo": null, "last_done": null, "next_due": "2027-03-01", "notified_due": null, "assignee": "m_parent1" } },
+    { "collection": "services", "id": "s4", "body": { "vehicle": "v1", "key": "registration_renewal", "title": "Renew the vehicle registration", "months": null, "distance": null, "anchor": { "field": "registration_expiry", "months": 0 }, "part": null, "base_date": "2026-01-01", "base_odo": null, "last_done": null, "next_due": null, "notified_due": null, "assignee": "m_parent1" } }
+  ],
+  "steps": [
+    {
+      "call": "handle_event", "event": { "topic": "schedule.car-care.daily", "owner": "h_home1", "payload": { "schedule": "daily" } },
+      "expect": {
+        "events": [ { "topic": "vehicle.service.due", "data_class": "personal", "payload": { "vehicle": "v1", "service": "oil_change", "due": "2027-02-12" } } ],
+        "records": [
+          { "collection": "services", "id": "s2", "body": { "notified_due": "2027-02-12" } },
+          { "collection": "services", "id": "s3", "body": { "notified_due": null } }
+        ],
+        "tasks": [
+          { "source_ref": "service:s2", "due": "2027-02-12" },
+          { "source_ref": "service:s3", "due": "2027-03-01" }
+        ]
+      }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.car-care.daily", "owner": "h_home1", "payload": { "schedule": "daily" } },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.car-care.daily", "owner": "h_home1", "payload": { "schedule": "daily" } },
+      "ctx": { "now": "2027-03-02T07:00:00-08:00" },
+      "expect": {
+        "events": [
+          { "topic": "vehicle.service.due", "data_class": "personal", "payload": { "vehicle": "v1", "service": "battery_check", "due": "2027-03-01" } },
+          { "topic": "purchase.planned", "data_class": "personal", "payload": { "vehicle": "v1", "item": "car battery", "category": "car-part", "needed_by": "2027-03-01" } }
+        ],
+        "records": [ { "collection": "services", "id": "s3", "body": { "notified_due": "2027-03-01" } } ]
+      }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "something.else", "owner": "h_home1" },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "action", "name": "mark_done", "payload": { "service": "s4" },
+      "ctx": { "viewer": "m_parent1", "role": "adult", "now": "2027-03-02T10:00:00-08:00" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "mark_done", "payload": { "service": "s2" },
+      "ctx": { "viewer": "m_parent1", "role": "adult", "now": "2027-03-03T10:00:00-08:00" },
+      "expect": {
+        "result": { "ok": true, "message": "Done. Next due 3 September" },
+        "records": [ { "collection": "services", "id": "s2", "body": { "last_done": "2027-03-03", "next_due": "2027-09-03", "notified_due": null } } ],
+        "events": [ { "topic": "vehicle.service.done", "payload": { "vehicle": "v1", "service": "oil_change" } } ]
+      }
+    }
+  ]
+}

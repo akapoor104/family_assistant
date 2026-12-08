@@ -1329,6 +1329,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fa-plugin-car-care"
+version = "0.1.0"
+dependencies = [
+ "fa-plugin-sdk",
+]
+
+[[package]]
 name = "fa-plugin-home-maintenance"
 version = "0.1.0"
 dependencies = [

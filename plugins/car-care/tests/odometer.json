@@ -1,0 +1,60 @@
+{
+  "name": "an odometer update moves the distance rules: the average since the first reading sets the estimate",
+  "ctx": { "viewer": "m_parent1", "subject": "h_home1", "role": "adult", "now": "2027-01-04T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "action", "name": "add_vehicle", "payload": { "name": "Family car", "unit": "km", "odometer": 40000 },
+      "expect": {
+        "records": [
+          { "collection": "services", "id": "s2", "body": { "next_due": "2027-07-04", "base_odo": 40000 } },
+          { "collection": "services", "id": "s3", "body": { "next_due": "2028-01-04" } }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "update_odometer", "payload": { "vehicle": "v1", "odometer": 47000, "odometer_at": "2027-04-04" },
+      "ctx": { "now": "2027-04-04T09:00:00-08:00" },
+      "expect": {
+        "result": { "ok": true, "message": "Odometer saved" },
+        "records": [
+          { "collection": "vehicles", "id": "v1", "body": { "odometer": 47000, "read_on": "2027-04-04", "first_odometer": 40000, "first_on": "2027-01-04" } },
+          { "collection": "services", "id": "s2", "body": { "next_due": "2027-04-16" } },
+          { "collection": "services", "id": "s3", "body": { "next_due": "2027-04-16" } },
+          { "collection": "services", "id": "s4", "body": { "next_due": "2027-05-12" } }
+        ],
+        "tasks": [
+          { "source_ref": "service:s2", "due": "2027-04-16" },
+          { "source_ref": "service:s4", "due": "2027-05-12" }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "update_odometer", "payload": { "vehicle": "v1", "odometer": 46000 },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "update_odometer", "payload": { "vehicle": "v1", "odometer": 48000, "odometer_at": "2027-03-01" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "mark_done", "payload": { "service": "s2" },
+      "ctx": { "now": "2027-04-04T09:00:00-08:00" },
+      "expect": {
+        "result": { "ok": true, "message": "Done. Next due 15 July" },
+        "records": [ { "collection": "services", "id": "s2", "body": { "base_odo": 47000, "last_done": "2027-04-04", "next_due": "2027-07-15" } } ]
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "ctx": { "now": "2027-04-04T09:00:00-08:00" },
+      "expect": {
+        "contains": [
+          { "id": "s3", "title": "Rotate the tires", "subtitle": "Family car · Due 16 April" }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "record_count": 8
+  }
+}

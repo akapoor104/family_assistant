@@ -108,7 +108,10 @@ fn was_ticked(tasks: &[Value], service: &Service) -> bool {
     tasks.iter().any(|t| {
         t["source_ref"] == source_ref.as_str()
             && t["state"] == "done"
-            && service.next_due.as_deref().is_some_and(|due| t["due"] == due)
+            && service
+                .next_due
+                .as_deref()
+                .is_some_and(|due| t["due"] == due)
     })
 }
 

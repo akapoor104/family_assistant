@@ -87,7 +87,10 @@ impl Pack {
             let anchor = match &s["anchor"] {
                 Value::Null => None,
                 a => Some((
-                    a["field"].as_str().ok_or_else(|| bad("no anchor field"))?.to_owned(),
+                    a["field"]
+                        .as_str()
+                        .ok_or_else(|| bad("no anchor field"))?
+                        .to_owned(),
                     a["months"]
                         .as_u64()
                         .and_then(|n| u32::try_from(n).ok())
@@ -97,8 +100,14 @@ impl Pack {
             let part = match &s["part"] {
                 Value::Null => None,
                 p => Some((
-                    p["item"].as_str().ok_or_else(|| bad("no part item"))?.to_owned(),
-                    p["category"].as_str().ok_or_else(|| bad("no part category"))?.to_owned(),
+                    p["item"]
+                        .as_str()
+                        .ok_or_else(|| bad("no part item"))?
+                        .to_owned(),
+                    p["category"]
+                        .as_str()
+                        .ok_or_else(|| bad("no part category"))?
+                        .to_owned(),
                 )),
             };
             if months.is_none() && km.is_none() && anchor.is_none() {
@@ -150,7 +159,11 @@ mod tests {
                 "registration_renewal"
             ]
         );
-        let battery = pack.services.iter().find(|s| s.key == "battery_check").unwrap();
+        let battery = pack
+            .services
+            .iter()
+            .find(|s| s.key == "battery_check")
+            .unwrap();
         assert_eq!(battery.anchor, Some(("battery_installed".into(), 48)));
         assert!(battery.part.is_some());
     }
@@ -167,7 +180,10 @@ mod tests {
     fn malformed_pack_fails() {
         assert!(Pack::parse("{}").is_err());
         assert!(Pack::parse("nope").is_err());
-        let no_rule = RAW.replace(r#""anchor": { "field": "battery_installed", "months": 48 }"#, r#""anchor": null"#);
+        let no_rule = RAW.replace(
+            r#""anchor": { "field": "battery_installed", "months": 48 }"#,
+            r#""anchor": null"#,
+        );
         assert!(Pack::parse(&no_rule).is_err());
     }
 }

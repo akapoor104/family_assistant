@@ -1,0 +1,64 @@
+{
+  "name": "two households keep separate vehicles, services, history, tasks and summaries",
+  "ctx": { "viewer": "m_parent1", "subject": "h_home1", "role": "adult", "now": "2027-01-04T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "action", "name": "add_vehicle", "payload": { "name": "Family car", "unit": "km", "odometer": 40000 },
+      "expect": {
+        "records": [ { "subject": "h_home1", "collection": "vehicles", "id": "v1", "body": { "name": "Family car" } } ],
+        "tasks": [ { "source_ref": "service:s2", "subject": "h_home1", "due": "2027-07-04" } ]
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": {
+        "contains": [ { "type": "empty", "title": "Nothing here yet" } ],
+        "not_contains": [ { "title": "Family car" } ]
+      }
+    },
+    {
+      "call": "render", "view": "vehicle", "params": { "id": "v1" },
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": { "contains": [ { "type": "empty", "title": "That is gone" } ] }
+    },
+    {
+      "call": "action", "name": "mark_done", "payload": { "service": "s2" },
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_vehicle", "payload": { "name": "Second car", "unit": "miles", "odometer": 12000 },
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": {
+        "records": [ { "subject": "h_home2", "collection": "vehicles", "id": "v1", "body": { "name": "Second car", "unit": "miles" } } ],
+        "tasks": [ { "source_ref": "service:s2", "subject": "h_home2", "assignee": "m_other1", "due": "2027-07-04" } ]
+      }
+    },
+    {
+      "call": "action", "name": "mark_done", "payload": { "service": "s3" },
+      "ctx": { "viewer": "m_other1", "subject": "h_home2", "now": "2027-10-02T09:00:00-08:00" },
+      "expect": {
+        "result": { "message": "Done. Next due 2 October" },
+        "events": [ { "topic": "vehicle.service.done", "payload": { "vehicle": "v1", "service": "tire_rotation" } } ]
+      }
+    },
+    {
+      "call": "summary",
+      "ctx": { "viewer": "m_parent1", "subject": "h_home1", "now": "2027-01-04T08:15:00-08:00" },
+      "expect": { "result": { "status": "ok", "headline": "Vehicle services are up to date", "metrics": [ { "label": "Overdue", "value": "0" }, { "label": "Next due", "value": "4 July" } ] } }
+    },
+    {
+      "call": "summary",
+      "ctx": { "viewer": "m_other1", "subject": "h_home2", "now": "2027-10-02T09:00:00-08:00" },
+      "expect": { "result": { "headline": "1 vehicle service is overdue", "metrics": [ { "label": "Overdue", "value": "1" }, { "label": "Next due", "value": "4 July" } ] } }
+    }
+  ],
+  "expect": {
+    "records": [
+      { "subject": "h_home1", "collection": "services", "id": "s3", "body": { "title": "Rotate the tires", "last_done": null } },
+      { "subject": "h_home2", "collection": "services", "id": "s3", "body": { "title": "Rotate the tires", "last_done": "2027-10-02" } }
+    ],
+    "absent_records": [ { "subject": "h_home1", "collection": "history", "id": "h8" } ]
+  }
+}

@@ -257,9 +257,7 @@ impl Service {
     /// The basis the due date is worked out from.
     pub fn basis(&self, vehicle: &Vehicle) -> Option<Basis> {
         if let Some(anchor) = &self.anchor {
-            let anchor_date = vehicle
-                .date_field(&anchor.field)
-                .and_then(Date::parse);
+            let anchor_date = vehicle.date_field(&anchor.field).and_then(Date::parse);
             return Some(Basis::Anchored {
                 anchor: anchor_date,
                 months: anchor.months,
@@ -315,7 +313,9 @@ pub fn vehicles() -> Result<Vec<Vehicle>> {
 
 /// One vehicle.
 pub fn vehicle(id: &str) -> Result<Option<Vehicle>> {
-    Ok(store::get(VEHICLES, id)?.as_ref().and_then(Vehicle::from_record))
+    Ok(store::get(VEHICLES, id)?
+        .as_ref()
+        .and_then(Vehicle::from_record))
 }
 
 /// Every service, soonest due first (services with no estimate last).
@@ -341,7 +341,9 @@ pub fn services_of(vehicle: &str) -> Result<Vec<Service>> {
 
 /// One service.
 pub fn service(id: &str) -> Result<Option<Service>> {
-    Ok(store::get(SERVICES, id)?.as_ref().and_then(Service::from_record))
+    Ok(store::get(SERVICES, id)?
+        .as_ref()
+        .and_then(Service::from_record))
 }
 
 /// The most recent history, newest first, optionally of one vehicle.
@@ -365,7 +367,12 @@ pub fn next_id(prefix: &str) -> Result<String> {
     let next = store::get(META, "counter")?
         .and_then(|r| r.body.get("next").and_then(Value::as_u64))
         .unwrap_or(1);
-    store::put(META, "counter", &json!({ "next": next + 1 }), Put::personal())?;
+    store::put(
+        META,
+        "counter",
+        &json!({ "next": next + 1 }),
+        Put::personal(),
+    )?;
     Ok(format!("{prefix}{next}"))
 }
 
@@ -431,7 +438,11 @@ pub fn complete(
     note: &str,
     via: &str,
 ) -> Result<()> {
-    if service.anchor.as_ref().is_some_and(|a| a.field == "battery_installed") {
+    if service
+        .anchor
+        .as_ref()
+        .is_some_and(|a| a.field == "battery_installed")
+    {
         vehicle.battery_installed = Some(today.to_owned());
     }
     if service.needs_new_date() {
@@ -500,22 +511,35 @@ pub fn sync_task(service: &Service, vehicle_name: &str) {
         task["recurrence"] = json!(format!("every:{months}m"));
     }
     if let Err(e) = tasks::upsert(&task) {
-        log::warn(&format!("could not update the task for {}: {e}", service.id));
+        log::warn(&format!(
+            "could not update the task for {}: {e}",
+            service.id
+        ));
     }
 }
 
 /// Removes the service's task, if there is one.
 pub fn remove_task(service: &Service) {
-    let found = tasks::list(&Filter::new().eq("source_ref", service.source_ref()).limit(1));
+    let found = tasks::list(
+        &Filter::new()
+            .eq("source_ref", service.source_ref())
+            .limit(1),
+    );
     match found {
         Ok(rows) => {
             if let Some(id) = rows.first().and_then(|t| t["id"].as_str())
                 && let Err(e) = tasks::remove(id)
             {
-                log::warn(&format!("could not remove the task for {}: {e}", service.id));
+                log::warn(&format!(
+                    "could not remove the task for {}: {e}",
+                    service.id
+                ));
             }
         }
-        Err(e) => log::warn(&format!("could not look up the task for {}: {e}", service.id)),
+        Err(e) => log::warn(&format!(
+            "could not look up the task for {}: {e}",
+            service.id
+        )),
     }
 }
 

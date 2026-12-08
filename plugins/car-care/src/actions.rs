@@ -138,7 +138,8 @@ fn add_vehicle(cx: &Ctx, payload: &Value) -> Result<Value> {
         "" => Unit::Km,
         u => Unit::parse(u).ok_or_else(|| Error::invalid("unit must be km or miles"))?,
     };
-    let odometer = whole(payload, "odometer")?.ok_or_else(|| Error::invalid("odometer is required"))?;
+    let odometer =
+        whole(payload, "odometer")?.ok_or_else(|| Error::invalid("odometer is required"))?;
     if !(0..=MAX_ODOMETER).contains(&odometer) {
         return Err(Error::invalid("the odometer reading is out of range"));
     }
@@ -178,7 +179,11 @@ fn add_vehicle(cx: &Ctx, payload: &Value) -> Result<Value> {
         model::save_service(&service)?;
         model::sync_task(&service, &vehicle.name);
     }
-    Ok(ui::done_then("Added", "vehicle", json!({ "id": vehicle.id })))
+    Ok(ui::done_then(
+        "Added",
+        "vehicle",
+        json!({ "id": vehicle.id }),
+    ))
 }
 
 fn update_vehicle(payload: &Value) -> Result<Value> {
@@ -202,9 +207,12 @@ fn update_vehicle(payload: &Value) -> Result<Value> {
 
 fn update_odometer(cx: &Ctx, payload: &Value) -> Result<Value> {
     let mut vehicle = vehicle_field(payload)?;
-    let odometer = whole(payload, "odometer")?.ok_or_else(|| Error::invalid("odometer is required"))?;
+    let odometer =
+        whole(payload, "odometer")?.ok_or_else(|| Error::invalid("odometer is required"))?;
     if !(vehicle.odometer..=MAX_ODOMETER).contains(&odometer) {
-        return Err(Error::invalid("the reading is lower than the last one or out of range"));
+        return Err(Error::invalid(
+            "the reading is lower than the last one or out of range",
+        ));
     }
     let read_on = match date_field(payload, "odometer_at")? {
         None => today_date(cx)?.text(),
@@ -225,8 +233,8 @@ fn update_odometer(cx: &Ctx, payload: &Value) -> Result<Value> {
 fn mark_done(cx: &Ctx, payload: &Value) -> Result<Value> {
     let mut service = model::service(id_field(payload, "service")?)?
         .ok_or_else(|| Error::invalid("no such service"))?;
-    let mut vehicle = model::vehicle(&service.vehicle)?
-        .ok_or_else(|| Error::invalid("no such vehicle"))?;
+    let mut vehicle =
+        model::vehicle(&service.vehicle)?.ok_or_else(|| Error::invalid("no such vehicle"))?;
     let note = text(payload, "note", MAX_NOTE_CHARS)?;
     let today = today_date(cx)?;
     let expiry = if service.needs_new_date() {
@@ -299,7 +307,11 @@ fn add_service(cx: &Ctx, payload: &Value) -> Result<Value> {
     service.next_due = service.computed_due(&vehicle);
     model::save_service(&service)?;
     model::sync_task(&service, &vehicle.name);
-    Ok(ui::done_then("Service added", "vehicle", json!({ "id": vehicle.id })))
+    Ok(ui::done_then(
+        "Service added",
+        "vehicle",
+        json!({ "id": vehicle.id }),
+    ))
 }
 
 fn remove_service(payload: &Value) -> Result<Value> {
@@ -307,7 +319,11 @@ fn remove_service(payload: &Value) -> Result<Value> {
         .ok_or_else(|| Error::invalid("no such service"))?;
     let vehicle = service.vehicle.clone();
     model::remove_service(&service)?;
-    Ok(ui::done_then("Service removed", "vehicle", json!({ "id": vehicle })))
+    Ok(ui::done_then(
+        "Service removed",
+        "vehicle",
+        json!({ "id": vehicle }),
+    ))
 }
 
 fn remove_vehicle(payload: &Value) -> Result<Value> {
