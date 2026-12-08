@@ -348,7 +348,8 @@ fn choose(cx: &Ctx) -> Result<Value> {
 fn habit(cx: &Ctx, params: &Value) -> Result<Value> {
     let l = load(cx)?;
     let id = params.get("id").and_then(Value::as_str).unwrap_or("");
-    let Some(h) = model::habit(id)? else {
+    let found = if id.is_empty() { None } else { model::habit(id)? };
+    let Some(h) = found else {
         return Ok(ui::page(
             "Habit",
             vec![
@@ -454,7 +455,7 @@ fn habit(cx: &Ctx, params: &Value) -> Result<Value> {
             ui::action_button("Remove this habit", "remove_habit", json!({ "id": h.id })),
             json!({ "style": "danger", "confirm": "Remove this habit and its history?" }),
         ),
-        json!({ "hide_in": ["senior"] }),
+        json!({ "hide_in": ["kid", "senior"] }),
     ));
     children.push(ui::view_button("Back", "home", json!({})));
     children.push(disclaimer());

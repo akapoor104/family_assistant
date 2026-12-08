@@ -1,0 +1,51 @@
+{
+  "name": "Senior: large simple choices, at most two ideas, no numbers to change, gentle words",
+  "ctx": { "viewer": "m_gran1", "subject": "m_gran1", "role": "adult", "mode": "senior", "now": "2027-01-04T10:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "action", "name": "health_finish",
+      "payload": { "birth_year": 1944, "act_minutes": 40, "act_strength": 0, "act_mobility": "walks_with_aid", "sleep_hours": 5.5, "nut_water": 3 },
+      "expect": { "result": { "message": "Saved as version 1." } }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "id": "idea_walking" },
+          { "id": "idea_strength" },
+          { "type": "button", "label": "Your health answers", "hide_in": [ "senior" ] },
+          { "type": "button", "label": "Settings", "hide_in": [ "kid", "senior" ] },
+          { "type": "callout", "kind": "disclaimer" }
+        ],
+        "not_contains": [ { "id": "idea_sleep" }, { "id": "idea_water" } ]
+      }
+    },
+    {
+      "call": "action", "name": "add_habit", "payload": { "kind": "walking" },
+      "expect": { "records": [ { "collection": "habits", "id": "hb1", "body": { "target": 20 } } ] }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "button", "label": "Done today", "action": "checkin", "simple_text": "I did it!", "style": "primary" },
+          { "type": "button", "label": "Details", "hide_in": [ "senior" ] },
+          { "type": "callout", "kind": "tip", "text": "A small start is a good start. Tap it off when you have done it today." }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "choose",
+      "expect": {
+        "contains": [ { "type": "form", "hide_in": [ "senior" ] }, { "type": "button", "action": "add_habit", "simple_text": "Add this" } ],
+        "not_contains": [ { "type": "card", "title": "My own habit", "hide_in": [ "kid" ] } ]
+      }
+    },
+    {
+      "call": "render", "view": "habit", "params": { "id": "hb1" },
+      "expect": {
+        "contains": [ { "type": "chart", "hide_in": [ "kid", "senior" ] }, { "type": "form", "hide_in": [ "kid", "senior" ] }, { "type": "checklist" } ]
+      }
+    }
+  ]
+}

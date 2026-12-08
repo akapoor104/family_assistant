@@ -1,0 +1,69 @@
+{
+  "name": "the daily schedule: a check-in task under a generic title, health.checkin.missed once per lapse with an empty payload, settings, a late or repeated schedule",
+  "ctx": { "viewer": "system", "subject": "m_parent1", "role": "system", "now": "2027-01-04T07:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "habits", "id": "hb1", "data_class": "sensitive", "body": { "kind": "walking", "target": 20, "schedule": "daily", "per_week": 7, "created": "2026-12-01", "milestone": 7 } },
+    { "collection": "checkins", "id": "hb1_2027-01-01", "data_class": "sensitive", "body": { "habit": "hb1", "date": "2027-01-01", "amount": 20, "via": "tap" } },
+    { "collection": "meta", "id": "settings", "data_class": "sensitive", "body": { "reminders": true, "missed_after": 2, "ai_wording": false, "kid": false } }
+  ],
+  "steps": [
+    {
+      "call": "handle_event", "event": { "topic": "schedule.health-coach.daily", "payload": { "schedule": "daily" } },
+      "expect": {
+        "tasks": [
+          { "source_ref": "checkin:2027-01-04", "title": "Health check-in", "public_title": "Health check-in", "data_class": "sensitive", "due": "2027-01-04" }
+        ],
+        "events": [ { "topic": "health.checkin.missed", "data_class": "personal", "payload": {} } ],
+        "records": [
+          { "collection": "meta", "id": "state", "data_class": "sensitive", "body": { "missed_for": "2027-01-01" } },
+          { "collection": "habits", "id": "hb1", "body": { "milestone": 0 } }
+        ]
+      }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.health-coach.daily", "payload": { "schedule": "daily", "late": true } },
+      "expect": { "events": [], "tasks": [ { "source_ref": "checkin:2027-01-04" } ] }
+    },
+    {
+      "call": "handle_event", "ctx": { "now": "2027-01-05T07:00:00-08:00" },
+      "event": { "topic": "schedule.health-coach.daily", "payload": { "schedule": "daily" } },
+      "expect": { "events": [], "tasks": [ { "source_ref": "checkin:2027-01-05", "title": "Health check-in" } ] }
+    },
+    {
+      "call": "action", "name": "checkin", "payload": { "habit": "hb1" },
+      "ctx": { "viewer": "m_parent1", "role": "adult", "now": "2027-01-05T09:00:00-08:00" },
+      "expect": { "result": { "ok": true } }
+    },
+    {
+      "call": "handle_event", "ctx": { "now": "2027-01-06T07:00:00-08:00" },
+      "event": { "topic": "schedule.health-coach.daily", "payload": { "schedule": "daily" } },
+      "expect": { "events": [], "tasks": [ { "source_ref": "checkin:2027-01-06" } ] }
+    },
+    {
+      "call": "handle_event", "ctx": { "now": "2027-01-09T07:00:00-08:00" },
+      "event": { "topic": "schedule.health-coach.daily", "payload": { "schedule": "daily" } },
+      "expect": {
+        "events": [ { "topic": "health.checkin.missed", "data_class": "personal", "payload": {} } ],
+        "records": [ { "collection": "meta", "id": "state", "body": { "missed_for": "2027-01-05" } } ]
+      }
+    },
+    {
+      "call": "action", "name": "save_settings", "payload": { "reminders": false, "missed_after": "0", "ai_wording": true },
+      "ctx": { "viewer": "m_parent1", "role": "adult" },
+      "expect": { "result": { "ok": true }, "records": [ { "collection": "meta", "id": "settings", "body": { "reminders": false, "missed_after": 0, "ai_wording": true } } ] }
+    },
+    {
+      "call": "action", "name": "save_settings", "payload": { "missed_after": "40" },
+      "ctx": { "viewer": "m_parent1", "role": "adult" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "render", "view": "settings", "ctx": { "viewer": "m_parent1", "role": "adult" },
+      "expect": { "contains": [ { "type": "form", "action": "save_settings" }, { "type": "callout", "kind": "disclaimer" } ] }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "something.else", "payload": {} },
+      "expect": { "events": [] }
+    }
+  ]
+}

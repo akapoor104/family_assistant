@@ -69,8 +69,8 @@ Wave 1 is the agreed first set: one plugin per family. Waves 2 and 3 are suggest
 
 ### `health-coach` (Health)
 - **For:** each member individually; child via guardian with kid-suitable goals. **Scope:** member. **Data class:** sensitive.
-- **Does:** a health interview builds the health summary file; the member picks a few habits (walking, sleep, water, strength); daily or weekly check-ins by intake or tap; encouragement and adjustment. No single wearable is assumed, so entry is manual or by voice, with an import hook for later.
-- **AI use:** local model only for coaching wording. General topic research ("benefits of balance exercises for older adults") may go out as public questions with no personal detail.
+- **Does:** a health interview builds the health summary file; rules read it to offer habits; the member picks a few (walking, sleep, water, strength, their own; a child gets active play, water and bedtime); daily or weekly check-ins by intake ("walked 20 minutes") or tap; streaks and weekly progress; a daily check-in task under the generic title "Health check-in". Publishes `health.checkin.missed` (only when the member chooses it; empty payload) and `goal.milestone.reached` (a generic title such as "Habit streak: 30 days"). No single wearable is assumed, so entry is manual or by voice, with an import hook for later. Not medical advice; every screen says so.
+- **AI use:** none is needed: ideas and encouragement are rules. Optionally (a setting, default off) the local model rewords one sentence of encouragement; it is asked as `sensitive`, so it never leaves the server, and arrives as `decide.result`. Topic research is not used (DECISIONS 559).
 - **Sharing default:** private; grandparents are offered Summary to parents.
 
 ### `career-skill-coach` (Growth & Education)
