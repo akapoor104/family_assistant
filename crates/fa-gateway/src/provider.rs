@@ -122,6 +122,14 @@ pub trait Provider: Send + Sync {
     /// The model asked for.
     fn model(&self) -> &str;
 
+    /// Whether `chat` with `web_search: true` is supported and confirmed
+    /// against the vendor's documentation (research needs it). Only the
+    /// Anthropic adapter says yes; the others answer research as
+    /// `unavailable` (DECISIONS 450).
+    fn supports_web_search(&self) -> bool {
+        false
+    }
+
     /// Text from a system prompt and a user message.
     fn chat<'a>(
         &'a self,

@@ -540,6 +540,15 @@ impl Ladder {
         })
     }
 
+    /// Whether the configured cloud model can search the web (research).
+    #[must_use]
+    pub fn cloud_can_search(&self) -> bool {
+        self.providers
+            .cloud
+            .as_ref()
+            .is_some_and(|p| p.supports_web_search())
+    }
+
     /// The models of the hosted steps that are configured.
     #[must_use]
     pub fn hosted_models(&self) -> Vec<(Step, String)> {
@@ -635,7 +644,7 @@ fn system_for(max_words: Option<u32>) -> String {
     }
 }
 
-fn tokens_for(max_words: Option<u32>) -> u32 {
+pub(crate) fn tokens_for(max_words: Option<u32>) -> u32 {
     match max_words {
         // A word is about 1.3 tokens in English; leave room for other languages.
         Some(n) => n.saturating_mul(3).saturating_add(32).min(MAX_TOKENS),

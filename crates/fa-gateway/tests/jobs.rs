@@ -246,7 +246,7 @@ async fn an_unconfigured_ladder_completes_with_unavailable() {
 }
 
 #[tokio::test]
-async fn research_is_unavailable_until_wp_4_8_and_sensitive_is_refused() {
+async fn research_without_a_search_capable_cloud_is_unavailable_and_sensitive_is_refused() {
     let env = env().await;
     let g = gateway(&env, Some(Arc::new(Echo)), Tuning::default());
     let sink = Sink::default();

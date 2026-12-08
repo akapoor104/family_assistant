@@ -131,6 +131,10 @@ impl Provider for Anthropic {
         &self.model
     }
 
+    fn supports_web_search(&self) -> bool {
+        true
+    }
+
     fn chat<'a>(
         &'a self,
         request: &'a ChatRequest,
