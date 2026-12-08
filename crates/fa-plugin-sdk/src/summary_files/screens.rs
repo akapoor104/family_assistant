@@ -117,7 +117,10 @@ pub(crate) fn decimal(name: &str, label: &str, min: f64, max: f64, step: f64) ->
 }
 
 pub(crate) fn text_field(name: &str, label: &str, max_length: u32) -> Value {
-    ui::with(base(name, label, "text"), json!({ "max_length": max_length }))
+    ui::with(
+        base(name, label, "text"),
+        json!({ "max_length": max_length }),
+    )
 }
 
 /// A select; `options` are `(value, label)`.
@@ -215,7 +218,7 @@ pub(crate) fn dollars(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);

@@ -32,6 +32,9 @@
 //! [`files`], [`log`]), and the time comes from [`Ctx::now`]. Read
 //! `docs/PLUGIN_SDK.md` for the rules.
 
+// The summary-file tests write large `json!` literals.
+#![cfg_attr(test, recursion_limit = "512")]
+
 extern crate self as fa_plugin_sdk;
 
 #[doc(hidden)]

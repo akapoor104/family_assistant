@@ -13,7 +13,6 @@ use super::screens::{
     row, select, simple, step_for, to_dollars, whole,
 };
 use super::{Envelope, Person, string_enum};
-use crate::ui;
 
 /// A financial summary file.
 pub type FinancialFile = Envelope<Financial>;
@@ -332,26 +331,67 @@ pub(crate) const SECTIONS: &[(&str, &str, bool)] = &[
 ];
 
 const STATES: &[(&str, &str)] = &[
-    ("AL", "Alabama"), ("AK", "Alaska"), ("AZ", "Arizona"), ("AR", "Arkansas"),
-    ("CA", "California"), ("CO", "Colorado"), ("CT", "Connecticut"), ("DE", "Delaware"),
-    ("DC", "District of Columbia"), ("FL", "Florida"), ("GA", "Georgia"), ("HI", "Hawaii"),
-    ("ID", "Idaho"), ("IL", "Illinois"), ("IN", "Indiana"), ("IA", "Iowa"),
-    ("KS", "Kansas"), ("KY", "Kentucky"), ("LA", "Louisiana"), ("ME", "Maine"),
-    ("MD", "Maryland"), ("MA", "Massachusetts"), ("MI", "Michigan"), ("MN", "Minnesota"),
-    ("MS", "Mississippi"), ("MO", "Missouri"), ("MT", "Montana"), ("NE", "Nebraska"),
-    ("NV", "Nevada"), ("NH", "New Hampshire"), ("NJ", "New Jersey"), ("NM", "New Mexico"),
-    ("NY", "New York"), ("NC", "North Carolina"), ("ND", "North Dakota"), ("OH", "Ohio"),
-    ("OK", "Oklahoma"), ("OR", "Oregon"), ("PA", "Pennsylvania"), ("RI", "Rhode Island"),
-    ("SC", "South Carolina"), ("SD", "South Dakota"), ("TN", "Tennessee"), ("TX", "Texas"),
-    ("UT", "Utah"), ("VT", "Vermont"), ("VA", "Virginia"), ("WA", "Washington"),
-    ("WV", "West Virginia"), ("WI", "Wisconsin"), ("WY", "Wyoming"),
+    ("AL", "Alabama"),
+    ("AK", "Alaska"),
+    ("AZ", "Arizona"),
+    ("AR", "Arkansas"),
+    ("CA", "California"),
+    ("CO", "Colorado"),
+    ("CT", "Connecticut"),
+    ("DE", "Delaware"),
+    ("DC", "District of Columbia"),
+    ("FL", "Florida"),
+    ("GA", "Georgia"),
+    ("HI", "Hawaii"),
+    ("ID", "Idaho"),
+    ("IL", "Illinois"),
+    ("IN", "Indiana"),
+    ("IA", "Iowa"),
+    ("KS", "Kansas"),
+    ("KY", "Kentucky"),
+    ("LA", "Louisiana"),
+    ("ME", "Maine"),
+    ("MD", "Maryland"),
+    ("MA", "Massachusetts"),
+    ("MI", "Michigan"),
+    ("MN", "Minnesota"),
+    ("MS", "Mississippi"),
+    ("MO", "Missouri"),
+    ("MT", "Montana"),
+    ("NE", "Nebraska"),
+    ("NV", "Nevada"),
+    ("NH", "New Hampshire"),
+    ("NJ", "New Jersey"),
+    ("NM", "New Mexico"),
+    ("NY", "New York"),
+    ("NC", "North Carolina"),
+    ("ND", "North Dakota"),
+    ("OH", "Ohio"),
+    ("OK", "Oklahoma"),
+    ("OR", "Oregon"),
+    ("PA", "Pennsylvania"),
+    ("RI", "Rhode Island"),
+    ("SC", "South Carolina"),
+    ("SD", "South Dakota"),
+    ("TN", "Tennessee"),
+    ("TX", "Texas"),
+    ("UT", "Utah"),
+    ("VT", "Vermont"),
+    ("VA", "Virginia"),
+    ("WA", "Washington"),
+    ("WV", "West Virginia"),
+    ("WI", "Wisconsin"),
+    ("WY", "Wyoming"),
 ];
 
 // ---- checks ---------------------------------------------------------------
 
 fn amount(path: &str, n: Option<u64>, out: &mut Vec<Problem>) {
     if n.is_some_and(|n| n > MAX_DOLLARS) {
-        out.push(Problem::new(path, "is too large to be a yearly or total amount"));
+        out.push(Problem::new(
+            path,
+            "is too large to be a yearly or total amount",
+        ));
     }
 }
 
@@ -363,7 +403,10 @@ fn percent(path: &str, n: Option<f64>, out: &mut Vec<Problem>) {
 
 fn in_range(path: &str, n: Option<u64>, lo: u64, hi: u64, out: &mut Vec<Problem>) {
     if n.is_some_and(|n| n < lo || n > hi) {
-        out.push(Problem::new(path, "is outside the range this format allows"));
+        out.push(Problem::new(
+            path,
+            "is outside the range this format allows",
+        ));
     }
 }
 
@@ -410,9 +453,15 @@ impl Financial {
                 .people
                 .iter()
                 .all(|e| people.iter().any(|p| p.member == e.member))
-            && self.accounts.as_ref().is_none_or(|v| v.len() <= ACCOUNT_SLOTS)
+            && self
+                .accounts
+                .as_ref()
+                .is_none_or(|v| v.len() <= ACCOUNT_SLOTS)
             && self.debts.as_ref().is_none_or(|v| v.len() <= DEBT_SLOTS)
-            && self.property.as_ref().is_none_or(|v| v.len() <= PROPERTY_SLOTS)
+            && self
+                .property
+                .as_ref()
+                .is_none_or(|v| v.len() <= PROPERTY_SLOTS)
             && self.goals.as_ref().is_none_or(|v| v.len() <= GOAL_SLOTS)
     }
 }
@@ -446,7 +495,13 @@ pub(crate) fn check_people(v: &[PersonEntry], env: &Env, path: &str, out: &mut V
         if !seen.insert(e.member.as_str()) {
             out.push(Problem::new(format!("{at}.member"), "appears twice"));
         }
-        in_range(&format!("{at}.birth_year"), Some(u64::from(e.birth_year)), 1900, 2200, out);
+        in_range(
+            &format!("{at}.birth_year"),
+            Some(u64::from(e.birth_year)),
+            1900,
+            2200,
+            out,
+        );
         in_range(
             &format!("{at}.target_retirement_age"),
             e.target_retirement_age.map(u64::from),
@@ -454,7 +509,13 @@ pub(crate) fn check_people(v: &[PersonEntry], env: &Env, path: &str, out: &mut V
             90,
             out,
         );
-        in_range(&format!("{at}.claim_age"), e.claim_age.map(u64::from), 62, 70, out);
+        in_range(
+            &format!("{at}.claim_age"),
+            e.claim_age.map(u64::from),
+            62,
+            70,
+            out,
+        );
         in_range(
             &format!("{at}.expected_social_security_monthly"),
             e.expected_social_security_monthly,
@@ -484,7 +545,11 @@ pub(crate) fn check_income(v: &Income, path: &str, out: &mut Vec<Problem>) {
 
 pub(crate) fn check_spending(v: &Spending, path: &str, out: &mut Vec<Problem>) {
     amount(&format!("{path}.annual_essential"), v.annual_essential, out);
-    amount(&format!("{path}.annual_discretionary"), v.annual_discretionary, out);
+    amount(
+        &format!("{path}.annual_discretionary"),
+        v.annual_discretionary,
+        out,
+    );
     amount(
         &format!("{path}.expected_retirement_annual"),
         v.expected_retirement_annual,
@@ -494,7 +559,10 @@ pub(crate) fn check_spending(v: &Spending, path: &str, out: &mut Vec<Problem>) {
 
 pub(crate) fn check_accounts(v: &[Account], env: &Env, path: &str, out: &mut Vec<Problem>) {
     if v.len() > 30 {
-        out.push(Problem::new(path, "has more accounts than this format allows"));
+        out.push(Problem::new(
+            path,
+            "has more accounts than this format allows",
+        ));
     }
     for (i, a) in v.iter().enumerate() {
         let at = format!("{path}[{i}]");
@@ -505,8 +573,16 @@ pub(crate) fn check_accounts(v: &[Account], env: &Env, path: &str, out: &mut Vec
             ));
         }
         amount(&format!("{at}.balance"), Some(a.balance), out);
-        amount(&format!("{at}.annual_contribution"), a.annual_contribution, out);
-        amount(&format!("{at}.employer_match_annual"), a.employer_match_annual, out);
+        amount(
+            &format!("{at}.annual_contribution"),
+            a.annual_contribution,
+            out,
+        );
+        amount(
+            &format!("{at}.employer_match_annual"),
+            a.employer_match_annual,
+            out,
+        );
         if let Some(m) = &a.allocation {
             let sum = u32::from(m.stocks) + u32::from(m.bonds) + u32::from(m.cash);
             if m.stocks > 100 || m.bonds > 100 || m.cash > 100 || sum != 100 {
@@ -527,31 +603,53 @@ pub(crate) fn check_debts(v: &[Debt], path: &str, out: &mut Vec<Problem>) {
         let at = format!("{path}[{i}]");
         amount(&format!("{at}.balance"), Some(d.balance), out);
         percent(&format!("{at}.rate_percent"), d.rate_percent, out);
-        if d.years_left.is_some_and(|y| !y.is_finite() || !(0.0..=60.0).contains(&y)) {
-            out.push(Problem::new(format!("{at}.years_left"), "must be from 0 to 60"));
+        if d.years_left
+            .is_some_and(|y| !y.is_finite() || !(0.0..=60.0).contains(&y))
+        {
+            out.push(Problem::new(
+                format!("{at}.years_left"),
+                "must be from 0 to 60",
+            ));
         }
     }
 }
 
 pub(crate) fn check_property(v: &[Property], path: &str, out: &mut Vec<Problem>) {
     if v.len() > 10 {
-        out.push(Problem::new(path, "has more entries than this format allows"));
+        out.push(Problem::new(
+            path,
+            "has more entries than this format allows",
+        ));
     }
     for (i, p) in v.iter().enumerate() {
-        amount(&format!("{path}[{i}].estimated_value"), Some(p.estimated_value), out);
+        amount(
+            &format!("{path}[{i}].estimated_value"),
+            Some(p.estimated_value),
+            out,
+        );
     }
 }
 
 pub(crate) fn check_tax(v: &Tax, path: &str, out: &mut Vec<Problem>) {
     if let Some(t) = &v.last_year {
         let at = format!("{path}.last_year");
-        in_range(&format!("{at}.tax_year"), Some(u64::from(t.tax_year)), 1900, 2200, out);
+        in_range(
+            &format!("{at}.tax_year"),
+            Some(u64::from(t.tax_year)),
+            1900,
+            2200,
+            out,
+        );
         amount(&format!("{at}.agi"), Some(t.agi), out);
         amount(&format!("{at}.federal_tax"), t.federal_tax, out);
         amount(&format!("{at}.state_tax"), t.state_tax, out);
     }
     amount(&format!("{path}.withholding_ytd"), v.withholding_ytd, out);
-    amount(&format!("{path}.estimated_payments_ytd"), v.estimated_payments_ytd, out);
+    amount(
+        &format!("{path}.estimated_payments_ytd"),
+        v.estimated_payments_ytd,
+        out,
+    );
 }
 
 pub(crate) fn check_goals(v: &[Goal], path: &str, out: &mut Vec<Problem>) {
@@ -561,15 +659,33 @@ pub(crate) fn check_goals(v: &[Goal], path: &str, out: &mut Vec<Problem>) {
     for (i, g) in v.iter().enumerate() {
         let at = format!("{path}[{i}]");
         check_label(&g.label, &format!("{at}.label"), out);
-        in_range(&format!("{at}.target_year"), Some(u64::from(g.target_year)), 1900, 2200, out);
+        in_range(
+            &format!("{at}.target_year"),
+            Some(u64::from(g.target_year)),
+            1900,
+            2200,
+            out,
+        );
         amount(&format!("{at}.target_amount"), g.target_amount, out);
     }
 }
 
 pub(crate) fn check_assumptions(v: &Assumptions, path: &str, out: &mut Vec<Problem>) {
-    percent(&format!("{path}.inflation_percent"), v.inflation_percent, out);
-    percent(&format!("{path}.return_stocks_percent"), v.return_stocks_percent, out);
-    percent(&format!("{path}.return_bonds_percent"), v.return_bonds_percent, out);
+    percent(
+        &format!("{path}.inflation_percent"),
+        v.inflation_percent,
+        out,
+    );
+    percent(
+        &format!("{path}.return_stocks_percent"),
+        v.return_stocks_percent,
+        out,
+    );
+    percent(
+        &format!("{path}.return_bonds_percent"),
+        v.return_bonds_percent,
+        out,
+    );
 }
 
 // ---- import ---------------------------------------------------------------
@@ -595,7 +711,9 @@ pub(crate) fn take<T: serde::de::DeserializeOwned>(
         return Taken::Missing;
     }
     let Ok(typed) = serde_json::from_value::<T>(value) else {
-        return Taken::Refused("does not match the format (a wrong type, a missing or unknown field)");
+        return Taken::Refused(
+            "does not match the format (a wrong type, a missing or unknown field)",
+        );
     };
     let mut problems = Vec::new();
     check(&typed, &mut problems);
@@ -618,17 +736,28 @@ pub(crate) fn import(
         return (None, Vec::new(), true);
     };
     let env = Env { members, owner };
-    let household = take::<Household>(&mut map, "household", |v, o| check_household(v, "household", o));
-    let people = take::<Vec<PersonEntry>>(&mut map, "people", |v, o| check_people(v, &env, "people", o));
+    let household = take::<Household>(&mut map, "household", |v, o| {
+        check_household(v, "household", o)
+    });
+    let people = take::<Vec<PersonEntry>>(&mut map, "people", |v, o| {
+        check_people(v, &env, "people", o)
+    });
     let income = take::<Income>(&mut map, "income", |v, o| check_income(v, "income", o));
-    let spending = take::<Spending>(&mut map, "spending", |v, o| check_spending(v, "spending", o));
-    let accounts = take::<Vec<Account>>(&mut map, "accounts", |v, o| check_accounts(v, &env, "accounts", o));
+    let spending = take::<Spending>(&mut map, "spending", |v, o| {
+        check_spending(v, "spending", o)
+    });
+    let accounts = take::<Vec<Account>>(&mut map, "accounts", |v, o| {
+        check_accounts(v, &env, "accounts", o)
+    });
     let debts = take::<Vec<Debt>>(&mut map, "debts", |v, o| check_debts(v, "debts", o));
-    let property = take::<Vec<Property>>(&mut map, "property", |v, o| check_property(v, "property", o));
+    let property = take::<Vec<Property>>(&mut map, "property", |v, o| {
+        check_property(v, "property", o)
+    });
     let tax = take::<Tax>(&mut map, "tax", |v, o| check_tax(v, "tax", o));
     let goals = take::<Vec<Goal>>(&mut map, "goals", |v, o| check_goals(v, "goals", o));
-    let assumptions =
-        take::<Assumptions>(&mut map, "assumptions", |v, o| check_assumptions(v, "assumptions", o));
+    let assumptions = take::<Assumptions>(&mut map, "assumptions", |v, o| {
+        check_assumptions(v, "assumptions", o)
+    });
     let unknown = !map.is_empty();
 
     fn state<T>(t: &Taken<T>) -> SectionState {
@@ -711,10 +840,15 @@ impl Financial {
                 &format!("Person {} ({})", i + 1, p.member),
                 rows(vec![
                     Some(row("Born in", p.birth_year.to_string())),
-                    p.target_retirement_age.map(|a| row("Retire at age", a.to_string())),
+                    p.target_retirement_age
+                        .map(|a| row("Retire at age", a.to_string())),
                     p.employment.map(|e| row("Work", e.label())),
-                    opt_dollars("Expected Social Security a month", p.expected_social_security_monthly),
-                    p.claim_age.map(|a| row("Claim Social Security at", a.to_string())),
+                    opt_dollars(
+                        "Expected Social Security a month",
+                        p.expected_social_security_monthly,
+                    ),
+                    p.claim_age
+                        .map(|a| row("Claim Social Security at", a.to_string())),
                 ]),
             );
         }
@@ -757,7 +891,10 @@ impl Financial {
                         a.allocation.map(|m| {
                             row(
                                 "Mix",
-                                format!("{}% stocks, {}% bonds, {}% cash", m.stocks, m.bonds, m.cash),
+                                format!(
+                                    "{}% stocks, {}% bonds, {}% cash",
+                                    m.stocks, m.bonds, m.cash
+                                ),
                             )
                         }),
                     ]),
@@ -772,7 +909,8 @@ impl Financial {
                     &format!("Debt {}: {}", i + 1, d.kind.label()),
                     rows(vec![
                         Some(row("Balance", dollars(d.balance))),
-                        d.rate_percent.map(|r| row("Interest rate", format!("{}%", plain(r)))),
+                        d.rate_percent
+                            .map(|r| row("Interest rate", format!("{}%", plain(r)))),
                         d.years_left.map(|y| row("Years left", plain(y))),
                     ]),
                 );
@@ -784,7 +922,10 @@ impl Financial {
             for (i, p) in list.iter().enumerate() {
                 sec = sec.entry(
                     &format!("Property {}: {}", i + 1, p.kind.label()),
-                    rows(vec![Some(row("Estimated value", dollars(p.estimated_value)))]),
+                    rows(vec![Some(row(
+                        "Estimated value",
+                        dollars(p.estimated_value),
+                    ))]),
                 );
             }
             out.push(sec);
@@ -802,7 +943,10 @@ impl Financial {
             }
             lines.extend([
                 opt_dollars("Withheld so far this year", t.withholding_ytd),
-                opt_dollars("Estimated payments so far this year", t.estimated_payments_ytd),
+                opt_dollars(
+                    "Estimated payments so far this year",
+                    t.estimated_payments_ytd,
+                ),
             ]);
             out.push(PreviewSection::new("tax", "Tax").entry("Tax", rows(lines)));
         }
@@ -843,7 +987,11 @@ fn state_options() -> Vec<(String, String)> {
         .collect()
 }
 
-fn options<T: Copy>(all: &[T], value: fn(T) -> &'static str, label: fn(T) -> &'static str) -> Vec<(String, String)> {
+fn options<T: Copy>(
+    all: &[T],
+    value: fn(T) -> &'static str,
+    label: fn(T) -> &'static str,
+) -> Vec<(String, String)> {
     all.iter()
         .map(|t| (value(*t).to_owned(), label(*t).to_owned()))
         .collect()
@@ -868,10 +1016,23 @@ pub(crate) fn steps(people: &[Person], household: &str) -> Vec<Step> {
         )
         .simple("A few basic facts about your family.")
         .fields(vec![
-            required(select("filing_status", "How do you file taxes?", &opts!(FilingStatus))),
-            required(select("state", "Which state do you live in?", &state_options())),
+            required(select(
+                "filing_status",
+                "How do you file taxes?",
+                &opts!(FilingStatus),
+            )),
+            required(select(
+                "state",
+                "Which state do you live in?",
+                &state_options(),
+            )),
             help(
-                whole("dependents", "How many children or others do you support?", 0, 20),
+                whole(
+                    "dependents",
+                    "How many children or others do you support?",
+                    0,
+                    20,
+                ),
                 "Count people you claim as dependents.",
             ),
         ]),
@@ -886,14 +1047,27 @@ pub(crate) fn steps(people: &[Person], household: &str) -> Vec<Step> {
             )
             .simple("Tell us about this person.")
             .fields(vec![
-                required(whole(&format!("p{n}_birth_year"), "Year of birth", 1900, 2200)),
+                required(whole(
+                    &format!("p{n}_birth_year"),
+                    "Year of birth",
+                    1900,
+                    2200,
+                )),
                 select(&format!("p{n}_employment"), "Work", &opts!(Employment)),
                 whole(&format!("p{n}_retire_age"), "Age to stop working", 40, 90),
                 help(
-                    money(&format!("p{n}_ss_monthly"), "Expected Social Security a month (dollars)"),
+                    money(
+                        &format!("p{n}_ss_monthly"),
+                        "Expected Social Security a month (dollars)",
+                    ),
                     "From the statement at ssa.gov, or your best guess. Leave empty if unknown.",
                 ),
-                whole(&format!("p{n}_claim_age"), "Age to start Social Security", 62, 70),
+                whole(
+                    &format!("p{n}_claim_age"),
+                    "Age to start Social Security",
+                    62,
+                    70,
+                ),
             ]),
         );
     }
@@ -916,20 +1090,22 @@ pub(crate) fn steps(people: &[Person], household: &str) -> Vec<Step> {
         ]),
     );
     steps.push(
-        Step::new(
-            "spending",
-            "Spending",
-            "Yearly amounts, in whole dollars.",
-        )
-        .simple("About how much does your family spend in a year?")
-        .fields(vec![
-            help(money("sp_essential", "Must-pay spending a year"), "Housing, food, insurance, bills."),
-            help(money("sp_discretionary", "Flexible spending a year"), "Eating out, trips, hobbies."),
-            help(
-                money("sp_retirement", "Expected spending a year in retirement"),
-                "Your best guess, in today's dollars.",
-            ),
-        ]),
+        Step::new("spending", "Spending", "Yearly amounts, in whole dollars.")
+            .simple("About how much does your family spend in a year?")
+            .fields(vec![
+                help(
+                    money("sp_essential", "Must-pay spending a year"),
+                    "Housing, food, insurance, bills.",
+                ),
+                help(
+                    money("sp_discretionary", "Flexible spending a year"),
+                    "Eating out, trips, hobbies.",
+                ),
+                help(
+                    money("sp_retirement", "Expected spending a year in retirement"),
+                    "Your best guess, in today's dollars.",
+                ),
+            ]),
     );
     let mut owners: Vec<(String, String)> = people
         .iter()
@@ -968,10 +1144,29 @@ pub(crate) fn steps(people: &[Person], household: &str) -> Vec<Step> {
     .simple("Do you owe money on a home, car, cards or loans?");
     for n in 1..=DEBT_SLOTS {
         debts = debts.fields(vec![
-            select(&format!("d{n}_type"), &format!("Debt {n}: kind"), &opts!(DebtType)),
-            money(&format!("d{n}_balance"), &format!("Debt {n}: amount owed (dollars)")),
-            decimal(&format!("d{n}_rate"), &format!("Debt {n}: interest rate (percent)"), 0.0, 100.0, 0.1),
-            decimal(&format!("d{n}_years"), &format!("Debt {n}: years left"), 0.0, 60.0, 0.5),
+            select(
+                &format!("d{n}_type"),
+                &format!("Debt {n}: kind"),
+                &opts!(DebtType),
+            ),
+            money(
+                &format!("d{n}_balance"),
+                &format!("Debt {n}: amount owed (dollars)"),
+            ),
+            decimal(
+                &format!("d{n}_rate"),
+                &format!("Debt {n}: interest rate (percent)"),
+                0.0,
+                100.0,
+                0.1,
+            ),
+            decimal(
+                &format!("d{n}_years"),
+                &format!("Debt {n}: years left"),
+                0.0,
+                60.0,
+                0.5,
+            ),
         ]);
     }
     steps.push(debts);
@@ -983,8 +1178,15 @@ pub(crate) fn steps(people: &[Person], household: &str) -> Vec<Step> {
     .simple("Do you own a home or other property?");
     for n in 1..=PROPERTY_SLOTS {
         property = property.fields(vec![
-            select(&format!("pr{n}_type"), &format!("Property {n}: kind"), &opts!(PropertyType)),
-            money(&format!("pr{n}_value"), &format!("Property {n}: what it is worth (dollars)")),
+            select(
+                &format!("pr{n}_type"),
+                &format!("Property {n}: kind"),
+                &opts!(PropertyType),
+            ),
+            money(
+                &format!("pr{n}_value"),
+                &format!("Property {n}: what it is worth (dollars)"),
+            ),
         ]);
     }
     steps.push(property);
@@ -1002,7 +1204,10 @@ pub(crate) fn steps(people: &[Person], household: &str) -> Vec<Step> {
             money("tax_state", "State tax (dollars)"),
             select("tax_deduction", "Deduction used", &opts!(Deduction)),
             money("tax_withholding", "Tax withheld so far this year (dollars)"),
-            money("tax_estimated", "Estimated payments so far this year (dollars)"),
+            money(
+                "tax_estimated",
+                "Estimated payments so far this year (dollars)",
+            ),
         ]),
     );
     let mut goals = Step::new(
@@ -1013,9 +1218,20 @@ pub(crate) fn steps(people: &[Person], household: &str) -> Vec<Step> {
     .simple("What do you want to be able to do, and by when?");
     for n in 1..=GOAL_SLOTS {
         goals = goals.fields(vec![
-            placeholder(text_label(&format!("g{n}_label"), &format!("Goal {n}")), "For example: Retire"),
-            whole(&format!("g{n}_year"), &format!("Goal {n}: year"), 1900, 2200),
-            money(&format!("g{n}_amount"), &format!("Goal {n}: amount needed (dollars)")),
+            placeholder(
+                text_label(&format!("g{n}_label"), &format!("Goal {n}")),
+                "For example: Retire",
+            ),
+            whole(
+                &format!("g{n}_year"),
+                &format!("Goal {n}: year"),
+                1900,
+                2200,
+            ),
+            money(
+                &format!("g{n}_amount"),
+                &format!("Goal {n}: amount needed (dollars)"),
+            ),
         ]);
     }
     steps.push(goals);
@@ -1028,10 +1244,22 @@ pub(crate) fn steps(people: &[Person], household: &str) -> Vec<Step> {
         .simple("You can skip this.")
         .fields(vec![
             simple(
-                decimal("as_inflation", "Inflation (percent a year)", 0.0, 100.0, 0.1),
+                decimal(
+                    "as_inflation",
+                    "Inflation (percent a year)",
+                    0.0,
+                    100.0,
+                    0.1,
+                ),
                 "How fast prices rise",
             ),
-            decimal("as_stocks", "Stock return (percent a year)", 0.0, 100.0, 0.1),
+            decimal(
+                "as_stocks",
+                "Stock return (percent a year)",
+                0.0,
+                100.0,
+                0.1,
+            ),
             decimal("as_bonds", "Bond return (percent a year)", 0.0, 100.0, 0.1),
         ]),
     );
@@ -1071,28 +1299,35 @@ pub(crate) fn build(
         match number(answers, key).and_then(to_dollars) {
             Some(n) => Some(n),
             None => {
-                bad.push(StepProblem::new(step, "Amounts must be whole dollars and not negative."));
+                bad.push(StepProblem::new(
+                    step,
+                    "Amounts must be whole dollars and not negative.",
+                ));
                 None
             }
         }
     };
-    let int_in = |key: &str, step: &str, lo: f64, hi: f64, bad: &mut Vec<StepProblem>| -> Option<u16> {
-        let v = answers.get(key)?;
-        if v.as_str().is_some_and(|s| s.trim().is_empty()) {
-            return None;
-        }
-        match number(answers, key) {
-            Some(n) if n.is_finite() && n >= lo && n <= hi => {
-                // Range checked just above.
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                Some(n.round() as u16)
+    let int_in =
+        |key: &str, step: &str, lo: f64, hi: f64, bad: &mut Vec<StepProblem>| -> Option<u16> {
+            let v = answers.get(key)?;
+            if v.as_str().is_some_and(|s| s.trim().is_empty()) {
+                return None;
             }
-            _ => {
-                bad.push(StepProblem::new(step, "A number is outside what is allowed."));
-                None
+            match number(answers, key) {
+                Some(n) if n.is_finite() && n >= lo && n <= hi => {
+                    // Range checked just above.
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    Some(n.round() as u16)
+                }
+                _ => {
+                    bad.push(StepProblem::new(
+                        step,
+                        "A number is outside what is allowed.",
+                    ));
+                    None
+                }
             }
-        }
-    };
+        };
     let pct = |key: &str, step: &str, bad: &mut Vec<StepProblem>| -> Option<f64> {
         let v = answers.get(key)?;
         if v.as_str().is_some_and(|s| s.trim().is_empty()) {
@@ -1101,7 +1336,10 @@ pub(crate) fn build(
         match number(answers, key) {
             Some(n) if n.is_finite() && (0.0..=100.0).contains(&n) => Some(n),
             _ => {
-                bad.push(StepProblem::new(step, "A percentage must be from 0 to 100."));
+                bad.push(StepProblem::new(
+                    step,
+                    "A percentage must be from 0 to 100.",
+                ));
                 None
             }
         }
@@ -1110,7 +1348,10 @@ pub(crate) fn build(
     // Household.
     let filing = text(answers, "filing_status").and_then(FilingStatus::parse);
     if filing.is_none() {
-        bad.push(StepProblem::new("household", "Please choose how you file taxes."));
+        bad.push(StepProblem::new(
+            "household",
+            "Please choose how you file taxes.",
+        ));
     }
     let state = text(answers, "state")
         .map(str::to_ascii_uppercase)
@@ -1118,14 +1359,16 @@ pub(crate) fn build(
     if state.is_none() {
         bad.push(StepProblem::new("household", "Please choose your state."));
     }
-    let dependents = int_in("dependents", "household", 0.0, 20.0, &mut bad).and_then(|n| u8::try_from(n).ok());
+    let dependents =
+        int_in("dependents", "household", 0.0, 20.0, &mut bad).and_then(|n| u8::try_from(n).ok());
 
     // People.
     let mut entries = Vec::new();
     for (i, person) in people.iter().enumerate() {
         let n = i + 1;
         let step = format!("person_{n}");
-        let Some(birth_year) = int_in(&format!("p{n}_birth_year"), &step, 1900.0, 2200.0, &mut bad) else {
+        let Some(birth_year) = int_in(&format!("p{n}_birth_year"), &step, 1900.0, 2200.0, &mut bad)
+        else {
             if answers.get(&format!("p{n}_birth_year")).is_none() {
                 bad.push(StepProblem::new(&step, "Please give the year of birth."));
             }
@@ -1137,7 +1380,11 @@ pub(crate) fn build(
             target_retirement_age: int_in(&format!("p{n}_retire_age"), &step, 40.0, 90.0, &mut bad)
                 .and_then(|v| u8::try_from(v).ok()),
             employment: text(answers, &format!("p{n}_employment")).and_then(Employment::parse),
-            expected_social_security_monthly: whole_dollars(&format!("p{n}_ss_monthly"), &step, &mut bad),
+            expected_social_security_monthly: whole_dollars(
+                &format!("p{n}_ss_monthly"),
+                &step,
+                &mut bad,
+            ),
             claim_age: int_in(&format!("p{n}_claim_age"), &step, 62.0, 70.0, &mut bad)
                 .and_then(|v| u8::try_from(v).ok()),
         });
@@ -1173,11 +1420,24 @@ pub(crate) fn build(
     for n in 1..=ACCOUNT_SLOTS {
         let step = format!("account_{n}");
         let kind = text(answers, &format!("a{n}_type")).and_then(AccountType::parse);
-        let keys = ["owner", "balance", "contribution", "match", "stocks", "bonds", "cash"];
-        let used = keys.iter().any(|k| answers.contains_key(&format!("a{n}_{k}")));
+        let keys = [
+            "owner",
+            "balance",
+            "contribution",
+            "match",
+            "stocks",
+            "bonds",
+            "cash",
+        ];
+        let used = keys
+            .iter()
+            .any(|k| answers.contains_key(&format!("a{n}_{k}")));
         let Some(kind) = kind else {
             if used {
-                bad.push(StepProblem::new(&step, "Choose the kind of account, or clear this one."));
+                bad.push(StepProblem::new(
+                    &step,
+                    "Choose the kind of account, or clear this one.",
+                ));
             }
             continue;
         };
@@ -1194,7 +1454,8 @@ pub(crate) fn build(
             }
             continue;
         };
-        let mix = ["stocks", "bonds", "cash"].map(|k| int_in(&format!("a{n}_{k}"), &step, 0.0, 100.0, &mut bad));
+        let mix = ["stocks", "bonds", "cash"]
+            .map(|k| int_in(&format!("a{n}_{k}"), &step, 0.0, 100.0, &mut bad));
         let allocation = if mix.iter().any(Option::is_some) {
             let [s, b, c] = mix.map(|v| v.unwrap_or(0));
             if s + b + c == 100 {
@@ -1204,7 +1465,10 @@ pub(crate) fn build(
                     cash: u8::try_from(c).unwrap_or(0),
                 })
             } else {
-                bad.push(StepProblem::new(&step, "Stocks, bonds and cash must add up to 100."));
+                bad.push(StepProblem::new(
+                    &step,
+                    "Stocks, bonds and cash must add up to 100.",
+                ));
                 None
             }
         } else {
@@ -1227,14 +1491,18 @@ pub(crate) fn build(
             continue;
         };
         let Some(balance) = whole_dollars(&format!("d{n}_balance"), "debts", &mut bad) else {
-            bad.push(StepProblem::new("debts", "Please give the amount owed for each debt."));
+            bad.push(StepProblem::new(
+                "debts",
+                "Please give the amount owed for each debt.",
+            ));
             continue;
         };
         debts.push(Debt {
             kind,
             balance,
             rate_percent: pct(&format!("d{n}_rate"), "debts", &mut bad),
-            years_left: number(answers, &format!("d{n}_years")).filter(|y| (0.0..=60.0).contains(y)),
+            years_left: number(answers, &format!("d{n}_years"))
+                .filter(|y| (0.0..=60.0).contains(y)),
         });
     }
 
@@ -1245,10 +1513,16 @@ pub(crate) fn build(
             continue;
         };
         let Some(value) = whole_dollars(&format!("pr{n}_value"), "property", &mut bad) else {
-            bad.push(StepProblem::new("property", "Please give what each property is worth."));
+            bad.push(StepProblem::new(
+                "property",
+                "Please give what each property is worth.",
+            ));
             continue;
         };
-        property.push(Property { kind, estimated_value: value });
+        property.push(Property {
+            kind,
+            estimated_value: value,
+        });
     }
 
     // Tax.
@@ -1262,7 +1536,10 @@ pub(crate) fn build(
                 deduction: text(answers, "tax_deduction").and_then(Deduction::parse),
             }),
             None => {
-                bad.push(StepProblem::new("tax", "Please give last year's adjusted gross income."));
+                bad.push(StepProblem::new(
+                    "tax",
+                    "Please give last year's adjusted gross income.",
+                ));
                 None
             }
         },
@@ -1281,7 +1558,10 @@ pub(crate) fn build(
             continue;
         };
         let Some(year) = int_in(&format!("g{n}_year"), "goals", 1900.0, 2200.0, &mut bad) else {
-            bad.push(StepProblem::new("goals", "Please give a year for each goal."));
+            bad.push(StepProblem::new(
+                "goals",
+                "Please give a year for each goal.",
+            ));
             continue;
         };
         goals.push(Goal {
@@ -1301,7 +1581,11 @@ pub(crate) fn build(
         return Err(bad);
     };
     let data = Financial {
-        household: Household { filing_status, state, dependents },
+        household: Household {
+            filing_status,
+            state,
+            dependents,
+        },
         people: entries,
         income,
         spending: (spending != Spending::default()).then_some(spending),
@@ -1328,13 +1612,20 @@ pub(crate) fn answers(data: &Financial, people: &[Person]) -> Map<String, Value>
     let mut put = |k: String, v: Value| {
         a.insert(k, v);
     };
-    put("filing_status".into(), json!(data.household.filing_status.as_str()));
+    put(
+        "filing_status".into(),
+        json!(data.household.filing_status.as_str()),
+    );
     put("state".into(), json!(data.household.state));
     if let Some(d) = data.household.dependents {
         put("dependents".into(), json!(d));
     }
     for entry in &data.people {
-        let Some(i) = people.iter().take(PEOPLE_SLOTS).position(|p| p.member == entry.member) else {
+        let Some(i) = people
+            .iter()
+            .take(PEOPLE_SLOTS)
+            .position(|p| p.member == entry.member)
+        else {
             continue;
         };
         let n = i + 1;
@@ -1381,7 +1672,13 @@ pub(crate) fn answers(data: &Financial, people: &[Person]) -> Map<String, Value>
             }
         }
     }
-    for (i, acc) in data.accounts.iter().flatten().take(ACCOUNT_SLOTS).enumerate() {
+    for (i, acc) in data
+        .accounts
+        .iter()
+        .flatten()
+        .take(ACCOUNT_SLOTS)
+        .enumerate()
+    {
         let n = i + 1;
         put(format!("a{n}_type"), json!(acc.kind.as_str()));
         put(format!("a{n}_owner"), json!(acc.owner));
@@ -1409,7 +1706,13 @@ pub(crate) fn answers(data: &Financial, people: &[Person]) -> Map<String, Value>
             put(format!("d{n}_years"), json!(v));
         }
     }
-    for (i, p) in data.property.iter().flatten().take(PROPERTY_SLOTS).enumerate() {
+    for (i, p) in data
+        .property
+        .iter()
+        .flatten()
+        .take(PROPERTY_SLOTS)
+        .enumerate()
+    {
         let n = i + 1;
         put(format!("pr{n}_type"), json!(p.kind.as_str()));
         put(format!("pr{n}_value"), json!(p.estimated_value));
@@ -1455,13 +1758,4 @@ pub(crate) fn answers(data: &Financial, people: &[Person]) -> Map<String, Value>
         }
     }
     a
-}
-
-/// A small screen used where a financial plugin shows what the interview is
-/// for.
-pub(crate) fn intro() -> Value {
-    ui::callout(
-        "info",
-        "Totals only: no account numbers, no names, no statements. You can stop at any step and come back later.",
-    )
 }

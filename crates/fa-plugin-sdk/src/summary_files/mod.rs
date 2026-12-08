@@ -198,7 +198,10 @@ impl<D> Envelope<D> {
             out.push(Problem::new("format", "is not a summary file"));
         }
         if self.kind != kind {
-            out.push(Problem::new("kind", "is not the kind of file expected here"));
+            out.push(Problem::new(
+                "kind",
+                "is not the kind of file expected here",
+            ));
         }
         if self.version != FORMAT_VERSION {
             out.push(Problem::new("version", "is not a version this app reads"));
@@ -228,6 +231,7 @@ impl<D> Envelope<D> {
 }
 
 /// A summary file of either kind.
+#[allow(clippy::large_enum_variant)] // one file is held at a time
 #[derive(Debug, Clone, PartialEq)]
 pub enum SummaryFile {
     /// A household's financial summary.
@@ -323,7 +327,9 @@ impl SummaryFile {
     #[must_use]
     pub fn from_value(value: &Value) -> Option<Self> {
         match value.get("kind").and_then(Value::as_str) {
-            Some("financial") => serde_json::from_value(value.clone()).ok().map(Self::Financial),
+            Some("financial") => serde_json::from_value(value.clone())
+                .ok()
+                .map(Self::Financial),
             Some("health") => serde_json::from_value(value.clone()).ok().map(Self::Health),
             _ => None,
         }

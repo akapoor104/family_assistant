@@ -37,8 +37,7 @@ impl Problem {
 }
 
 /// The text shown for any content the format does not allow in free text.
-pub const REFUSED_TEXT: &str =
-    "has something this format does not allow (a name, an e-mail address, a long number or a full date)";
+pub const REFUSED_TEXT: &str = "has something this format does not allow (a name, an e-mail address, a long number or a full date)";
 
 /// `m_` followed by 1 to 64 of `A-Za-z0-9_-`.
 #[must_use]
@@ -115,12 +114,6 @@ pub fn is_clock_time(s: &str) -> bool {
         && b[3..].iter().all(u8::is_ascii_digit)
         && s[..2].parse::<u32>().unwrap_or(99) < 24
         && s[3..].parse::<u32>().unwrap_or(99) < 60
-}
-
-/// The year of a `YYYY-MM-DD` date.
-#[must_use]
-pub fn year_of(date: &str) -> Option<i64> {
-    date.get(..4)?.parse().ok()
 }
 
 /// The longest run of digits in `s`, where single spaces and dashes between
@@ -221,9 +214,7 @@ pub fn contains_forbidden(value: &Value) -> bool {
 fn scan(value: &Value, key: &str, top: bool) -> bool {
     match value {
         Value::String(s) => {
-            if is_id_slot(key) && is_owner_id(s) {
-                false
-            } else if top && key == "as_of" {
+            if (is_id_slot(key) && is_owner_id(s)) || (top && key == "as_of") {
                 false
             } else {
                 text_refused(s)
@@ -237,9 +228,8 @@ fn scan(value: &Value, key: &str, top: bool) -> bool {
 }
 
 fn map_forbidden(map: &Map<String, Value>, top: bool) -> bool {
-    map.iter().any(|(k, v)| {
-        k.chars().count() > 64 || text_refused(k) || scan(v, k, top && k != "data")
-    })
+    map.iter()
+        .any(|(k, v)| k.chars().count() > 64 || text_refused(k) || scan(v, k, top && k != "data"))
 }
 
 #[cfg(test)]
@@ -286,9 +276,17 @@ mod tests {
             "data": { "goals": [ { "label": "Retire at 65" } ], "x": 1000000 }
         });
         assert!(!contains_forbidden(&ok));
-        assert!(contains_forbidden(&serde_json::json!({ "data": { "label": "a@b.c" } })));
-        assert!(contains_forbidden(&serde_json::json!({ "data": { "n": 123456789012_u64 } })));
-        assert!(contains_forbidden(&serde_json::json!({ "data": { "d": "1944-03-02" } })));
-        assert!(contains_forbidden(&serde_json::json!({ "data": { "a@b.c": 1 } })));
+        assert!(contains_forbidden(
+            &serde_json::json!({ "data": { "label": "a@b.c" } })
+        ));
+        assert!(contains_forbidden(
+            &serde_json::json!({ "data": { "n": 123456789012_u64 } })
+        ));
+        assert!(contains_forbidden(
+            &serde_json::json!({ "data": { "d": "1944-03-02" } })
+        ));
+        assert!(contains_forbidden(
+            &serde_json::json!({ "data": { "a@b.c": 1 } })
+        ));
     }
 }

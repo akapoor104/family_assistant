@@ -9,8 +9,7 @@
 use serde_json::{Value, json};
 
 use super::{
-    Envelope, Kind, Source, SummaryFile, check, financial, health,
-    screens::PreviewSection,
+    Envelope, Kind, Source, SummaryFile, check, financial, health, screens::PreviewSection,
 };
 use crate::ui;
 
@@ -55,8 +54,12 @@ impl Refusal {
             Self::Unreadable => "The file could not be read as text. Upload a .json file.",
             Self::TooBig => "The file is too large for a summary file.",
             Self::NotJson => "The file is not valid JSON.",
-            Self::Forbidden => "The file holds something a summary file must not hold: an e-mail address, a link, a long number such as an account number, a full date, or an amount that is too large. Summary files hold totals and bands only.",
-            Self::WrongFormat => "The file is not a summary file in the format this app reads, or it has fields the format does not have, such as names or account details.",
+            Self::Forbidden => {
+                "The file holds something a summary file must not hold: an e-mail address, a link, a long number such as an account number, a full date, or an amount that is too large. Summary files hold totals and bands only."
+            }
+            Self::WrongFormat => {
+                "The file is not a summary file in the format this app reads, or it has fields the format does not have, such as names or account details."
+            }
             Self::WrongKind => "This is a summary file of a different kind.",
             Self::WrongVersion => "This version of the summary format is not supported.",
             Self::WrongOwner => "This file is for a different person or household.",
@@ -158,12 +161,20 @@ pub fn parse(kind: Kind, text: &str, subject: &str, today: &str) -> Imported {
         Kind::Financial => {
             let (data, sections, unknown) =
                 financial::import(envelope.data.clone(), &envelope.members, &envelope.owner);
-            (data.map(|d| SummaryFile::Financial(with_data(&envelope, d))), sections, unknown)
+            (
+                data.map(|d| SummaryFile::Financial(with_data(&envelope, d))),
+                sections,
+                unknown,
+            )
         }
         Kind::Health => {
             let (data, sections, unknown) =
                 health::import(envelope.data.clone(), &envelope.members, &envelope.owner);
-            (data.map(|d| SummaryFile::Health(with_data(&envelope, d))), sections, unknown)
+            (
+                data.map(|d| SummaryFile::Health(with_data(&envelope, d))),
+                sections,
+                unknown,
+            )
         }
     };
     let refusal = if unknown {
@@ -223,7 +234,9 @@ pub(crate) fn upload_page(kind: Kind, action: &str) -> Value {
 
 /// The screen shown when the whole file is refused.
 pub(crate) fn refusal_page(kind: Kind, imported: &Imported, again: &str) -> Value {
-    let reason = imported.refusal.map_or("The file was not saved.", Refusal::message);
+    let reason = imported
+        .refusal
+        .map_or("The file was not saved.", Refusal::message);
     let mut children = vec![ui::with(
         ui::callout("warning", reason),
         json!({ "title": "Nothing was saved" }),
@@ -318,17 +331,30 @@ mod tests {
     use super::*;
 
     fn example(name: &str) -> String {
-        let path = format!("{}/../../schemas/examples/summary-file/{name}", env!("CARGO_MANIFEST_DIR"));
+        let path = format!(
+            "{}/../../schemas/examples/summary-file/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        );
         std::fs::read_to_string(path).unwrap()
     }
 
     #[test]
     fn reads_the_examples() {
-        let ok = parse(Kind::Financial, &example("valid-financial.json"), "h_home1", "2026-12-08");
+        let ok = parse(
+            Kind::Financial,
+            &example("valid-financial.json"),
+            "h_home1",
+            "2026-12-08",
+        );
         assert_eq!(ok.refusal, None);
         assert!(ok.file.is_some());
         assert!(!ok.has_gaps());
-        let ok = parse(Kind::Health, &example("valid-health.json"), "m_grandparent1", "2026-12-08");
+        let ok = parse(
+            Kind::Health,
+            &example("valid-health.json"),
+            "m_grandparent1",
+            "2026-12-08",
+        );
         assert_eq!(ok.refusal, None);
     }
 
@@ -336,13 +362,55 @@ mod tests {
     fn refuses_what_must_not_be_stored() {
         let t = "2026-12-08";
         let bad = |name: &str, kind, subject| parse(kind, &example(name), subject, t).refusal;
-        assert_eq!(bad("invalid-financial-name-field.json", Kind::Financial, "h_home1"), Some(Refusal::RequiredMissing));
-        assert_eq!(bad("invalid-financial-account-number.json", Kind::Financial, "h_home1"), Some(Refusal::Forbidden));
-        assert_eq!(bad("invalid-health-full-birth-date.json", Kind::Health, "m_grandparent1"), Some(Refusal::Forbidden));
-        assert_eq!(bad("valid-health.json", Kind::Financial, "m_grandparent1"), Some(Refusal::WrongKind));
-        assert_eq!(bad("valid-health.json", Kind::Health, "m_other"), Some(Refusal::WrongOwner));
-        assert_eq!(parse(Kind::Health, "not json", "m_a", t).refusal, Some(Refusal::NotJson));
-        assert_eq!(parse(Kind::Health, &"x".repeat(MAX_IMPORT_BYTES + 1), "m_a", t).refusal, Some(Refusal::TooBig));
-        assert_eq!(parse(Kind::Health, &example("valid-health.json"), "m_grandparent1", "2026-01-01").refusal, Some(Refusal::FutureDate));
+        assert_eq!(
+            bad(
+                "invalid-financial-name-field.json",
+                Kind::Financial,
+                "h_home1"
+            ),
+            Some(Refusal::RequiredMissing)
+        );
+        assert_eq!(
+            bad(
+                "invalid-financial-account-number.json",
+                Kind::Financial,
+                "h_home1"
+            ),
+            Some(Refusal::Forbidden)
+        );
+        assert_eq!(
+            bad(
+                "invalid-health-full-birth-date.json",
+                Kind::Health,
+                "m_grandparent1"
+            ),
+            Some(Refusal::Forbidden)
+        );
+        assert_eq!(
+            bad("valid-health.json", Kind::Financial, "m_grandparent1"),
+            Some(Refusal::WrongKind)
+        );
+        assert_eq!(
+            bad("valid-health.json", Kind::Health, "m_other"),
+            Some(Refusal::WrongOwner)
+        );
+        assert_eq!(
+            parse(Kind::Health, "not json", "m_a", t).refusal,
+            Some(Refusal::NotJson)
+        );
+        assert_eq!(
+            parse(Kind::Health, &"x".repeat(MAX_IMPORT_BYTES + 1), "m_a", t).refusal,
+            Some(Refusal::TooBig)
+        );
+        assert_eq!(
+            parse(
+                Kind::Health,
+                &example("valid-health.json"),
+                "m_grandparent1",
+                "2026-01-01"
+            )
+            .refusal,
+            Some(Refusal::FutureDate)
+        );
     }
 }

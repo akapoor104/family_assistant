@@ -189,11 +189,20 @@ pub(crate) const SECTIONS: &[(&str, &str, bool)] = &[
 
 fn range(path: &str, n: Option<u64>, hi: u64, out: &mut Vec<Problem>) {
     if n.is_some_and(|n| n > hi) {
-        out.push(Problem::new(path, "is outside the range this format allows"));
+        out.push(Problem::new(
+            path,
+            "is outside the range this format allows",
+        ));
     }
 }
 
-pub(crate) fn check_member(member: &str, owner: &str, members: &[String], path: &str, out: &mut Vec<Problem>) {
+pub(crate) fn check_member(
+    member: &str,
+    owner: &str,
+    members: &[String],
+    path: &str,
+    out: &mut Vec<Problem>,
+) {
     if !is_member_id(member) || member != owner || members != [owner.to_owned()] {
         out.push(Problem::new(path, "must be the member this file is for"));
     }
@@ -221,8 +230,13 @@ pub(crate) fn check_activity(v: &Activity, path: &str, out: &mut Vec<Problem>) {
 }
 
 pub(crate) fn check_sleep(v: &Sleep, path: &str, out: &mut Vec<Problem>) {
-    if v.typical_hours.is_some_and(|h| !h.is_finite() || !(0.0..=24.0).contains(&h)) {
-        out.push(Problem::new(format!("{path}.typical_hours"), "must be from 0 to 24"));
+    if v.typical_hours
+        .is_some_and(|h| !h.is_finite() || !(0.0..=24.0).contains(&h))
+    {
+        out.push(Problem::new(
+            format!("{path}.typical_hours"),
+            "must be from 0 to 24",
+        ));
     }
 }
 
@@ -237,7 +251,10 @@ pub(crate) fn check_nutrition(v: &Nutrition, path: &str, out: &mut Vec<Problem>)
 
 pub(crate) fn check_limitations(v: &[String], path: &str, out: &mut Vec<Problem>) {
     if v.len() > 10 {
-        out.push(Problem::new(path, "has more entries than this format allows"));
+        out.push(Problem::new(
+            path,
+            "has more entries than this format allows",
+        ));
     }
     for (i, s) in v.iter().enumerate() {
         check_label(s, &format!("{path}[{i}]"), out);
@@ -251,7 +268,10 @@ pub(crate) fn check_routine_care(v: &RoutineCare, path: &str, out: &mut Vec<Prob
         ("last_eye", &v.last_eye),
     ] {
         if value.as_deref().is_some_and(|s| !is_year_month(s)) {
-            out.push(Problem::new(format!("{path}.{name}"), "must be a year and month (YYYY-MM)"));
+            out.push(Problem::new(
+                format!("{path}.{name}"),
+                "must be a year and month (YYYY-MM)",
+            ));
         }
     }
 }
@@ -263,14 +283,20 @@ pub(crate) fn check_goals(v: &[HealthGoal], path: &str, out: &mut Vec<Problem>) 
     for (i, g) in v.iter().enumerate() {
         check_label(&g.label, &format!("{path}[{i}].label"), out);
         if !(1..=10).contains(&g.priority) {
-            out.push(Problem::new(format!("{path}[{i}].priority"), "must be from 1 to 10"));
+            out.push(Problem::new(
+                format!("{path}[{i}].priority"),
+                "must be from 1 to 10",
+            ));
         }
     }
 }
 
 pub(crate) fn check_preferences(v: &Preferences, path: &str, out: &mut Vec<Problem>) {
     if v.checkin_time.as_deref().is_some_and(|s| !is_clock_time(s)) {
-        out.push(Problem::new(format!("{path}.checkin_time"), "must be a time (HH:MM)"));
+        out.push(Problem::new(
+            format!("{path}.checkin_time"),
+            "must be a time (HH:MM)",
+        ));
     }
 }
 
@@ -309,7 +335,9 @@ impl Health {
     /// Whether the interview and the manual form hold every entry.
     #[must_use]
     pub fn fits_interview(&self) -> bool {
-        self.limitations.as_ref().is_none_or(|v| v.len() <= LIMITATION_SLOTS)
+        self.limitations
+            .as_ref()
+            .is_none_or(|v| v.len() <= LIMITATION_SLOTS)
             && self.goals.as_ref().is_none_or(|v| v.len() <= GOAL_SLOTS)
     }
 }
@@ -326,18 +354,30 @@ pub(crate) fn import(
     let Value::Object(mut map) = data else {
         return (None, Vec::new(), true);
     };
-    let member = take::<String>(&mut map, "member", |v, o| check_member(v, owner, members, "member", o));
-    let birth_year = take::<u16>(&mut map, "birth_year", |v, o| check_birth_year(*v, "birth_year", o));
-    let activity = take::<Activity>(&mut map, "activity", |v, o| check_activity(v, "activity", o));
+    let member = take::<String>(&mut map, "member", |v, o| {
+        check_member(v, owner, members, "member", o)
+    });
+    let birth_year = take::<u16>(&mut map, "birth_year", |v, o| {
+        check_birth_year(*v, "birth_year", o)
+    });
+    let activity = take::<Activity>(&mut map, "activity", |v, o| {
+        check_activity(v, "activity", o)
+    });
     let sleep = take::<Sleep>(&mut map, "sleep", |v, o| check_sleep(v, "sleep", o));
-    let nutrition = take::<Nutrition>(&mut map, "nutrition", |v, o| check_nutrition(v, "nutrition", o));
+    let nutrition = take::<Nutrition>(&mut map, "nutrition", |v, o| {
+        check_nutrition(v, "nutrition", o)
+    });
     let measures = take::<Measures>(&mut map, "measures", |_, _| {});
-    let limitations =
-        take::<Vec<String>>(&mut map, "limitations", |v, o| check_limitations(v, "limitations", o));
-    let care = take::<RoutineCare>(&mut map, "routine_care", |v, o| check_routine_care(v, "routine_care", o));
+    let limitations = take::<Vec<String>>(&mut map, "limitations", |v, o| {
+        check_limitations(v, "limitations", o)
+    });
+    let care = take::<RoutineCare>(&mut map, "routine_care", |v, o| {
+        check_routine_care(v, "routine_care", o)
+    });
     let goals = take::<Vec<HealthGoal>>(&mut map, "goals", |v, o| check_goals(v, "goals", o));
-    let preferences =
-        take::<Preferences>(&mut map, "preferences", |v, o| check_preferences(v, "preferences", o));
+    let preferences = take::<Preferences>(&mut map, "preferences", |v, o| {
+        check_preferences(v, "preferences", o)
+    });
     let unknown = !map.is_empty();
 
     fn state<T>(t: &Taken<T>) -> SectionState {
@@ -407,10 +447,12 @@ impl Health {
             out.push(PreviewSection::new("activity", "Activity").entry(
                 "Activity",
                 lines(vec![
-                    a.active_minutes_per_week.map(|v| row("Active minutes a week", v.to_string())),
-                    a.strength_sessions_per_week.map(|v| row("Strength sessions a week", v.to_string())),
-                    a.mobility.map(|v| row("Getting around", v.label())),
-                ]),
+                        a.active_minutes_per_week
+                            .map(|v| row("Active minutes a week", v.to_string())),
+                        a.strength_sessions_per_week
+                            .map(|v| row("Strength sessions a week", v.to_string())),
+                        a.mobility.map(|v| row("Getting around", v.label())),
+                    ]),
             ));
         }
         if let Some(s) = &self.sleep {
@@ -423,13 +465,16 @@ impl Health {
             ));
         }
         if let Some(n) = &self.nutrition {
-            out.push(PreviewSection::new("nutrition", "Eating and drinking").entry(
-                "Eating and drinking",
-                lines(vec![
-                    n.self_rating.map(|v| row("Eating", v.label())),
-                    n.water_cups_per_day.map(|v| row("Cups of water a day", v.to_string())),
-                ]),
-            ));
+            out.push(
+                PreviewSection::new("nutrition", "Eating and drinking").entry(
+                    "Eating and drinking",
+                    lines(vec![
+                        n.self_rating.map(|v| row("Eating", v.label())),
+                        n.water_cups_per_day
+                            .map(|v| row("Cups of water a day", v.to_string())),
+                    ]),
+                ),
+            );
         }
         if let Some(m) = &self.measures {
             out.push(PreviewSection::new("measures", "Measures").entry(
@@ -444,7 +489,10 @@ impl Health {
         if let Some(l) = &self.limitations {
             let mut sec = PreviewSection::new("limitations", "Limitations");
             for (i, s) in l.iter().enumerate() {
-                sec = sec.entry(&format!("Limitation {}", i + 1), vec![row("In their words", s.clone())]);
+                sec = sec.entry(
+                    &format!("Limitation {}", i + 1),
+                    vec![row("In their words", s.clone())],
+                );
             }
             out.push(sec);
         }
@@ -463,7 +511,10 @@ impl Health {
             for (i, goal) in g.iter().enumerate() {
                 sec = sec.entry(
                     &format!("Goal {}", i + 1),
-                    vec![row("Goal", goal.label.clone()), row("Importance", goal.priority.to_string())],
+                    vec![
+                        row("Goal", goal.label.clone()),
+                        row("Importance", goal.priority.to_string()),
+                    ],
                 );
             }
             out.push(sec);
@@ -510,7 +561,11 @@ pub(crate) fn steps(for_other: bool) -> Vec<Step> {
     )
     .simple("Is there anything that makes moving or daily life harder?");
     for n in 1..=LIMITATION_SLOTS {
-        limits = limits.field(text_field(&format!("lim_{n}"), &format!("Limitation {n}"), 80));
+        limits = limits.field(text_field(
+            &format!("lim_{n}"),
+            &format!("Limitation {n}"),
+            80,
+        ));
     }
     let mut goals = Step::new(
         "goals",
@@ -546,16 +601,12 @@ pub(crate) fn steps(for_other: bool) -> Vec<Step> {
             whole("act_strength", "Days with strength exercise", 0, 7),
             select("act_mobility", "Getting around", &opts!(Mobility)),
         ]),
-        Step::new(
-            "sleep",
-            "Sleep",
-            &format!("{intro}On a usual night."),
-        )
-        .simple("How do they sleep?")
-        .fields(vec![
-            decimal("sleep_hours", "Hours of sleep", 0.0, 24.0, 0.5),
-            select("sleep_quality", "How well", &opts!(Rating)),
-        ]),
+        Step::new("sleep", "Sleep", &format!("{intro}On a usual night."))
+            .simple("How do they sleep?")
+            .fields(vec![
+                decimal("sleep_hours", "Hours of sleep", 0.0, 24.0, 0.5),
+                select("sleep_quality", "How well", &opts!(Rating)),
+            ]),
         Step::new(
             "nutrition",
             "Eating and drinking",
@@ -584,12 +635,17 @@ pub(crate) fn steps(for_other: bool) -> Vec<Step> {
         Step::new(
             "care",
             "Check-ups",
-            &format!("{intro}Year and month of the last visit, like 2026-05. Skip any you do not know."),
+            &format!(
+                "{intro}Year and month of the last visit, like 2026-05. Skip any you do not know."
+            ),
         )
         .simple("When was the last visit? Year and month.")
         .fields(vec![
             placeholder(text_field("care_physical", "Last check-up", 7), "YYYY-MM"),
-            placeholder(text_field("care_dental", "Last dentist visit", 7), "YYYY-MM"),
+            placeholder(
+                text_field("care_dental", "Last dentist visit", 7),
+                "YYYY-MM",
+            ),
             placeholder(text_field("care_eye", "Last eye exam", 7), "YYYY-MM"),
         ]),
         goals,
@@ -600,7 +656,10 @@ pub(crate) fn steps(for_other: bool) -> Vec<Step> {
         )
         .simple("When should we check in, and how?")
         .fields(vec![
-            placeholder(text_field("pref_time", "Time of day", 5), "HH:MM, for example 09:00"),
+            placeholder(
+                text_field("pref_time", "Time of day", 5),
+                "HH:MM, for example 09:00",
+            ),
             select("pref_tone", "Tone", &opts!(Tone)),
         ]),
     ]
@@ -617,7 +676,10 @@ fn step_of_section(root: &str) -> String {
 }
 
 /// Turns the answers into the file's data.
-pub(crate) fn build(answers: &Map<String, Value>, member: &str) -> Result<Health, Vec<StepProblem>> {
+pub(crate) fn build(
+    answers: &Map<String, Value>,
+    member: &str,
+) -> Result<Health, Vec<StepProblem>> {
     let mut bad: Vec<StepProblem> = Vec::new();
     let mut int = |key: &str, step: &str, hi: f64| -> Option<u32> {
         number(answers, key).and_then(|n| {
@@ -626,7 +688,10 @@ pub(crate) fn build(answers: &Map<String, Value>, member: &str) -> Result<Health
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 Some(n.round() as u32)
             } else {
-                bad.push(StepProblem::new(step, "A number is outside what is allowed."));
+                bad.push(StepProblem::new(
+                    step,
+                    "A number is outside what is allowed.",
+                ));
                 None
             }
         })
@@ -637,7 +702,10 @@ pub(crate) fn build(answers: &Map<String, Value>, member: &str) -> Result<Health
     let water = int("nut_water", "nutrition", 30.0).map(|v| u8::try_from(v).unwrap_or(0));
     let hours = number(answers, "sleep_hours").filter(|h| (0.0..=24.0).contains(h));
     if answers.contains_key("sleep_hours") && hours.is_none() {
-        bad.push(StepProblem::new("sleep", "Hours of sleep must be from 0 to 24."));
+        bad.push(StepProblem::new(
+            "sleep",
+            "Hours of sleep must be from 0 to 24.",
+        ));
     }
     let activity = Activity {
         active_minutes_per_week: minutes,
@@ -744,7 +812,13 @@ pub(crate) fn answers(data: &Health) -> Map<String, Value> {
             put("me_hr", json!(v.as_str()));
         }
     }
-    for (i, s) in data.limitations.iter().flatten().take(LIMITATION_SLOTS).enumerate() {
+    for (i, s) in data
+        .limitations
+        .iter()
+        .flatten()
+        .take(LIMITATION_SLOTS)
+        .enumerate()
+    {
         put(&format!("lim_{}", i + 1), json!(s));
     }
     if let Some(x) = &data.routine_care {

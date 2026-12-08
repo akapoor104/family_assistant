@@ -126,9 +126,10 @@ impl<H: Host> SummaryFiles<H> {
 
     /// Every saved version, oldest first.
     pub fn list(&self) -> Result<Vec<VersionInfo>> {
-        let records = self
-            .host
-            .query(COLLECTION, &Filter::new().eq("kind", self.kind.as_str()).limit(1000))?;
+        let records = self.host.query(
+            COLLECTION,
+            &Filter::new().eq("kind", self.kind.as_str()).limit(1000),
+        )?;
         let mut out: Vec<VersionInfo> = records
             .iter()
             .filter_map(|r| {
@@ -165,28 +166,40 @@ impl<H: Host> SummaryFiles<H> {
     /// The newest financial file.
     pub fn latest_financial(&self) -> Result<Option<Stored<FinancialFile>>> {
         Ok(self.latest()?.and_then(|s| {
-            s.file.into_financial().map(|file| Stored { version: s.version, file })
+            s.file.into_financial().map(|file| Stored {
+                version: s.version,
+                file,
+            })
         }))
     }
 
     /// The newest health file.
     pub fn latest_health(&self) -> Result<Option<Stored<HealthFile>>> {
         Ok(self.latest()?.and_then(|s| {
-            s.file.into_health().map(|file| Stored { version: s.version, file })
+            s.file.into_health().map(|file| Stored {
+                version: s.version,
+                file,
+            })
         }))
     }
 
     /// A financial file by version.
     pub fn get_financial(&self, version: u32) -> Result<Option<Stored<FinancialFile>>> {
         Ok(self.get(version)?.and_then(|s| {
-            s.file.into_financial().map(|file| Stored { version: s.version, file })
+            s.file.into_financial().map(|file| Stored {
+                version: s.version,
+                file,
+            })
         }))
     }
 
     /// A health file by version.
     pub fn get_health(&self, version: u32) -> Result<Option<Stored<HealthFile>>> {
         Ok(self.get(version)?.and_then(|s| {
-            s.file.into_health().map(|file| Stored { version: s.version, file })
+            s.file.into_health().map(|file| Stored {
+                version: s.version,
+                file,
+            })
         }))
     }
 
@@ -215,7 +228,11 @@ impl<H: Host> SummaryFiles<H> {
         let Some(record) = self.host.get(DRAFTS, self.kind.as_str())? else {
             return Ok(None);
         };
-        let values = record.body.get("values").and_then(Value::as_object).cloned();
+        let values = record
+            .body
+            .get("values")
+            .and_then(Value::as_object)
+            .cloned();
         let step = record.str("step").to_owned();
         Ok(values.map(|values| Draft { step, values }))
     }
@@ -262,7 +279,10 @@ impl<H: Host> SummaryFiles<H> {
         match file {
             SummaryFile::Financial(f) => {
                 let people = self.people_for(cx);
-                (financial::answers(&f.data, &people), f.data.fits_interview(&people))
+                (
+                    financial::answers(&f.data, &people),
+                    f.data.fits_interview(&people),
+                )
             }
             SummaryFile::Health(f) => (health::answers(&f.data), f.data.fits_interview()),
         }
@@ -274,7 +294,11 @@ impl<H: Host> SummaryFiles<H> {
         answers: &Map<String, Value>,
         source: Source,
     ) -> std::result::Result<SummaryFile, Vec<StepProblem>> {
-        let first = self.steps(cx).first().map(|s| s.id.clone()).unwrap_or_default();
+        let first = self
+            .steps(cx)
+            .first()
+            .map(|s| s.id.clone())
+            .unwrap_or_default();
         let file = match self.kind {
             Kind::Financial => {
                 let data = financial::build(answers, &self.people_for(cx), &cx.subject)?;
@@ -303,7 +327,10 @@ impl<H: Host> SummaryFiles<H> {
         if file.validate_for(&cx.subject, cx.today()).is_empty() {
             Ok(file)
         } else {
-            Err(vec![StepProblem::new(first, "Some answers need another look.")])
+            Err(vec![StepProblem::new(
+                first,
+                "Some answers need another look.",
+            )])
         }
     }
 
@@ -331,7 +358,10 @@ impl<H: Host> SummaryFiles<H> {
             return Ok(None);
         };
         let page = match suffix {
-            "interview" => self.interview_page(cx, params.get("restart").and_then(Value::as_bool) == Some(true))?,
+            "interview" => self.interview_page(
+                cx,
+                params.get("restart").and_then(Value::as_bool) == Some(true),
+            )?,
             "edit" => self.edit_page(cx)?,
             "import" => import::upload_page(self.kind, &self.name("import_read")),
             "versions" => self.versions_page(cx)?,
@@ -413,10 +443,19 @@ impl<H: Host> SummaryFiles<H> {
                 json!({}),
             ));
         }
-        Ok(page_with(&self.title(), children, &steps_simple(&self.kind)))
+        Ok(page_with(
+            &self.title(),
+            children,
+            &steps_simple(&self.kind),
+        ))
     }
 
-    fn retry_page(&self, cx: &Ctx, answers: &Map<String, Value>, problems: &[StepProblem]) -> Value {
+    fn retry_page(
+        &self,
+        cx: &Ctx,
+        answers: &Map<String, Value>,
+        problems: &[StepProblem],
+    ) -> Value {
         let steps = self.steps(cx);
         let mut seen = BTreeSet::new();
         let mut children: Vec<Value> = problems
@@ -440,7 +479,11 @@ impl<H: Host> SummaryFiles<H> {
                 &title,
                 vec![ui::empty(
                     "Nothing to edit yet",
-                    Some(ui::view_button("Start the interview", &self.name("interview"), json!({}))),
+                    Some(ui::view_button(
+                        "Start the interview",
+                        &self.name("interview"),
+                        json!({}),
+                    )),
                 )],
             ));
         };
@@ -489,7 +532,11 @@ impl<H: Host> SummaryFiles<H> {
         if versions.is_empty() {
             children.push(ui::empty(
                 "No summary yet",
-                Some(ui::view_button("Start the interview", &self.name("interview"), json!({}))),
+                Some(ui::view_button(
+                    "Start the interview",
+                    &self.name("interview"),
+                    json!({}),
+                )),
             ));
         } else {
             let items: Vec<Value> = versions
@@ -510,7 +557,10 @@ impl<H: Host> SummaryFiles<H> {
                 .rev()
                 .map(|v| {
                     ui::with(
-                        ui::item(&format!("v{}", v.version), &format!("Version {}", v.version)),
+                        ui::item(
+                            &format!("v{}", v.version),
+                            &format!("Version {}", v.version),
+                        ),
                         json!({
                             "subtitle": format!("As of {}. {}", v.as_of, v.source.label()),
                             "view": self.name("version"),
@@ -521,9 +571,21 @@ impl<H: Host> SummaryFiles<H> {
                 .collect();
             children.push(ui::section("Open a version", vec![ui::list(open, "None")]));
         }
-        children.push(ui::view_button("Update with the interview", &self.name("interview"), json!({ "restart": true })));
-        children.push(ui::view_button("Edit by hand", &self.name("edit"), json!({})));
-        children.push(ui::view_button("Import a file", &self.name("import"), json!({})));
+        children.push(ui::view_button(
+            "Update with the interview",
+            &self.name("interview"),
+            json!({ "restart": true }),
+        ));
+        children.push(ui::view_button(
+            "Edit by hand",
+            &self.name("edit"),
+            json!({}),
+        ));
+        children.push(ui::view_button(
+            "Import a file",
+            &self.name("import"),
+            json!({}),
+        ));
         Ok(ui::page(&title, children))
     }
 
@@ -582,7 +644,11 @@ impl<H: Host> SummaryFiles<H> {
             "import_cancel" => self.import_cancel(payload)?,
             "discard_draft" => {
                 self.host.delete(DRAFTS, self.kind.as_str())?;
-                ui::done_then("Starting again.", &self.name("interview"), json!({ "restart": true }))
+                ui::done_then(
+                    "Starting again.",
+                    &self.name("interview"),
+                    json!({ "restart": true }),
+                )
             }
             _ => return Ok(None),
         };
@@ -607,7 +673,11 @@ impl<H: Host> SummaryFiles<H> {
             Ok(file) => {
                 let n = self.save(cx, &file)?;
                 self.host.delete(DRAFTS, self.kind.as_str())?;
-                Ok(ui::done_then(&format!("Saved as version {n}."), &self.name("versions"), json!({})))
+                Ok(ui::done_then(
+                    &format!("Saved as version {n}."),
+                    &self.name("versions"),
+                    json!({}),
+                ))
             }
             Err(problems) => Ok(self.retry_page(cx, &answers, &problems)),
         }
@@ -633,14 +703,22 @@ impl<H: Host> SummaryFiles<H> {
         match self.build(cx, &answers, Source::Manual) {
             Ok(file) => {
                 let n = self.save(cx, &file)?;
-                Ok(ui::done_then(&format!("Saved as version {n}."), &self.name("versions"), json!({})))
+                Ok(ui::done_then(
+                    &format!("Saved as version {n}."),
+                    &self.name("versions"),
+                    json!({}),
+                ))
             }
             Err(problems) => {
                 let mut children: Vec<Value> = problems
                     .iter()
                     .map(|p| ui::callout("warning", p.message))
                     .collect();
-                children.push(ui::view_button("Back to the form", &self.name("edit"), json!({})));
+                children.push(ui::view_button(
+                    "Back to the form",
+                    &self.name("edit"),
+                    json!({}),
+                ));
                 Ok(ui::page("Not saved", children))
             }
         }
@@ -696,7 +774,11 @@ impl<H: Host> SummaryFiles<H> {
         };
         let imported = self.read_upload(cx, &id)?;
         let Some(file) = imported.file.clone() else {
-            return Ok(import::refusal_page(self.kind, &imported, &self.name("import")));
+            return Ok(import::refusal_page(
+                self.kind,
+                &imported,
+                &self.name("import"),
+            ));
         };
         let n = self.save(cx, &file)?;
         self.host.file_delete(&id)?;
@@ -711,7 +793,11 @@ impl<H: Host> SummaryFiles<H> {
         if let Some(id) = Self::file_id(payload) {
             self.host.file_delete(&id)?;
         }
-        Ok(ui::done_then("Nothing was saved.", &self.name("versions"), json!({})))
+        Ok(ui::done_then(
+            "Nothing was saved.",
+            &self.name("versions"),
+            json!({}),
+        ))
     }
 }
 
