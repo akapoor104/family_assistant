@@ -33,7 +33,12 @@
 		};
 		disk: { free_bytes: number | null; total_bytes: number | null };
 		database: { size_bytes: number | null };
-		ai_spend: { state: string };
+		ai_spend: {
+			state: string;
+			reason?: string | null;
+			summary?: string;
+			pricing?: string;
+		};
 		local_model: { state: string };
 		speech: { state: string };
 	}
@@ -60,6 +65,11 @@
 		none: 'Not live'
 	};
 	const NOT_CONFIGURED = 'Not set up yet';
+	const AI_REASONS: Record<string, string> = {
+		pricing_unreviewed: 'the price list has not been reviewed yet',
+		no_price: 'a model in use has no price in the price list',
+		monthly_cap: 'this month’s budget is used up'
+	};
 
 	async function load() {
 		try {
@@ -200,7 +210,22 @@
 
 			<section class="card" aria-labelledby="sys-ai">
 				<h2 id="sys-ai">AI and speech</h2>
-				<p>AI spend: <span class="muted">{NOT_CONFIGURED}</span></p>
+				<p>
+					AI spend:
+					{#if summary.ai_spend.state === 'not_configured'}
+						<span class="muted">{NOT_CONFIGURED}</span>
+					{:else if summary.ai_spend.state === 'unavailable'}
+						<span role="status">
+							online AI is off:
+							{AI_REASONS[summary.ai_spend.reason ?? ''] ?? summary.ai_spend.reason}
+						</span>
+						<a href="/settings/budget">AI budget</a>
+					{:else}
+						{summary.ai_spend.summary} this month
+						{#if summary.ai_spend.state === 'warning'}<span role="status">(nearly used up)</span>{/if}
+						<a href="/settings/budget">AI budget</a>
+					{/if}
+				</p>
 				<p>Local language model: <span class="muted">{NOT_CONFIGURED}</span></p>
 				<p>Speech recognition: <span class="muted">{NOT_CONFIGURED}</span></p>
 			</section>

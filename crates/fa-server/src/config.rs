@@ -603,6 +603,44 @@ mod tests {
     }
 
     #[test]
+    fn the_ai_budget_has_defaults_and_checks_its_settings() {
+        let with = |extra: &[(&'static str, &'static str)]| {
+            let mut v = BASE.to_vec();
+            v.extend_from_slice(extra);
+            Settings::from_lookup(lookup(&v))
+        };
+        let b = with(&[("FA_TIMEZONE", "America/New_York")])
+            .unwrap()
+            .gateway
+            .budget;
+        assert_eq!(b.family_cap_micro, 20_000_000);
+        assert_eq!(b.research_cap_micro, 8_000_000);
+        assert_eq!(b.timezone, chrono_tz::America::New_York);
+        assert!(
+            !b.pricing.is_reviewed(),
+            "the built-in pack has no reviewer"
+        );
+
+        let b = with(&[("FA_AI_BUDGET_USD", "12.5"), ("FA_AI_RESEARCH_USD", "3")])
+            .unwrap()
+            .gateway
+            .budget;
+        assert_eq!(
+            (b.family_cap_micro, b.research_cap_micro),
+            (12_500_000, 3_000_000)
+        );
+        // A small budget lowers the research default with it.
+        let b = with(&[("FA_AI_BUDGET_USD", "5")]).unwrap().gateway.budget;
+        assert_eq!(b.research_cap_micro, 5_000_000);
+
+        assert!(with(&[("FA_AI_BUDGET_USD", "lots")]).is_err());
+        assert!(with(&[("FA_AI_BUDGET_USD", "-1")]).is_err());
+        assert!(with(&[("FA_AI_BUDGET_USD", "1000000")]).is_err());
+        assert!(with(&[("FA_AI_BUDGET_USD", "5"), ("FA_AI_RESEARCH_USD", "6")]).is_err());
+        assert!(with(&[("FA_AI_PRICING_FILE", "/nonexistent/pricing.json")]).is_err());
+    }
+
+    #[test]
     fn decision_steps_are_off_unless_configured() {
         let with = |extra: &[(&'static str, &'static str)]| {
             let mut v = BASE.to_vec();
