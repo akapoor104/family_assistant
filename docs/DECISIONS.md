@@ -462,6 +462,27 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 303 | The `drive.file` open item from WP-3.4 is replaced by the Drive API setup step: the scope was already checked as non-sensitive (see "What has and has not been checked") | Avoid re-checking a recorded fact |
 | 304 | Neither plugin's interval data pack has been reviewed by a person; both show the unreviewed notice, and an administrator must review and record themselves in each pack header before the plugins are turned on for the family (rule 10; DECISIONS 246, WP-3.2 entries) | CLAUDE.md rule 10 |
 
+## Added 2026-12-08, WP-4.7
+
+| # | Decision | Why |
+|---|---|---|
+| 430 | The language and speech servers are an opt-in Compose profile `ai` in `deploy/compose.yaml`; a plain `up` starts neither (rule 8). Containers are the default, the host install is the documented fallback (`http://host.docker.internal:11434/v1` via `extra_hosts: host-gateway` on `fa-server`) | ARCHITECTURE H1 says containers unless the GPU is unusable from them. Nobody could test the Framework Desktop (AMD Ryzen AI Max+ 395, integrated GPU) when this was written, so GPU use from containers is unverified (see the open item) |
+| 431 | Language server: Ollama, ROCm image variant, with `/dev/kfd` and `/dev/dri` passed through and the host's `video` and `render` group ids (`FA_VIDEO_GID`, `FA_RENDER_GID`). `OLLAMA_VULKAN` and `HSA_OVERRIDE_GFX_VERSION` are passed through for the case that ROCm does not list the iGPU | Ollama is the brief's default and serves an OpenAI-compatible `/v1`. The device and group approach is the usual one for AMD GPUs in containers. The two environment switches are escape hatches whose behaviour on this chip is unchecked |
+| 432 | Speech server: speaches (faster-whisper behind `POST /v1/audio/transcriptions`), CPU image. Default model `Systran/faster-whisper-small` (`FA_SPEECH_MODEL`) | It speaks the OpenAI transcription API as shipped and has model management and `/health`. whisper.cpp's server has its own route by default and no official AMD GPU image, so using it would mean building an image. Short voice clips with a small model need no GPU; if they prove too slow, the speech URL can point at any other compatible server |
+| 433 | Image tags are pinned, never `latest`, and chosen by the admin through `FA_OLLAMA_IMAGE` and `FA_SPEECH_IMAGE`. The defaults in the file (`ollama/ollama:0.13.0-rocm`, `ghcr.io/speaches-ai/speaches:0.8.3-cpu`) were not confirmed to exist; the README says to check them before use | Rule 10's spirit: no tag from memory presented as fact. A wrong default fails loudly at pull time and changes nothing else |
+| 434 | Health checks: Ollama runs `ollama list` (the image has no curl; it calls the server's API). Speaches runs a Python call to `GET /health`. Both are unverified against the pinned images | Use an endpoint each server really has. `fa-server` does not wait for either: the gateway already treats an unreachable local model as `unavailable` (rule 7) |
+| 435 | Network isolation: neither service has `ports:`. They sit on a Compose network `ai` shared only with `fa-server`; `cloudflared` is on `default` only, so the tunnel cannot reach them. `ai` is not `internal`, because both servers download models | No new exposure (rule 9 spirit); egress is needed only for model downloads |
+| 436 | Models live in named volumes `ollama-models` and `speech-models`. `deploy/ai-setup.sh pull\|check\|gpu` acts only on this project's `ollama` and `speech` services and never prunes, removes or restarts anything | The machine's Docker engine may be shared; named volumes keep models out of backups |
+| 437 | `FA_LOCAL_MODEL_URL`, `FA_LOCAL_MODEL`, `FA_SPEECH_URL` and `FA_SPEECH_MODEL` are passed from `deploy/.env` to `fa-server` (empty by default). The starting model is `qwen2.5:7b-instruct`, for routing and classification | The model is configuration. It is a plausible small instruction model, not a measured choice: performance on the Framework Desktop is unmeasured |
+| 438 | Privacy: audio goes only from `fa-server` to the home speech server, which keeps no audio (speaches transcribes in memory; unchecked for the pinned version), and the browser's own recognition service is never used (rule 6) | Speech may contain health detail |
+| 439 | `deploy/smoke-test.sh` also runs `docker compose --profile ai config -q`. It does not pull or start the AI images | Cheap validation; CI must not download gigabytes |
+
+### Open items from WP-4.7
+
+| Item | Needed by |
+|---|---|
+| Verify on the Framework Desktop: GPU use in containers (`deploy/ai-setup.sh gpu`; fall back to the host install if it shows CPU only), the image tags, both health checks, the speech model download call, the unified-memory limit for the GPU, and the speed of the chosen models | First use of local AI on the home server |
+
 ## Open items
 
 | Item | Needed by |
@@ -470,7 +491,6 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | Domain name, email sending method, backup disk | M0 |
 | TypeSafe (Jev) API key from console.typesafe.ai; the homepage still says "early access" | M4 |
 | Default cloud LLM, its API key, and its web search pricing against the $8 research share | M4 |
-| Local language model and speech model; whether the GPU is usable from containers on Ubuntu | M4 |
 | Confirm the GoRules ZEN engine fits the decision-table need | M4 |
 | Whether Google Calendar and Tasks scopes are classed as sensitive (not stated on the pages read; assumed yes) | M3 |
 | Contract change: a manifest `category = money\|health\|general` field, so `is_money` stops treating every sensitive plugin as money (blocks health-coach for the child, WP-5.4) | M5 |
