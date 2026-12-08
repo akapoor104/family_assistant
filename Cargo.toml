@@ -18,6 +18,7 @@ members = [
     "plugins/car-care",
     "plugins/event-planner",
     "plugins/shopper",
+    "plugins/retirement-tax-planner",
 ]
 
 [workspace.package]

@@ -1,0 +1,24 @@
+[package]
+name = "fa-plugin-retirement-tax-planner"
+description = "Retirement projection, contribution room, tax estimate and dated tax checklist from the household financial summary. All arithmetic is local."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# The export glue needs `unsafe`, so it is denied rather than forbidden.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[dependencies]
+fa-plugin-sdk = { version = "0.1.0", path = "../../crates/fa-plugin-sdk" }
+
+[dev-dependencies]
+serde_json = "1.0.155"

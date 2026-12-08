@@ -1,0 +1,115 @@
+{
+  "format": "family-assistant/data-pack",
+  "pack": "us-federal-tax",
+  "applies_to": "2026",
+  "source": [
+    { "title": "IRS Revenue Procedure 2025-32, tax inflation adjustments for tax year 2026: section 4.01 (tax rate tables) and section 4.14 (standard deduction)", "url": "https://www.irs.gov/pub/irs-drop/rp-25-32.pdf" },
+    { "title": "IRS news release IR-2025-111: 401(k) limit increases to $24,500 for 2026, IRA limit increases to $7,500 (employer plan and IRA limits, catch-ups, Roth IRA phase-out ranges)", "url": "https://www.irs.gov/newsroom/401k-limit-increases-to-24500-for-2026-ira-limit-increases-to-7500" },
+    { "title": "IRS Retirement topics: IRA contribution limits (2026 IRA limit and age 50 limit)", "url": "https://www.irs.gov/retirement-plans/plan-participant-employee/retirement-topics-ira-contribution-limits" },
+    { "title": "IRS 2026 Form 1040-ES (payment due dates, the 90 percent current-year amount, the February 1 exception for the last payment)", "url": "https://www.irs.gov/pub/irs-pdf/f1040es.pdf" },
+    { "title": "IRS Estimated taxes (no penalty when less than $1,000 is owed after withholding and credits)", "url": "https://www.irs.gov/businesses/small-businesses-self-employed/estimated-taxes" }
+  ],
+  "prepared_on": "2026-12-08",
+  "reviewed_by": "m_unreviewed",
+  "reviewed_on": "0001-01-01",
+  "data": {
+    "review": {
+      "status": "unreviewed",
+      "note": "Drafted by a model from the named sources on 2026-12-08, from pages fetched that day. No person has checked it yet. reviewed_by and reviewed_on hold placeholders (the data pack schema has no pending value); the plugin treats the sentinel reviewed_by m_unreviewed as unreviewed and refuses the tax estimate and the contribution room until an administrator checks every figure against the sources and replaces both fields with their own member id and the date."
+    },
+    "tax_year": 2026,
+    "federal_income_tax": {
+      "source_note": "Brackets: Rev. Proc. 2025-32 section 4.01, Tables 1 to 4. A bracket starts at 'over' dollars of taxable income. tax_at_start_cents is the 'tax is' amount the table gives at that start, in cents, used only to check the rates and thresholds against each other when the pack is loaded. Qualifying surviving spouses use the married_joint table (the table's own heading).",
+      "brackets": {
+        "married_joint": [
+          { "over": 0, "rate_percent": 10, "tax_at_start_cents": 0 },
+          { "over": 24800, "rate_percent": 12, "tax_at_start_cents": 248000 },
+          { "over": 100800, "rate_percent": 22, "tax_at_start_cents": 1160000 },
+          { "over": 211400, "rate_percent": 24, "tax_at_start_cents": 3593200 },
+          { "over": 403550, "rate_percent": 32, "tax_at_start_cents": 8204800 },
+          { "over": 512450, "rate_percent": 35, "tax_at_start_cents": 11689600 },
+          { "over": 768700, "rate_percent": 37, "tax_at_start_cents": 20658350 }
+        ],
+        "head_of_household": [
+          { "over": 0, "rate_percent": 10, "tax_at_start_cents": 0 },
+          { "over": 17700, "rate_percent": 12, "tax_at_start_cents": 177000 },
+          { "over": 67450, "rate_percent": 22, "tax_at_start_cents": 774000 },
+          { "over": 105700, "rate_percent": 24, "tax_at_start_cents": 1615500 },
+          { "over": 201750, "rate_percent": 32, "tax_at_start_cents": 3920700 },
+          { "over": 256200, "rate_percent": 35, "tax_at_start_cents": 5663100 },
+          { "over": 640600, "rate_percent": 37, "tax_at_start_cents": 19117100 }
+        ],
+        "single": [
+          { "over": 0, "rate_percent": 10, "tax_at_start_cents": 0 },
+          { "over": 12400, "rate_percent": 12, "tax_at_start_cents": 124000 },
+          { "over": 50400, "rate_percent": 22, "tax_at_start_cents": 580000 },
+          { "over": 105700, "rate_percent": 24, "tax_at_start_cents": 1796600 },
+          { "over": 201775, "rate_percent": 32, "tax_at_start_cents": 4102400 },
+          { "over": 256225, "rate_percent": 35, "tax_at_start_cents": 5844800 },
+          { "over": 640600, "rate_percent": 37, "tax_at_start_cents": 19297925 }
+        ],
+        "married_separate": [
+          { "over": 0, "rate_percent": 10, "tax_at_start_cents": 0 },
+          { "over": 12400, "rate_percent": 12, "tax_at_start_cents": 124000 },
+          { "over": 50400, "rate_percent": 22, "tax_at_start_cents": 580000 },
+          { "over": 105700, "rate_percent": 24, "tax_at_start_cents": 1796600 },
+          { "over": 201775, "rate_percent": 32, "tax_at_start_cents": 4102400 },
+          { "over": 256225, "rate_percent": 35, "tax_at_start_cents": 5844800 },
+          { "over": 384350, "rate_percent": 37, "tax_at_start_cents": 10329175 }
+        ]
+      },
+      "standard_deduction": {
+        "source_note": "Rev. Proc. 2025-32 section 4.14(1). The married_joint amount also applies to a qualifying surviving spouse (the table's own heading).",
+        "married_joint": 32200,
+        "head_of_household": 24150,
+        "single": 16100,
+        "married_separate": 16100
+      },
+      "additional_standard_deduction_aged": {
+        "source_note": "Rev. Proc. 2025-32 section 4.14(3): the amount for each person who is 65 or older; the unmarried amount applies to single and head of household filers.",
+        "married": 1650,
+        "unmarried": 2050
+      }
+    },
+    "retirement_limits": {
+      "source_note": "IR-2025-111. The employer plan figures apply to 401(k), 403(b), governmental 457 and the Thrift Savings Plan. The IRA limit is the total for traditional and Roth IRAs together.",
+      "employer_plan": {
+        "elective_deferral": 24500,
+        "catch_up_age_50": 8000,
+        "catch_up_ages_60_to_63": 11250
+      },
+      "ira": {
+        "limit": 7500,
+        "catch_up_age_50": 1100
+      },
+      "roth_ira_phase_out_magi": {
+        "single_or_head_of_household": { "from": 153000, "to": 168000 },
+        "married_joint": { "from": 242000, "to": 252000 },
+        "married_separate": { "from": 0, "to": 10000 }
+      }
+    },
+    "estimated_tax": {
+      "source_note": "2026 Form 1040-ES, Payment Due Dates (1 to 4). When a date falls on a Saturday, Sunday or holiday the next business day is the due date (IRS Estimated taxes page).",
+      "payments": [
+        { "key": "q1", "date": "2026-04-15", "title": "Federal estimated tax payment 1" },
+        { "key": "q2", "date": "2026-06-15", "title": "Federal estimated tax payment 2" },
+        { "key": "q3", "date": "2026-09-15", "title": "Federal estimated tax payment 3" },
+        { "key": "q4", "date": "2027-01-15", "title": "Federal estimated tax payment 4" }
+      ],
+      "last_payment_not_needed_if_filed_by": "2027-02-01",
+      "current_year_percent_to_avoid_penalty": 90,
+      "no_penalty_if_owed_under_dollars": 1000
+    },
+    "not_in_this_pack": [
+      "State income tax, for any state",
+      "Credits (child tax credit and others), self-employment tax, payroll taxes, alternative minimum tax",
+      "Rates on long-term gains and qualified dividends",
+      "Health savings account limits",
+      "Deadlines for IRA and employer plan contributions",
+      "The prior-year safe harbor percentage and the higher-income variation",
+      "Required minimum distribution ages",
+      "Tax on Social Security benefits",
+      "Roth IRA phase-out for a qualifying surviving spouse"
+    ]
+  }
+}
