@@ -641,10 +641,10 @@ impl Budget {
                 return refuse("research_cap");
             }
         }
-        if let Some((_, cap)) = caps.plugin_micro.iter().find(|(p, _)| p == plugin.as_str()) {
-            if plugin_spent + res_plugin + cost > *cap {
-                return refuse("plugin_cap");
-            }
+        if let Some((_, cap)) = caps.plugin_micro.iter().find(|(p, _)| p == plugin.as_str())
+            && plugin_spent + res_plugin + cost > *cap
+        {
+            return refuse("plugin_cap");
         }
 
         let id = {

@@ -6,7 +6,7 @@
 -- `day` is `YYYY-MM-DD`, both in the family's time zone, so a month rolls
 -- over at local midnight. The ledger holds no prompt or answer text.
 CREATE TABLE ai_ledger (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    id            INTEGER PRIMARY KEY,
     at            TEXT NOT NULL,
     month         TEXT NOT NULL,
     day           TEXT NOT NULL,
