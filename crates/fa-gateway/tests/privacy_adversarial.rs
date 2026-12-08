@@ -634,7 +634,7 @@ fn property_redacted_output_never_contains_a_known_value() {
     for round in 0..2000 {
         let mut text = String::new();
         for _ in 0..(rng.next() % 12 + 1) {
-            if rng.next() % 3 == 0 {
+            if rng.next().is_multiple_of(3) {
                 let mut name = rng.pick(&names).to_owned();
                 // Random case and invisible characters inside the name.
                 name = match rng.next() % 4 {
