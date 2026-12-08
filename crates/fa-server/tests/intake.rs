@@ -67,6 +67,10 @@ struct Who {
 }
 
 async fn setup() -> Env {
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter("info")
+        .with_test_writer()
+        .try_init();
     let data = tempfile::tempdir().unwrap();
     let web = tempfile::tempdir().unwrap();
     std::fs::write(web.path().join("index.html"), "<!doctype html>").unwrap();
@@ -155,12 +159,23 @@ async fn setup() -> Env {
         .await
         .unwrap();
     plugins.scan(&clock).await;
+    let bus = fa_server::bus::build(
+        store.clone(),
+        plugins.registry().clone(),
+        chrono_tz::America::Los_Angeles,
+        clock.clone(),
+    );
+    let tasks = fa_bus::Tasks::new(store.clone(), chrono_tz::America::Los_Angeles);
+    tasks.attach_bus(bus.clone());
+    plugins.attach_tasks(tasks.clone());
+    plugins.attach_bus(bus);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let mut config = ServerConfig::new(Url::parse(&base).unwrap(), web.path().to_owned());
     config.timezone = chrono_tz::America::Los_Angeles;
     let state = AppState::new(store.clone(), config, clock.clone()).unwrap();
     state.set_plugins(plugins);
+    state.set_tasks(tasks);
     let app = router(state).into_make_service_with_connect_info::<SocketAddr>();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
