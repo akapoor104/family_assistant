@@ -1,0 +1,54 @@
+# Shopper: gift and bargain modes, and a child's wish list (docs/PLUGIN_SDK.md section 2).
+id          = "shopper"
+contract    = "0.1"
+name        = "Shopper"
+version     = "0.1.0"
+family      = "shopping"
+archetypes  = ["shopper"]
+# A child may keep a wish list (DECISIONS 520), so the audience is everyone;
+# the plugin shows a child only the wish list.
+audience    = "everyone"
+# Each member keeps their own needs, prices and wish list.
+scope       = "member"
+description = "Turns a need into a shortlist: gift ideas for a birthday, or a watch on the price of something. Ages and interests go out for research, names never do."
+
+# The minimum this plugin needs:
+#   store   its needs, shortlist options, prices and purchases
+#   tasks   "Choose a gift" and "Buy the gift" reminders, under generic titles
+#   bus     purchase.planned and purchase.made
+#   decide  research (ideas and prices, asynchronous, with sources) and
+#           classify (the category of a shortlist item). Both are public-class
+#           and built from structured fields only (src/outbound.rs).
+# It does not use web (a price needs no scraping: the member records what
+# they saw, and research answers come with sources), notify (task reminders
+# already notify), files or peer. Everything it stores is personal.
+[permissions]
+services       = ["store", "tasks", "bus", "decide"]
+data_class_max = "personal"
+decide         = ["research", "classify"]
+
+[events]
+publishes  = ["purchase.planned", "purchase.made"]
+# decide.result is how an asynchronous research answer arrives (DECISIONS 317).
+subscribes = ["event.birthday.upcoming", "decide.result"]
+
+[[intents]]
+examples = ["find a gift for a 10 year old who likes robotics under 50", "watch the price of a stand mixer, target 250", "gift idea for my dad", "wishlist: a telescope"]
+keywords = ["gift", "present", "price of", "price watch", "bargain", "wish list", "wishlist"]
+
+[[views]]
+id    = "home"
+title = "Shopping"
+
+[[views]]
+id    = "need"
+title = "Shopping need"
+
+[[views]]
+id    = "bought"
+title = "What was bought"
+
+# What Summary-level sharing may show: a status, how many needs are open
+# and when the next one is needed by. Never an item, a person or a price.
+[summary]
+safe_fields = ["status", "open_needs", "next_needed_by"]
