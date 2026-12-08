@@ -43,7 +43,7 @@ M4 can start in parallel with M3 once M2 is done; the gateway does not depend on
 | Google Cloud project: pick the user type at creation ("Personal" if offered; otherwise External, published to production and never left in Testing); allow-listed emails | Admin |
 | Email sending method (provider or SMTP account) | Admin |
 | Backup disk and recovery key sheet | Admin |
-| Local language model and speech model, and whether they run in containers or directly on Ubuntu (depends on GPU access from containers) | Decide at M4 |
+| Local language model and speech model, and whether they run in containers or directly on Ubuntu (depends on GPU access from containers) | Decided at M4: Ollama and speaches in an opt-in Compose profile, host install as fallback; GPU use still to verify on the hardware (DECISIONS 430-439) |
 | TypeSafe (Jev) API key: self-serve, pay as you go, from console.typesafe.ai | Admin, before M4 |
-| Cloud LLM API key(s), which provider is the default, and that it offers web search | Admin, before M4 |
-| Rules engine: GoRules ZEN engine is MIT-licensed with a Rust crate; confirm it fits | Decide at M4 |
+| Cloud LLM API key(s), which provider is the default, and that it offers web search | Default decided at M4: Anthropic, `claude-haiku-5-5`, with web search (DECISIONS 307, 450); the key is the admin's |
+| Rules engine: GoRules ZEN engine is MIT-licensed with a Rust crate; confirm it fits | Decided at M4: a small evaluator of the same JDM format instead (DECISIONS 370) |
