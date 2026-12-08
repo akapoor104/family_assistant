@@ -203,6 +203,28 @@ describe('actions', () => {
 		await fireEvent.click(within(interview).getByRole('button', { name: 'Finish' }));
 		expect(h.action).toHaveBeenLastCalledWith('finish_checkin', { sleep_hours: 7, mood: 4 });
 	});
+
+	it('resumes an interview at start_step with the saved values', async () => {
+		const interview = {
+			type: 'interview',
+			action: 'finish',
+			save_action: 'save',
+			start_step: 'second',
+			values: { first_answer: 'kept', second_answer: 12 },
+			steps: [
+				{ id: 'first', title: 'First', fields: [{ name: 'first_answer', label: 'First answer', kind: 'text' }] },
+				{ id: 'second', title: 'Second', fields: [{ name: 'second_answer', label: 'Second answer', kind: 'number' }] }
+			]
+		};
+		const { h } = show(page(interview));
+		expect(screen.getByText('Step 2 of 2: Second')).toBeInTheDocument();
+		expect(screen.getByLabelText('Second answer')).toHaveValue(12);
+		// Earlier answers are sent too, and Back shows them.
+		await fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+		expect(h.action).toHaveBeenCalledWith('finish', { first_answer: 'kept', second_answer: 12 });
+		await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+		expect(screen.getByLabelText('First answer')).toHaveValue('kept');
+	});
 });
 
 describe('safety', () => {
