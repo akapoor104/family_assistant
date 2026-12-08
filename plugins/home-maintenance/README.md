@@ -100,6 +100,7 @@ Scenarios (`tests/`):
 |---|---|
 | `first_use.json` | An empty home, adding a furnace from the pack, its screens, bad input |
 | `actions.json` | Adding an item and a job, marking it done, history, Senior wording, removal, input checks |
+| `intake.json` | Intake: house text becomes a confirm card, other text is not claimed, `add_reminder` |
 | `daily.json` | The scheduled event: one announcement per due date, a missing task restored |
 | `summary.json` | The summary card, the report, an empty household |
 | `two_households.json` | Two households with separate items, jobs, tasks, history and summaries |
@@ -112,7 +113,7 @@ calls `migrate` from `0.1.0` (records carry `schema` 1).
 
 - [x] Row in PLUGIN_CATALOG; `home.task.due` and `home.task.done` are in the event catalogue.
 - [x] Manifest validates; permissions are `store`, `tasks`, `bus`.
-- [x] `render`, `action`, `summary` and `report` implemented; `intake` keeps the default (routing keywords only).
+- [x] `render`, `action`, `summary` and `report` implemented; `intake` claims house text and answers with a confirm card (DECISIONS 399).
 - [x] Every `put`, `publish` and task carries a data class (`personal`); there is no `decide` call.
 - [x] Works with `decide` unavailable (it never calls it).
 - [x] Kid and Senior: setup is hidden on purpose, lists stay.
