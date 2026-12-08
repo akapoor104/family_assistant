@@ -1,0 +1,127 @@
+{
+  "name": "research and encouragement: the outbound question has no name, role, target or exact age; unavailable falls back to the starter plan; decide.result ok shows sources; stale and unavailable answers are handled",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-12T09:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    {
+      "collection": "plans", "id": "p1",
+      "body": {
+        "skill": "leadership", "path": "adult", "level": "some", "target": "Become team lead at Mercy Hospital", "day": 5, "started": "2027-01-04",
+        "practice": [ { "title": "Read or listen about leading a team", "minutes": 20 } ],
+        "milestones": [ { "id": "m1", "label": "Lead one small project", "kind": "manual", "weeks": 0, "custom": false, "reached_on": null } ]
+      }
+    },
+    {
+      "collection": "plans", "id": "p2",
+      "body": {
+        "skill": "instrument", "path": "child", "level": "new", "age": 10, "day": 5, "started": "2027-01-04",
+        "practice": [ { "title": "Practise your instrument", "minutes": 20 } ],
+        "milestones": [ { "id": "m1", "label": "Learn a first whole piece", "kind": "manual", "weeks": 0, "custom": false, "reached_on": null } ]
+      }
+    },
+    {
+      "collection": "plans", "id": "p3",
+      "body": {
+        "skill": "typing", "path": "adult", "level": "good", "target": "Priya's typing", "day": 5, "started": "2027-01-04", "streak_weeks": 3,
+        "practice": [ { "title": "Typing lesson", "minutes": 15 } ],
+        "milestones": [ { "id": "m1", "label": "Type a whole page", "kind": "manual", "weeks": 0, "custom": false, "reached_on": null } ],
+        "research_pending": { "request": "req_abc", "asked_on": "2027-01-11" },
+        "feedback_pending": { "request": "req_fb", "asked_on": "2027-01-11" }
+      }
+    },
+    {
+      "collection": "plans", "id": "p4",
+      "body": {
+        "skill": "typing", "path": "adult", "level": "new", "day": 5, "started": "2027-01-04",
+        "practice": [ { "title": "Typing lesson", "minutes": 15 } ],
+        "milestones": [ { "id": "m1", "label": "Type a whole page", "kind": "manual", "weeks": 0, "custom": false, "reached_on": null } ],
+        "research_pending": { "request": "req_def", "asked_on": "2027-01-11" }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "call": "action", "name": "request_research", "payload": { "plan": "p1" },
+      "expect": {
+        "result": { "ok": true, "message": "Research is not available right now. The starter plan below still works." },
+        "records": [
+          { "collection": "plans", "id": "p1", "body": { "research_note": "unavailable", "research_pending": null, "question": "Learning paths and good free or low-cost resources for leading and managing a team, for an adult who knows the basics. Suggest a few well-regarded courses, books, apps or programs, what each costs and about how long it takes. Give sources." } }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "plan", "params": { "id": "p1" },
+      "expect": {
+        "contains": [
+          { "type": "callout", "kind": "info", "text": "Research is not available right now. The starter plan above still works." },
+          { "type": "callout", "kind": "tip", "text": "This is everything that was sent: Learning paths and good free or low-cost resources for leading and managing a team, for an adult who knows the basics. Suggest a few well-regarded courses, books, apps or programs, what each costs and about how long it takes. Give sources." },
+          { "type": "button", "action": "request_research", "label": "Look for learning paths" },
+          { "type": "checklist", "action": "milestone_reached" }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "request_research", "payload": { "plan": "p2" },
+      "expect": {
+        "records": [
+          { "collection": "plans", "id": "p2", "body": { "question": "Learning paths and good free or low-cost resources for playing a musical instrument, for a child aged 9 to 12 who is just starting. Suggest a few well-regarded courses, books, apps or programs, what each costs and about how long it takes. Give sources." } }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "plan", "params": { "id": "p4" },
+      "expect": { "contains": [ { "type": "pending", "request": "req_def" } ], "not_contains": [ { "type": "button", "action": "request_research" } ] }
+    },
+    { "call": "action", "name": "request_research", "payload": { "plan": "p4" }, "expect": { "result": { "message": "Already looking" } } },
+    { "call": "action", "name": "request_research", "payload": { "plan": "p9" }, "expect": { "error": "invalid" } },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_other", "tag": "research:p3", "ok": true, "text": "stale" } },
+      "expect": { "records": [ { "collection": "plans", "id": "p3", "body": { "research_pending": { "request": "req_abc" }, "research": null } } ] }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_abc", "tag": "research:p3", "ok": true, "text": "Several free typing courses suit this level.", "sources": [ { "title": "Typing course", "url": "https://example.org/typing" }, { "title": "Bad link", "url": "http://insecure.example" } ] } },
+      "expect": { "records": [ { "collection": "plans", "id": "p3", "body": { "research_pending": null, "research_note": "", "research": { "text": "Several free typing courses suit this level.", "found_on": "2027-01-12", "sources": [ { "title": "Typing course", "url": "https://example.org/typing" } ] } } } ] }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_fb", "tag": "feedback:p3", "ok": true, "text": "Three weeks in a row, lovely work!\nKeep going https://evil.example" } },
+      "expect": { "records": [ { "collection": "plans", "id": "p3", "body": { "feedback_pending": null, "feedback": "Three weeks in a row, lovely work! Keep going" } } ] }
+    },
+    {
+      "call": "render", "view": "plan", "params": { "id": "p3" },
+      "expect": {
+        "contains": [
+          { "type": "callout", "kind": "info", "text": "Several free typing courses suit this level." },
+          { "type": "sources", "items": [ { "title": "Typing course", "url": "https://example.org/typing" } ] },
+          { "type": "callout", "kind": "tip", "text": "Found on 12 January. Prices and course details change, so check before you sign up or pay." },
+          { "type": "callout", "kind": "tip", "text": "Three weeks in a row, lovely work! Keep going" },
+          { "type": "button", "action": "request_research", "label": "Look again" }
+        ],
+        "not_contains": [ { "type": "pending" } ]
+      }
+    },
+    {
+      "call": "render", "view": "plan", "params": { "id": "p3" },
+      "ctx": { "mode": "kid", "role": "child" },
+      "expect": {
+        "contains": [ { "type": "callout", "kind": "tip", "text": "3 weeks in a row. You are doing great!" } ],
+        "not_contains": [ { "action": "request_research" }, { "type": "sources" } ]
+      }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_def", "tag": "research:p4", "ok": false, "reason": "unavailable" } },
+      "expect": { "records": [ { "collection": "plans", "id": "p4", "body": { "research_pending": null, "research": null, "research_note": "unavailable" } } ] }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_zzz", "tag": "research:p77", "ok": true, "text": "no such plan" } },
+      "expect": { "absent_records": [ { "collection": "plans", "id": "p77" } ] }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_zzz", "ok": true, "text": "no tag" } }
+    }
+  ]
+}

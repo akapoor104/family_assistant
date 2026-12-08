@@ -1,0 +1,104 @@
+{
+  "name": "adult interview: a plan with a target, milestones and two weekly practice tasks; the plan screen; a second plan; limits",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-04T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "drafts", "id": "interview-adult", "body": { "step": "week", "values": { "role": "Nurse" } } }
+  ],
+  "steps": [
+    {
+      "call": "action", "name": "finish_interview",
+      "payload": { "path": "adult", "role": "Nurse", "strengths": "calm under pressure", "interests": "teaching", "skill": "communication", "level": "some", "target": "Lead a small project", "day": "sat" },
+      "expect": {
+        "result": { "ok": true, "message": "Your plan is ready", "view": "plan", "params": { "id": "p1" } },
+        "records": [
+          {
+            "collection": "plans", "id": "p1", "data_class": "personal", "private": false,
+            "body": {
+              "skill": "communication", "path": "adult", "level": "some", "target": "Lead a small project", "day": 5, "started": "2027-01-04",
+              "streak_weeks": 0, "best_streak": 0, "approver": null,
+              "practice": [
+                { "title": "Practise a short talk or message", "minutes": 20 },
+                { "title": "Read about clear writing", "minutes": 15 }
+              ],
+              "milestones": [
+                { "id": "m1", "kind": "streak", "weeks": 3, "custom": false, "reached_on": null },
+                { "id": "m2", "kind": "manual", "custom": false },
+                { "id": "m3", "kind": "manual", "custom": false },
+                { "id": "m4", "kind": "manual", "custom": true, "label": "Reach your target: Lead a small project" }
+              ]
+            }
+          },
+          { "collection": "profile", "id": "me", "data_class": "personal", "body": { "path": "adult", "role": "Nurse", "strengths": "calm under pressure", "interests": "teaching" } }
+        ],
+        "absent_records": [ { "collection": "drafts", "id": "interview-adult" } ],
+        "tasks": [
+          { "source_ref": "practice:p1:1", "title": "Practise a short talk or message (20 min)", "due": "2027-01-09", "recurrence": "weekly", "data_class": "personal", "approver": null, "state": "open" },
+          { "source_ref": "practice:p1:2", "title": "Read about clear writing (15 min)", "due": "2027-01-09", "recurrence": "weekly", "data_class": "personal", "state": "open" }
+        ],
+        "events": []
+      }
+    },
+    {
+      "call": "render", "view": "plan", "params": { "id": "p1" },
+      "expect": {
+        "result": { "title": "Workplace communication and public speaking", "hide_in": ["hub"] },
+        "contains": [
+          { "type": "stat", "label": "Weeks in a row", "value": 0 },
+          { "type": "callout", "kind": "info", "text": "Your target: Lead a small project" },
+          { "type": "callout", "kind": "tip", "text": "A small start is enough. One short practice this week keeps the plan going." },
+          { "id": "i1", "title": "Practise a short talk or message", "subtitle": "20 minutes, on Saturday" },
+          { "type": "checklist", "action": "milestone_reached", "payload": { "plan": "p1" } },
+          { "id": "m1", "label": "Three weeks of practice in a row", "checked": false, "note": "Reached by practising 3 weeks in a row" },
+          { "type": "button", "action": "request_research", "label": "Look for learning paths" },
+          { "type": "button", "action": "remove_plan", "style": "danger" },
+          { "type": "callout", "kind": "disclaimer" }
+        ],
+        "not_contains": [ { "action": "set_approval" } ]
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "card", "title": "Workplace communication and public speaking" },
+          { "type": "stat", "label": "Weeks in a row", "value": 0 },
+          { "type": "progress", "label": "Milestones", "value": 0, "max": 4 },
+          { "type": "callout", "kind": "tip", "text": "Next: Three weeks of practice in a row" },
+          { "type": "button", "action": "log_practice", "label": "I practised", "payload": { "plan": "p1" } },
+          { "type": "button", "label": "Start another plan", "params": { "path": "adult" } }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "interview", "params": { "path": "adult" },
+      "expect": { "contains": [ { "type": "interview", "values": { "role": "Nurse", "interests": "teaching" } } ] }
+    },
+    {
+      "call": "action", "name": "finish_interview",
+      "payload": { "path": "adult", "skill": "communication", "target": "Again" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "finish_interview",
+      "payload": { "path": "adult", "skill": "language", "target": "Hold a conversation", "day": "wed" },
+      "expect": {
+        "result": { "params": { "id": "p2" } },
+        "tasks": [ { "source_ref": "practice:p2:1", "due": "2027-01-06" }, { "source_ref": "practice:p2:2", "due": "2027-01-06" } ]
+      }
+    },
+    {
+      "call": "action", "name": "finish_interview",
+      "payload": { "path": "adult", "skill": "study", "target": "Pass the exam" },
+      "expect": { "result": { "params": { "id": "p3" } } }
+    },
+    {
+      "call": "action", "name": "finish_interview",
+      "payload": { "path": "adult", "skill": "data", "target": "One too many" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "remove_plan", "payload": { "plan": "p3" },
+      "expect": { "absent_records": [ { "collection": "plans", "id": "p3" } ], "result": { "view": "home" } }
+    }
+  ]
+}

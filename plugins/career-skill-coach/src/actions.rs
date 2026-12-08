@@ -155,10 +155,9 @@ fn save_step(cx: &Ctx, payload: &Value) -> Result<Value> {
             }
         }
     }
-    if step.is_empty() {
-        return Err(Error::invalid("unknown step"));
-    }
-    model::save_draft(path, step, &values)?;
+    let resume =
+        crate::views::resume_step(path, step).ok_or_else(|| Error::invalid("unknown step"))?;
+    model::save_draft(path, &resume, &values)?;
     Ok(ui::done("Saved. You can come back to this later."))
 }
 
@@ -241,6 +240,14 @@ fn finish_interview(cx: &Ctx, payload: &Value) -> Result<Value> {
         milestones: model::starter_milestones(skill, target),
         ..Plan::default()
     };
+    // Tasks first: if the host refuses them (an approver who is not this
+    // child's guardian), nothing is left half made.
+    if let Err(e) = model::sync_tasks(&plan, cx.today(), &[]) {
+        for n in 1..=plan.practice.len() {
+            model::remove_tasks(&streak::source_ref(&plan.id, n));
+        }
+        return Err(e);
+    }
     model::save_plan(&plan)?;
     if !child {
         model::save_profile(&Profile {
@@ -251,7 +258,6 @@ fn finish_interview(cx: &Ctx, payload: &Value) -> Result<Value> {
         })?;
     }
     store::delete(model::DRAFTS, &format!("interview-{path}"))?;
-    model::sync_tasks(&plan, cx.today(), &[]);
     Ok(ui::done_then(
         "Your plan is ready",
         "plan",
@@ -274,6 +280,22 @@ enum Marked {
     Done,
     Awaiting,
     Nothing,
+    /// The host would not tick the task; the practice is still noted.
+    Failed,
+}
+
+/// The oldest open practice task that is due this week or earlier.
+fn pick_open(rows: &[Value], this_week: i64) -> Option<&str> {
+    rows.iter()
+        .filter(|t| t["state"] == "open")
+        .filter(|t| {
+            t["due"]
+                .as_str()
+                .and_then(streak::week_of)
+                .is_some_and(|w| w <= this_week)
+        })
+        .min_by_key(|t| t["due"].as_str().map(str::to_owned))
+        .and_then(|t| t["id"].as_str())
 }
 
 /// Completes one open practice task of the plan that is due this week or
@@ -285,35 +307,28 @@ fn mark_task(plan: &Plan, today: &str) -> Marked {
     };
     for n in 1..=plan.practice.len() {
         let source_ref = streak::source_ref(&plan.id, n);
-        let rows = tasks::list(
+        let rows = match tasks::list(
             &Filter::new()
                 .eq("source_ref", source_ref.as_str())
-                .eq("state", "open")
-                .limit(10),
-        )
-        .unwrap_or_default();
-        let due_row = rows
-            .iter()
-            .filter(|t| {
-                t["due"]
-                    .as_str()
-                    .and_then(streak::week_of)
-                    .is_some_and(|w| w <= this_week)
-            })
-            .min_by_key(|t| t["due"].as_str().map(str::to_owned));
-        let Some(id) = due_row.and_then(|t| t["id"].as_str()) else {
+                .limit(20),
+        ) {
+            Ok(rows) => rows,
+            Err(e) => {
+                log::warn(&format!("could not read tasks: {e}"));
+                return Marked::Failed;
+            }
+        };
+        let Some(id) = pick_open(&rows, this_week) else {
             continue;
         };
-        match tasks::complete(id) {
-            Ok(()) => {
-                return if plan.approver.is_some() {
-                    Marked::Awaiting
-                } else {
-                    Marked::Done
-                };
+        return match tasks::complete(id) {
+            Ok(()) if plan.approver.is_some() => Marked::Awaiting,
+            Ok(()) => Marked::Done,
+            Err(e) => {
+                log::warn(&format!("could not complete a task: {e}"));
+                Marked::Failed
             }
-            Err(e) => log::warn(&format!("could not complete a task: {e}")),
-        }
+        };
     }
     Marked::Nothing
 }
@@ -332,6 +347,10 @@ fn log_practice(cx: &Ctx, payload: &Value) -> Result<Value> {
         (Marked::Awaiting, false) => "Practice marked. It counts once the guardian confirms it.",
         (Marked::Nothing, true) => "Nice! You already did this week's practice.",
         (Marked::Nothing, false) => "Noted. This week's practice was already marked.",
+        (Marked::Failed, true) => "Nice! Ask a grown-up to tick it on your list.",
+        (Marked::Failed, false) => {
+            "Noted. The task could not be ticked here: tick it on your Home list."
+        }
     };
     Ok(ui::done(message))
 }
@@ -384,8 +403,10 @@ fn set_approval(cx: &Ctx, payload: &Value) -> Result<Value> {
     }
     let on = payload.get("on").and_then(Value::as_bool) == Some(true);
     plan.approver = on.then(|| cx.viewer.clone());
+    // The host decides whether this member may approve; if it refuses, the
+    // plan keeps the approver it had.
+    model::sync_tasks(&plan, cx.today(), &model::all_tasks()?)?;
     model::save_plan(&plan)?;
-    model::sync_tasks(&plan, cx.today(), &model::all_tasks()?);
     Ok(ui::done(if on {
         "Practice will wait for your OK"
     } else {
@@ -402,4 +423,54 @@ fn remove_plan(payload: &Value) -> Result<Value> {
     let plan = plan_of(payload)?;
     model::remove_plan(&plan)?;
     Ok(ui::done_then("Plan removed", "home", json!({})))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(id: &str, state: &str, due: &str) -> Value {
+        json!({ "id": id, "state": state, "due": due })
+    }
+
+    #[test]
+    fn the_oldest_open_task_due_this_week_or_earlier_is_the_one_ticked() {
+        // This week starts Monday 2027-01-04.
+        let this_week = streak::week_of("2027-01-04").unwrap();
+        let rows = vec![
+            row("a", "done", "2027-01-09"),
+            row("b", "open", "2027-01-16"),
+            row("c", "open", "2027-01-09"),
+            row("d", "open", "2027-01-02"),
+            row("e", "awaiting_approval", "2027-01-03"),
+        ];
+        assert_eq!(pick_open(&rows, this_week), Some("d"));
+        assert_eq!(pick_open(&rows[..3], this_week), Some("c"));
+        // Only next week's task is open: this week's practice was done.
+        assert_eq!(pick_open(&rows[..2], this_week), None);
+        assert_eq!(pick_open(&[], this_week), None);
+    }
+
+    #[test]
+    fn a_child_session_is_always_the_child_path() {
+        let mut cx = Ctx {
+            viewer: "m_kid1".into(),
+            subject: "m_kid1".into(),
+            role: "child".into(),
+            mode: "kid".into(),
+            now: "2027-01-04T09:00:00Z".into(),
+            timezone: "UTC".into(),
+        };
+        assert_eq!(path_of(&cx, &json!({ "path": "adult" })), CHILD);
+        cx.role = "adult".into();
+        cx.mode = "standard".into();
+        assert_eq!(path_of(&cx, &json!({ "path": "adult" })), ADULT);
+        assert_eq!(path_of(&cx, &json!({ "path": "child" })), CHILD);
+        assert_eq!(path_of(&cx, &json!({})), ADULT);
+        assert!(!is_guardian_view(&cx));
+        cx.viewer = "m_parent1".into();
+        assert!(is_guardian_view(&cx));
+        cx.role = "child".into();
+        assert!(!is_guardian_view(&cx));
+    }
 }

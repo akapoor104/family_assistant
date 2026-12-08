@@ -411,10 +411,31 @@ pub fn task_title(item: &Item) -> String {
     format!("{} ({} min)", item.title, item.minutes)
 }
 
+/// The input for the plan's `n`th (from 1) weekly practice task, due on `due`.
+#[must_use]
+pub fn task_input(plan: &Plan, n: usize, item: &Item, due: Option<String>) -> Value {
+    let mut task = json!({
+        "source_ref": streak::source_ref(&plan.id, n),
+        "title": task_title(item),
+        "data_class": "personal",
+        "recurrence": "weekly",
+        "link": { "plugin": PLUGIN_ID, "view": "plan", "params": { "id": plan.id } },
+    });
+    if let Some(due) = due {
+        task["due"] = json!(due);
+    }
+    if let Some(a) = &plan.approver {
+        task["approver"] = json!(a);
+    }
+    task
+}
+
 /// Creates or updates the plan's weekly practice tasks. A task that already
 /// exists keeps its own due date (the host moves it on after each finish),
-/// so changing the approver never reopens a finished week.
-pub fn sync_tasks(plan: &Plan, today: &str, existing: &[Value]) {
+/// so changing the approver never reopens a finished week. The host refuses
+/// an approver who is not the child's guardian or housemate; that error is
+/// passed on so the plan is not left claiming an approval that is not there.
+pub fn sync_tasks(plan: &Plan, today: &str, existing: &[Value]) -> Result<()> {
     for (i, item) in plan.practice.iter().enumerate() {
         let source_ref = streak::source_ref(&plan.id, i + 1);
         let due = existing
@@ -424,23 +445,9 @@ pub fn sync_tasks(plan: &Plan, today: &str, existing: &[Value]) {
             .max()
             .map(str::to_owned)
             .or_else(|| plan.first_due(today));
-        let mut task = json!({
-            "source_ref": source_ref,
-            "title": task_title(item),
-            "data_class": "personal",
-            "recurrence": "weekly",
-            "link": { "plugin": PLUGIN_ID, "view": "plan", "params": { "id": plan.id } },
-        });
-        if let Some(due) = due {
-            task["due"] = json!(due);
-        }
-        if let Some(a) = &plan.approver {
-            task["approver"] = json!(a);
-        }
-        if let Err(e) = tasks::upsert(&task) {
-            log::warn(&format!("could not save a task: {e}"));
-        }
+        tasks::upsert(&task_input(plan, i + 1, item, due))?;
     }
+    Ok(())
 }
 
 /// Every task of this plugin for the subject. An error is passed on rather
@@ -516,6 +523,30 @@ mod tests {
         );
         p.skill = "unknown".into();
         assert_eq!(p.event_title(), "Skill milestone");
+    }
+
+    #[test]
+    fn a_practice_task_names_the_approver_only_when_there_is_one() {
+        let mut p = Plan {
+            id: "p1".into(),
+            day: 5,
+            practice: vec![Item {
+                title: "Typing lesson".into(),
+                minutes: 10,
+            }],
+            ..Plan::default()
+        };
+        let t = task_input(&p, 1, &p.practice[0], Some("2027-01-09".into()));
+        assert_eq!(t["source_ref"], "practice:p1:1");
+        assert_eq!(t["title"], "Typing lesson (10 min)");
+        assert_eq!(t["recurrence"], "weekly");
+        assert_eq!(t["data_class"], "personal");
+        assert_eq!(t["due"], "2027-01-09");
+        assert!(t.get("approver").is_none());
+        p.approver = Some("m_parent1".into());
+        let t = task_input(&p, 1, &p.practice[0], None);
+        assert_eq!(t["approver"], "m_parent1");
+        assert!(t.get("due").is_none());
     }
 
     #[test]

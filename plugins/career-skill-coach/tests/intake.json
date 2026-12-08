@@ -1,0 +1,76 @@
+{
+  "name": "intake: practice talk becomes a confirm card for log_practice; the plan is the one named or the only one; with several plans it asks once; other text is not claimed",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-05T18:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    {
+      "collection": "plans", "id": "p1",
+      "body": {
+        "skill": "instrument", "path": "adult", "level": "some", "target": "Play at a friend's wedding", "day": 5, "started": "2027-01-04",
+        "practice": [ { "title": "Practise your instrument", "minutes": 20 } ],
+        "milestones": [ { "id": "m1", "label": "Learn a first whole piece", "kind": "manual", "weeks": 0, "custom": false, "reached_on": null } ]
+      }
+    },
+    {
+      "subject": "m_parent2", "collection": "plans", "id": "p1",
+      "body": {
+        "skill": "typing", "path": "adult", "level": "some", "target": "Faster", "day": 5, "started": "2027-01-04",
+        "practice": [ { "title": "Typing lesson", "minutes": 15 } ],
+        "milestones": [ { "id": "m1", "label": "Type a whole page", "kind": "manual", "weeks": 0, "custom": false, "reached_on": null } ]
+      }
+    },
+    {
+      "subject": "m_parent2", "collection": "plans", "id": "p2",
+      "body": {
+        "skill": "coding", "path": "adult", "level": "some", "target": "Ship a side project", "day": 5, "started": "2027-01-04",
+        "practice": [ { "title": "Coding lesson", "minutes": 30 } ],
+        "milestones": [ { "id": "m1", "label": "Finish a first small program", "kind": "manual", "weeks": 0, "custom": false, "reached_on": null } ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "call": "intake", "text": "practised piano 20 minutes",
+      "expect": {
+        "result": {
+          "type": "confirm", "title": "Mark practice", "action": "log_practice", "confirm_label": "Mark practised",
+          "payload": { "plan": "p1", "minutes": 20 },
+          "lines": [ { "label": "Plan", "value": "Playing a musical instrument" }, { "label": "Minutes", "value": "20" } ],
+          "edit": { "view": "plan", "params": { "id": "p1" } }
+        }
+      }
+    },
+    {
+      "call": "intake", "text": "Finished the lesson",
+      "expect": { "result": { "type": "confirm", "payload": { "plan": "p1" }, "lines": [ { "label": "Plan", "value": "Playing a musical instrument" } ] } }
+    },
+    {
+      "call": "intake", "text": "practiced for half an hour",
+      "expect": { "result": { "type": "confirm", "payload": { "plan": "p1", "minutes": 30 } } }
+    },
+    { "call": "intake", "text": "buy milk and eggs", "expect": { "result": { "claim": false } } },
+    { "call": "intake", "text": "practised piano", "ctx": { "viewer": "system", "role": "system" }, "expect": { "result": { "claim": false } } },
+    {
+      "call": "intake", "text": "practised piano 20 minutes", "ctx": { "viewer": "m_parent3", "subject": "m_parent3" },
+      "expect": { "result": { "claim": false } }
+    },
+    {
+      "call": "intake", "text": "did my practice for 15 min", "ctx": { "viewer": "m_parent2", "subject": "m_parent2" },
+      "expect": { "result": { "ask": "Which plan was that practice for?", "options": [ "Typing", "Coding" ] } }
+    },
+    {
+      "call": "intake", "text": "did my practice for 15 min\nCoding", "ctx": { "viewer": "m_parent2", "subject": "m_parent2" },
+      "expect": { "result": { "type": "confirm", "payload": { "plan": "p2", "minutes": 15 } } }
+    },
+    {
+      "call": "intake", "text": "typing lesson, 25 minutes", "ctx": { "viewer": "m_parent2", "subject": "m_parent2" },
+      "expect": { "result": { "type": "confirm", "payload": { "plan": "p1", "minutes": 25 } } }
+    },
+    {
+      "call": "action", "name": "log_practice", "payload": { "plan": "p1", "minutes": 20 },
+      "expect": {
+        "result": { "ok": true },
+        "records": [ { "collection": "log", "id": "l1", "data_class": "personal", "body": { "plan": "p1", "date": "2027-01-05", "minutes": 20 } } ]
+      }
+    }
+  ]
+}

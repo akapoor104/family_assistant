@@ -380,6 +380,18 @@ fn interview(cx: &Ctx, params: &Value) -> Result<Value> {
     ))
 }
 
+/// The step to resume at after `step` was saved: the next one, or the last.
+#[must_use]
+pub fn resume_step(path: &str, step: &str) -> Option<String> {
+    let ids: &[&str] = if path == CHILD {
+        &["pick", "you", "week"]
+    } else {
+        &["about", "goal", "week"]
+    };
+    let at = ids.iter().position(|s| *s == step)?;
+    Some(ids.get(at + 1).unwrap_or(&ids[at]).to_string())
+}
+
 fn steps_has(interview: &Value, id: &str) -> bool {
     interview["steps"]
         .as_array()
@@ -406,7 +418,12 @@ pub fn encouragement(plan: &Plan, kid: bool) -> String {
 
 fn plan_view(cx: &Ctx, params: &Value) -> Result<Value> {
     let id = params.get("id").and_then(Value::as_str).unwrap_or("");
-    let Some(plan) = model::plan(id)? else {
+    let found = if id.is_empty() {
+        None
+    } else {
+        model::plan(id)?
+    };
+    let Some(plan) = found else {
         return Ok(ui::page(
             "Skill plan",
             vec![ui::empty(

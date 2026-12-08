@@ -39,7 +39,9 @@ fn daily(cx: &Ctx) -> Result<()> {
         if (1..=plan.practice.len())
             .any(|n| !streak::has_task(&tasks, &streak::source_ref(&plan.id, n)))
         {
-            model::sync_tasks(&plan, today, &tasks);
+            if let Err(e) = model::sync_tasks(&plan, today, &tasks) {
+                log::warn(&format!("could not restore a task: {e}"));
+            }
         }
         let before = (plan.streak_weeks, plan.best_streak, plan.milestones.clone());
         let reached = refresh(&mut plan, &tasks, today);

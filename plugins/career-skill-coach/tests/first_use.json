@@ -1,0 +1,64 @@
+{
+  "name": "first use: an empty home, the adult interview saved step by step and resumed, bad input, unknown action, a child cannot use adult actions, hub",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-04T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "empty", "title": "No skill plan yet", "button": { "view": "interview", "params": { "path": "adult" } } },
+          { "type": "callout", "kind": "disclaimer", "simple_text": "These are ideas to try. Ask a grown-up if you are not sure." }
+        ],
+        "not_contains": [ { "type": "card" } ]
+      }
+    },
+    {
+      "call": "render", "view": "interview", "params": { "path": "adult" },
+      "expect": {
+        "contains": [
+          { "type": "interview", "action": "finish_interview", "save_action": "save_step", "payload": { "path": "adult" } },
+          { "id": "about", "title": "About you" },
+          { "name": "skill", "kind": "select", "required": true },
+          { "name": "target", "kind": "text", "required": true }
+        ],
+        "not_contains": [ { "name": "age" }, { "name": "approval" }, { "start_step": "goal" } ]
+      }
+    },
+    {
+      "call": "action", "name": "save_step",
+      "payload": { "path": "adult", "step": "about", "values": { "role": "Nurse", "strengths": "calm under pressure", "interests": "teaching", "evil": "dropped" } },
+      "expect": {
+        "result": { "ok": true },
+        "records": [ { "collection": "drafts", "id": "interview-adult", "data_class": "personal", "body": { "step": "goal", "values": { "role": "Nurse", "strengths": "calm under pressure", "interests": "teaching" } } } ]
+      }
+    },
+    {
+      "call": "render", "view": "interview", "params": { "path": "adult" },
+      "expect": {
+        "contains": [
+          { "type": "interview", "start_step": "goal", "values": { "role": "Nurse", "interests": "teaching" } },
+          { "type": "callout", "kind": "info", "text": "You can carry on where you stopped." },
+          { "type": "button", "label": "Start again", "params": { "path": "adult", "restart": true } }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "interview", "params": { "path": "adult", "restart": true },
+      "expect": { "not_contains": [ { "start_step": "goal" } ] }
+    },
+    { "call": "action", "name": "save_step", "payload": { "path": "adult", "step": "nonsense", "values": {} }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "finish_interview", "payload": { "path": "adult", "skill": "nonsense", "target": "x" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "finish_interview", "payload": { "path": "adult", "skill": "typing", "target": "  " }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "finish_interview", "payload": { "path": "adult", "skill": "typing", "target": "x", "level": "expert" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "finish_interview", "payload": { "path": "adult", "skill": "typing", "target": "x", "day": "funday" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "finish_interview", "payload": { "path": "adult", "skill": "typing", "target": "bell\u0007" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "log_practice", "payload": { "plan": "../x" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "log_practice", "payload": { "plan": "p9" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "no_such_action", "expect": { "error": "invalid" } },
+    { "call": "render", "view": "plan", "params": { "id": "p9" }, "expect": { "contains": [ { "type": "empty", "title": "That plan is gone" } ] } },
+    { "call": "action", "name": "finish_interview", "payload": { "skill": "typing", "target": "x" }, "ctx": { "viewer": "system", "role": "system" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "request_research", "payload": { "plan": "p1" }, "ctx": { "role": "child", "mode": "kid" }, "expect": { "error": "denied" } },
+    { "call": "render", "view": "home", "ctx": { "mode": "hub" }, "expect": { "result": { "hide_in": ["hub"] } } }
+  ],
+  "expect": { "record_count": 1 }
+}
