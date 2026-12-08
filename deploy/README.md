@@ -7,7 +7,7 @@ One Ubuntu machine runs two containers with Docker Compose:
 | `fa-server` | The server and the web app. Data in `FA_HOME/data`, master key in `FA_HOME/secrets/master.key`. Listens on `127.0.0.1:8080` on the host, for checks only |
 | `cloudflared` | Cloudflare Tunnel. Members reach the server only through it, over HTTPS. No router port is opened |
 
-The local model and speech servers join in WP-4.7. Backups and restore run with `fa-cli`, which is in the same image (sections 2, 9 and 10).
+Two optional containers, a local language model and a speech server, are described in section 11. Backups and restore run with `fa-cli`, which is in the same image (sections 2, 9 and 10).
 
 ## Files here
 
@@ -15,9 +15,10 @@ The local model and speech servers join in WP-4.7. Backups and restore run with 
 |---|---|
 | `Dockerfile` | Builds the `fa-server` image (web app, then server and `fa-cli`, then a slim runtime). Build context is the repository root |
 | `Dockerfile.dockerignore` | Keeps the build context to `Cargo.*`, `crates/` and `web/` |
-| `compose.yaml` | The two services |
+| `compose.yaml` | The two services, plus the optional `ai` profile (section 11) |
 | `.env.example` | All settings and secrets, in one file. Copy to `.env` |
 | `fa-cli.sh` | Runs `fa-cli` (setup, backup, restore) from the image with the settings in `.env`. Run with `sudo` |
+| `ai-setup.sh` | Local AI helper: `pull` models, `check` health, `gpu` check (section 11) |
 | `smoke-test.sh` | Builds the image, starts it with a throwaway key, checks it answers and takes a backup. CI runs it on every pull request |
 
 ## 1. Before you start
@@ -192,6 +193,61 @@ It should end with `database opened with the master key: N members, M encrypted 
 5. `sudo deploy/fa-cli.sh restore --from <backup file>`. This also brings back `deploy/.env` unless you created one in step 2; in that case copy the other settings from the old file by hand (`--config-dir` to a scratch folder writes it there).
 6. Continue at section 6. If the tunnel moved to a new host, nothing changes in Cloudflare: the token in `.env` is the same tunnel.
 
+## 11. Local AI (language and speech models)
+
+Optional. Without it the assistant works with rules and, if configured, outside services; the voice button is hidden. Nothing here has been run on the Framework Desktop: GPU use, image tags and speeds are unverified, and the steps below say how to check.
+
+What the profile adds (both are reachable only by `fa-server`: no published ports, a private `ai` network the tunnel is not on, models in the named volumes `ollama-models` and `speech-models`):
+
+| Service | Software | Notes |
+|---|---|---|
+| `ollama` | Ollama, ROCm build | OpenAI-compatible API on port 11434 (inside the network). Gets `/dev/kfd`, `/dev/dri` and the `video` and `render` groups |
+| `speech` | speaches (faster-whisper) | `POST /v1/audio/transcriptions` on port 8000, CPU image. A small Whisper model transcribes short clips quickly enough without a GPU |
+
+### Set up
+
+1. Choose image tags and pin them in `deploy/.env` (`FA_OLLAMA_IMAGE`, `FA_SPEECH_IMAGE`). The defaults in `compose.yaml` were not confirmed to exist: check Docker Hub `ollama/ollama` (a version tag ending in `-rocm`) and `ghcr.io/speaches-ai/speaches` (a version tag ending in `-cpu`) before use.
+2. Set the host's group ids: `getent group video render` and put the numbers in `FA_VIDEO_GID` and `FA_RENDER_GID`.
+3. In `deploy/.env` set `FA_LOCAL_MODEL_URL=http://ollama:11434/v1`, `FA_LOCAL_MODEL` (default `qwen2.5:7b-instruct`, a starting point for routing and classification; its speed here is unmeasured, so try others), `FA_SPEECH_URL=http://speech:8000/v1` and `FA_SPEECH_MODEL` (default `Systran/faster-whisper-small`).
+4. Start and fetch the models (several GB; needs internet once):
+
+```sh
+docker compose -f deploy/compose.yaml --profile ai up -d
+deploy/ai-setup.sh pull
+deploy/ai-setup.sh check
+docker compose -f deploy/compose.yaml --profile ai up -d fa-server   # picks up the new settings
+```
+
+A plain `docker compose -f deploy/compose.yaml up -d` never starts the AI containers. To stop them: `docker compose -f deploy/compose.yaml --profile ai stop ollama speech`.
+
+### Check the GPU
+
+```sh
+deploy/ai-setup.sh gpu
+```
+
+It runs a short prompt, then `ollama ps`. The PROCESSOR column should read `100% GPU` (or a GPU and CPU split). `100% CPU` means the container does not use the GPU. Also read the log lines it prints (`library=`, `rocm`, `vulkan`). Things to try, in order (all unverified for this chip, check before use):
+
+1. Confirm the devices exist on the host: `ls -l /dev/kfd /dev/dri` and that the group ids in step 2 are right.
+2. Set `OLLAMA_VULKAN=1` in `.env`, recreate the container, and check again.
+3. Set `HSA_OVERRIDE_GFX_VERSION` as Ollama's GPU documentation suggests for your chip.
+4. The iGPU can only use as much of the unified memory as the kernel and firmware allow; if big models fall back to CPU, look up the `amdgpu`/`ttm` memory-limit settings for your kernel.
+5. If none works, use the host install below.
+
+### Fallback: run the servers on the host
+
+Install Ollama on Ubuntu with its own instructions (https://ollama.com/download), where it can use the GPU drivers directly, and bind it to the Docker gateway only if needed (`OLLAMA_HOST`); do not expose it to the network. `ollama pull <model>`. Then in `.env` set `FA_LOCAL_MODEL_URL=http://host.docker.internal:11434/v1` (`fa-server` has `extra_hosts: host.docker.internal:host-gateway`). The same works for a host speech server: `FA_SPEECH_URL=http://host.docker.internal:<port>/v1`. Do not start the `ai` profile for a service you run on the host. Keep the firewall closed to those ports from the LAN.
+
+### How `fa-server` finds them
+
+Only through `FA_LOCAL_MODEL_URL`, `FA_LOCAL_MODEL`, `FA_SPEECH_URL` and `FA_SPEECH_MODEL`. Each server may be any OpenAI-compatible server, so you can swap Ollama or speaches for another. The System screen shows each server's status; when one is down the gateway reports `unavailable` and the plugins continue without it.
+
+### Privacy
+
+- Sensitive text and speech stay on the home server. Voice audio is posted by `fa-server` only to `FA_SPEECH_URL`, transcribed and discarded; it is not stored.
+- The browser's own speech recognition (which sends audio to its vendor) is never used.
+- The AI containers have no published ports and the tunnel cannot reach them. They do have outbound internet, for model downloads.
+
 ## Troubleshooting
 
 | Symptom | Likely cause |
@@ -209,3 +265,6 @@ It should end with `database opened with the master key: N members, M encrypted 
 | Restore: `cannot open the backup with this backup secret key` | A typing mistake, or a sheet from a different setup |
 | Restore: `does not open this backup's encrypted values` | The master key file is not the one from the same sheet |
 | Restore: `is not empty` | Stop the server and move the old data folder aside first |
+| `--profile ai`: `no such file or directory` for `/dev/kfd` | The host has no ROCm kernel device; use the host install or remove the `devices:` lines and run CPU only |
+| `ollama` is unhealthy | `docker compose -f deploy/compose.yaml --profile ai logs ollama`; check the image tag and the device and group settings (section 11) |
+| `ollama ps` says `100% CPU` | The GPU is not used; see "Check the GPU" |
