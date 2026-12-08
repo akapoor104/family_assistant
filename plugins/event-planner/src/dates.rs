@@ -102,7 +102,7 @@ fn days_in_month(year: i32, month: u32) -> u32 {
 pub fn birthday_on_or_after(from: Date, month: u32, day: u32) -> Option<Date> {
     for year in from.year..from.year + 9 {
         let date = Date::parse(&format!("{year:04}-{month:02}-{day:02}")).or_else(|| {
-            (month == 2 && day == 29).then(|| Date {
+            (month == 2 && day == 29).then_some(Date {
                 year,
                 month: 2,
                 day: 28,

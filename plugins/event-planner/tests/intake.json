@@ -1,0 +1,49 @@
+{
+  "name": "intake: birthday and trip text become confirm cards, missing parts are asked for, nothing is saved until the action runs",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-12T09:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "intake", "text": "plan Maya's birthday party on March 3",
+      "expect": {
+        "result": {
+          "type": "confirm",
+          "title": "Add \"Maya's birthday party\", 3 March?",
+          "lines": [ { "label": "Plan", "value": "Birthday" }, { "label": "Name", "value": "Maya's birthday party" }, { "label": "When", "value": "3 March" } ],
+          "action": "add_plan",
+          "payload": { "kind": "birthday", "title": "Maya's birthday party", "date": "2027-03-03", "who": "Maya" }
+        },
+        "records": [],
+        "tasks": []
+      }
+    },
+    {
+      "call": "intake", "text": "trip to Yosemite June 10-14",
+      "expect": {
+        "result": {
+          "type": "confirm",
+          "title": "Add \"Trip to Yosemite\", 10 June to 14 June?",
+          "lines": [ { "label": "Plan", "value": "Trip" }, { "label": "Name" }, { "label": "When", "value": "10 June to 14 June" }, { "label": "Where", "value": "Yosemite" } ],
+          "action": "add_plan",
+          "payload": { "kind": "trip", "title": "Trip to Yosemite", "date": "2027-06-10", "end_date": "2027-06-14", "destination": "Yosemite" }
+        }
+      }
+    },
+    { "call": "intake", "text": "plan a birthday party", "expect": { "result": { "ask": "What date is it? For example 3 March." } } },
+    { "call": "intake", "text": "plan a trip in June", "expect": { "result": { "ask": "Where are you going?" } } },
+    {
+      "call": "intake", "text": "plan a trip in June\nLisbon",
+      "expect": { "result": { "type": "confirm", "payload": { "destination": "Lisbon", "date": "2027-06-01" } } }
+    },
+    { "call": "intake", "text": "buy milk", "expect": { "result": { "claim": false } } },
+    { "call": "intake", "text": "rotate the tires in March", "expect": { "result": { "claim": false } } },
+    { "call": "intake", "text": "plan a birthday party on March 3", "ctx": { "viewer": "system", "role": "system" }, "expect": { "result": { "claim": false } } },
+    {
+      "call": "action", "name": "add_plan",
+      "payload": { "kind": "birthday", "title": "Maya's birthday party", "date": "2027-03-03", "who": "Maya" },
+      "expect": {
+        "result": { "ok": true, "view": "plan", "params": { "id": "pl1" } },
+        "records": [ { "collection": "plans", "id": "pl1", "body": { "title": "Maya's birthday party", "who": "Maya", "person_ref": "p_1" } } ]
+      }
+    }
+  ]
+}

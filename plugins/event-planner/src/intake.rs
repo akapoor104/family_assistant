@@ -237,14 +237,15 @@ fn month_dates(
             .filter(|e| *e >= start);
         return Some((start, end, i, last));
     }
-    if i > 0 && !drop[i - 1] {
-        if let Some((a, b)) = day_range(tokens[i - 1]) {
-            let start = make(a)?;
-            let end = b
-                .and_then(|e| Date::parse(&format!("{:04}-{month:02}-{e:02}", start.year)))
-                .filter(|e| *e >= start);
-            return Some((start, end, i - 1, i));
-        }
+    if i > 0
+        && !drop[i - 1]
+        && let Some((a, b)) = day_range(tokens[i - 1])
+    {
+        let start = make(a)?;
+        let end = b
+            .and_then(|e| Date::parse(&format!("{:04}-{month:02}-{e:02}", start.year)))
+            .filter(|e| *e >= start);
+        return Some((start, end, i - 1, i));
     }
     // A month alone: this month means today, another the first of it.
     let start = if month == today.month {

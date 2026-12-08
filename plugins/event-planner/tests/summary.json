@@ -1,0 +1,33 @@
+{
+  "name": "the summary and the report carry no names, titles or places",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-03-01T09:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "plans", "id": "pl1", "body": { "kind": "birthday", "title": "Maya's birthday", "who": "Maya", "date": "2027-03-03", "person_ref": "p_1", "items": [ { "id": "c1", "text": "Cake for Maya", "done": true, "done_on": "2027-02-20" }, { "id": "c2", "text": "Invite", "done": false } ], "next_item": 3 } },
+    { "collection": "plans", "id": "pl2", "body": { "kind": "trip", "title": "Trip to Yosemite", "destination": "Yosemite", "date": "2027-06-10", "end_date": "2027-06-14", "items": [], "next_item": 1 } },
+    { "collection": "plans", "id": "pl3", "body": { "kind": "trip", "title": "Trip to Rome", "destination": "Rome", "date": "2027-01-10", "end_date": "2027-01-14", "items": [], "next_item": 1 } }
+  ],
+  "steps": [
+    {
+      "call": "summary",
+      "expect": {
+        "result": {
+          "status": "attention",
+          "headline": "2 plans coming up, one is close",
+          "metrics": [ { "label": "Coming up", "value": "2" }, { "label": "Next", "value": "Birthday on 3 March" } ]
+        }
+      }
+    },
+    {
+      "call": "report", "period": "2027-Q1",
+      "expect": {
+        "result": {
+          "title": "Event planner",
+          "numbers": [ { "label": "Plans held", "value": "1" }, { "label": "Checklist items done", "value": "1" } ],
+          "next_steps": [ "1 checklist items are still open on the next plans" ]
+        }
+      }
+    },
+    { "call": "report", "period": "soon", "expect": { "error": "invalid" } }
+  ],
+  "expect": { "record_count": 3 }
+}
