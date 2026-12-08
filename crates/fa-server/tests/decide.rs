@@ -362,3 +362,117 @@ async fn high_quality_goes_to_the_cloud_for_public_text_only() {
     assert_eq!(cloud_seen.lock().unwrap().len(), 1);
     assert_eq!(local_seen.lock().unwrap().len(), 1);
 }
+
+/// A gateway with a cloud step of `kind` at `url` and a reviewed price list.
+fn with_cloud(kind: CloudKind, url: String) -> GatewayConfig {
+    let mut config = GatewayConfig {
+        local: None,
+        jev: None,
+        cloud: Some(CloudConfig {
+            kind,
+            endpoint: Endpoint {
+                url,
+                api_key: Some(Secret::new("ak-test")),
+                model: "claude-haiku-5-5".into(),
+            },
+        }),
+        ..GatewayConfig::default()
+    };
+    let pack = include_str!("../../fa-gateway/data/pricing.json")
+        .replace("\"reviewer\": null", "\"reviewer\": \"Test Reviewer\"");
+    config.budget.pricing = fa_gateway::Pricing::parse(&pack).unwrap();
+    config
+}
+
+#[tokio::test]
+async fn research_arrives_as_decide_result_with_text_and_sources() {
+    let search = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../fa-gateway/tests/fixtures/anthropic_search.json"),
+    )
+    .unwrap();
+    let (cloud_url, cloud_seen) = fake_model(local_reply, Some(search)).await;
+    let env = setup(with_cloud(CloudKind::Anthropic, cloud_url)).await;
+
+    let request = env.act("research").await;
+    assert!(request.starts_with("req_"), "{request}");
+    let delivered = env.delivered(&request).await;
+    let payload = &delivered["payload"];
+    assert_eq!(payload["ok"], true);
+    assert_eq!(payload["tag"], "tents");
+    assert_eq!(payload["text"], "Let me search.Keep it under 40C.");
+    assert_eq!(
+        payload["sources"],
+        json!([
+            {"title": "Page A", "url": "https://example.org/a"},
+            {"title": "Page B", "url": "https://example.org/b"},
+            {"title": "Page C", "url": "https://example.org/c"},
+        ])
+    );
+    assert_eq!(delivered["class"], "public");
+
+    // The model was asked with the search tool, 5 uses at most.
+    let sent = cloud_seen.lock().unwrap()[0].clone();
+    assert_eq!(sent["tools"][0]["name"], "web_search");
+    assert_eq!(sent["tools"][0]["max_uses"], 5);
+    assert!(
+        sent["system"]
+            .as_str()
+            .unwrap()
+            .contains("at most 60 words")
+    );
+
+    // The stored event never holds the text or the sources.
+    let stored: Value = serde_json::from_str(&env.stored_event_payload(&request).await).unwrap();
+    assert_eq!(
+        stored,
+        json!({"request": request, "tag": "tents", "ok": true})
+    );
+}
+
+#[tokio::test]
+async fn a_personal_research_question_is_redacted_going_out_and_restored_coming_back() {
+    let reply = json!({
+        "id": "msg_2", "type": "message", "role": "assistant", "model": "claude-haiku-5-5",
+        "content": [
+            {"type": "web_search_tool_result", "tool_use_id": "s1", "content": [
+                {"type": "web_search_result", "url": "https://example.org/g", "title": "Gifts for [EMAIL_1]"}
+            ]},
+            {"type": "text", "text": "Ask [EMAIL_1] what they like."}
+        ],
+        "stop_reason": "end_turn",
+        "usage": {"input_tokens": 100, "output_tokens": 20, "server_tool_use": {"web_search_requests": 1}}
+    })
+    .to_string();
+    let (cloud_url, cloud_seen) = fake_model(local_reply, Some(reply)).await;
+    let env = setup(with_cloud(CloudKind::Anthropic, cloud_url)).await;
+
+    let request = env.act("research_personal").await;
+    let delivered = env.delivered(&request).await;
+    let payload = &delivered["payload"];
+    assert_eq!(payload["text"], "Ask alice@example.org what they like.");
+    assert_eq!(
+        payload["sources"][0]["title"],
+        "Gifts for alice@example.org"
+    );
+    assert_eq!(payload["sources"][0]["url"], "https://example.org/g");
+    assert_eq!(delivered["class"], "personal");
+
+    let sent = cloud_seen.lock().unwrap()[0].to_string();
+    assert!(sent.contains("[EMAIL_1]") && !sent.contains("alice@example.org"));
+    let stored = env.stored_event_payload(&request).await;
+    assert!(!stored.contains("alice") && !stored.contains("what they like"));
+}
+
+#[tokio::test]
+async fn research_with_a_cloud_that_cannot_search_is_unavailable() {
+    let (cloud_url, cloud_seen) = fake_model(local_reply, None).await;
+    let env = setup(with_cloud(CloudKind::OpenAi, cloud_url)).await;
+    let request = env.act("research").await;
+    let delivered = env.delivered(&request).await;
+    assert_eq!(
+        delivered["payload"],
+        json!({"request": request, "tag": "tents", "ok": false, "reason": "unavailable"})
+    );
+    assert!(cloud_seen.lock().unwrap().is_empty());
+}

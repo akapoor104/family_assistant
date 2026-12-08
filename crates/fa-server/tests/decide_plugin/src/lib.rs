@@ -7,6 +7,8 @@
 //! - `classify`: `decide.classify("Which?", ["red","blue"], "{}", personal)`
 //! - `classify_bad`: no options, answers the error kind
 //! - `research_sensitive`: answers the error kind
+//! - `research`: `decide.research("Best family tents", public, {"tag":"tents","max_words":60})`
+//! - `research_personal`: a personal question naming an email address
 //!
 //! `handle-event` stores each `decide.result` payload as `results/<n>`
 //! where `<n>` is the request id, and counts deliveries.
@@ -85,6 +87,16 @@ impl Guest for Decider {
                 DataClass::Personal,
             ),
             "classify_bad" => decide::classify("Which?", &[], "{}", DataClass::Personal),
+            "research" => decide::research(
+                "Best family tents",
+                DataClass::Public,
+                r#"{"tag":"tents","max_words":60}"#,
+            ),
+            "research_personal" => decide::research(
+                "Gift ideas for my friend alice@example.org",
+                DataClass::Personal,
+                r#"{"tag":"friend"}"#,
+            ),
             "research_sensitive" => decide::research("x", DataClass::Sensitive, "{}"),
             _ => return Err(Error::Invalid("unknown action".into())),
         };
