@@ -163,9 +163,10 @@ pub fn lines(pack: &Pack, fin: &Financial) -> Option<Vec<Line>> {
 }
 
 /// What the room screen does not cover, in words.
-pub const NOT_COMPUTED: [&str; 4] = [
+pub const NOT_COMPUTED: [&str; 5] = [
     "The reduction of a Roth IRA limit for higher income (only a warning is given).",
     "Whether a traditional IRA contribution can be deducted.",
+    "That IRA contributions cannot exceed pay from work: someone with no earned income this year has no IRA room, whatever is shown.",
     "Health savings account and self-employed plan limits.",
     "Employer contributions, the plan's own rules, and contributions already made this year.",
 ];

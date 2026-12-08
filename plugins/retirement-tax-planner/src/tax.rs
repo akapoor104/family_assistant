@@ -18,7 +18,7 @@ use crate::dates::Date;
 use crate::pack::{Bracket, Estimated, Pack};
 
 /// What the estimate leaves out, in plain words. Shown with every estimate.
-pub const NOT_COMPUTED: [&str; 8] = [
+pub const NOT_COMPUTED: [&str; 10] = [
     "State and local income tax.",
     "Credits of any kind, such as the child tax credit.",
     "Payroll tax and self-employment tax.",
@@ -26,6 +26,8 @@ pub const NOT_COMPUTED: [&str; 8] = [
     "Lower rates on long-term gains and qualified dividends: all income is taxed here as ordinary income.",
     "Itemized deductions: the standard deduction is used.",
     "Tax on Social Security benefits, and deductions for IRA or health savings contributions.",
+    "Deductions added by recent law beyond the standard deduction, such as the extra deduction for people 65 or older, so the estimate may be too high for them.",
+    "Withholding still to come from paychecks later this year: only what your summary says was paid so far is compared.",
     "Anything not in your financial summary, and any year but the one in the data pack.",
 ];
 

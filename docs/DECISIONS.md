@@ -804,6 +804,16 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 632 | A scenario file cannot hold an uploaded file, so the import scenario covers the screen, the upload field, a file that is not there (nothing saved, no event) and a bad id. Reading, previewing and saving a real file is covered by the summary file tests of WP-5.1 (`crates/fa-plugin-sdk/src/summary_files/tests.rs`) | The harness has no file seeding |
 | 633 | Not in this package, listed under open items: the review of the pack by a person; a host list of household members; a host that treats an unreviewed pack specially (so the refusal does not rest on each plugin); the scenario host's visibility rule (DECISIONS 631) | Contract changes are not made in a plugin package |
 
+## Added 2026-12-08, M5 integration and review
+
+| # | Decision | Why |
+|---|---|---|
+| 650 | The birthday age in `event.birthday.upcoming` is `turning`, as the DATA_FORMATS section 2 example shows; DECISIONS 463 first said `age_turning`. `event-planner` publishes `turning`; `shopper` reads either | The frozen format wins over a plan entry |
+| 651 | `crates/fa-server/tests/birthday_gift.rs` runs the chain end to end with the real `event-planner` and `shopper`, the bus, tasks and the daily schedule: a member's plan publishes the event once, with no name, and that member's `shopper` makes one private gift need and one "Choose a gift" task | ROADMAP M5: "the birthday to gift chain works end to end" |
+| 652 | `deploy/compose.yaml` listed `FA_LOCAL_MODEL_URL` and `FA_LOCAL_MODEL` twice (WP-4.1 and WP-4.7), which Compose refuses; the second pair is removed. The same fix is needed on `m4-decision-ladder` (PR #20), whose CI `image` job fails on it | Found when M4's CI failed |
+| 653 | Review of the `retirement-tax-planner` arithmetic (IMPLEMENTATION_GUIDE: a High review of the calculations). Checked against the code and its worked examples: bracket tax in cents, marginal rate at bracket edges, filing status mapping (a surviving spouse uses the joint table and the married age-65 amount), the age-65 count (age reached by year end), pre-tax 401(k) contributions capped at wages, the 90 percent and under-$1,000 comparisons, catch-ups by year-end age including ages 60 to 63, Roth income bands, and the projection's order of growth, contributions and withdrawals, inflation from the summary's year and Social Security from each claim age. The pack's figures were compared with each other (the loader also checks every bracket's printed amount) but not with the sources: that is the admin review in Open items. Three omissions are now said on screen, without new figures: newer statutory deductions such as the extra one for people 65 or older (the estimate may be too high for them); withholding still to come later in the year; and that IRA contributions cannot exceed pay from work | Rule 10: no figure added from memory; what is not computed is stated |
+| 654 | Model tiers: every M5 package was built by a middle-tier subagent (WP-5.2 too, where the guide suggests the lowest), and reviewed and merged by the lead | One tier for six parallel packages kept rework low |
+
 ## Open items
 
 | Item | Needed by |
