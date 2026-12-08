@@ -31,6 +31,8 @@ pub(crate) struct CallEnv {
     pub timezone: String,
     /// This call is a summary for another plugin's `peer.summary`.
     pub in_peer: bool,
+    /// The plugin version's decision tables (`decide.rules`).
+    pub tables: Arc<crate::tables::TableSet>,
 }
 
 pub(crate) struct State {

@@ -215,11 +215,7 @@ impl Table {
     /// answers an array of them (empty when none match).
     pub fn evaluate(&self, input: &Value) -> Result<Value, RulesError> {
         let started = Instant::now();
-        let values: Vec<&Value> = self
-            .input_fields
-            .iter()
-            .map(|p| lookup(input, p))
-            .collect();
+        let values: Vec<&Value> = self.input_fields.iter().map(|p| lookup(input, p)).collect();
         let mut hits = Vec::new();
         for (n, row) in self.rows.iter().enumerate() {
             if n % 64 == 63 && started.elapsed() > MAX_EVAL_TIME {
@@ -631,9 +627,7 @@ mod tests {
         assert!(Table::compile(&with(json!({ "hitPolicy": "priority" }))).is_err());
         assert!(Table::compile(&with(json!({ "hitPolicy": "collect" }))).is_ok());
         assert!(Table::compile(&with(json!({ "rules": [{ "x": "1", "y": "x + 1" }] }))).is_err());
-        assert!(
-            Table::compile(&with(json!({ "rules": [{ "x": "abc def", "y": "1" }] }))).is_err()
-        );
+        assert!(Table::compile(&with(json!({ "rules": [{ "x": "abc def", "y": "1" }] }))).is_err());
         assert!(Table::compile(&with(json!({ "rules": [{ "x": "[1..", "y": "1" }] }))).is_err());
         assert!(Table::compile(&with(json!({ "rules": [{ "x": "< ", "y": "1" }] }))).is_err());
         assert!(
@@ -664,7 +658,12 @@ mod tests {
     #[test]
     fn the_templates_table() {
         let text = include_str!("../../../plugins/_template/assets/summary-status.json");
-        for (open, status) in [(0, "ok"), (1, "attention"), (20, "attention"), (21, "urgent")] {
+        for (open, status) in [
+            (0, "ok"),
+            (1, "attention"),
+            (20, "attention"),
+            (21, "urgent"),
+        ] {
             let out = evaluate(text, &json!({ "open": open }).to_string()).unwrap();
             let out: Value = serde_json::from_str(&out).unwrap();
             assert_eq!(out, json!({ "status": status }), "open={open}");

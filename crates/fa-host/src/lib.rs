@@ -27,6 +27,7 @@ mod runtime;
 pub mod scenario;
 mod services;
 mod state;
+mod tables;
 
 pub use call::{CallContext, CallError, PluginErrorKind, Viewer};
 pub use registry::{

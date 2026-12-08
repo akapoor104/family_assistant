@@ -4,8 +4,8 @@
 //! `denied`). `store`, `log`, `bus`, `files`, and (when attached) `tasks` and
 //! `notify` work, `decide` goes to the gateway when the observer has one, and
 //! `peer` asks the observer (the server decides consent);
-//! `web` and `decide.rules` answer `unavailable` until
-//! the packages that build them land (CLAUDE.md rule 7: plugins must cope).
+//! `web` answers `unavailable` until the package that builds it lands;
+//! `decide.rules` reads the plugin version's own decision tables.
 
 use fa_contract::{DecideKind, Service};
 use fa_core::{DataClass, EventId, FileId, PluginId, Topic};
@@ -455,11 +455,32 @@ fn check_classify(question: &str, options: &[String], state: &str) -> Result<(),
     Ok(())
 }
 
+/// A rules failure as the plugin sees it.
+fn rules_error(e: fa_gateway::RulesError) -> WitError {
+    use fa_gateway::RulesError;
+    match e {
+        RulesError::Unavailable => unavailable("decide.rules"),
+        RulesError::Invalid(reason) => WitError::Invalid(reason),
+        RulesError::TooLarge(what) => WitError::Invalid(format!("{what} is too large")),
+        RulesError::TooSlow => WitError::Failed("the table took too long".into()),
+    }
+}
+
 impl decide::Host for State {
-    async fn rules(&mut self, _table: String, _input: String) -> Result<String, WitError> {
+    async fn rules(&mut self, table: String, input: String) -> Result<String, WitError> {
         self.require_decide(DecideKind::Rules, "rules")?;
-        // Decision tables arrive with WP-4.4.
-        Err(unavailable("decide.rules"))
+        // Rules are pure and free, so the host evaluates them itself instead
+        // of going through the gateway: they also work in the scenario runner
+        // and `fa-cli plugin test`, which have no gateway (DECISIONS 374).
+        let input = fa_gateway::rules::parse_input(&input).map_err(rules_error)?;
+        let answer = self
+            .env
+            .tables
+            .get(&table)
+            .and_then(|t| t.evaluate(&input))
+            .map_err(rules_error)?;
+        serde_json::to_string(&answer)
+            .map_err(|_| WitError::Failed("could not encode the answer".into()))
     }
     async fn classify(
         &mut self,
