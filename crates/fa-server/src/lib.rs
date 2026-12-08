@@ -23,11 +23,13 @@
 //! (`/api/admin/system`, `/api/admin/dead-letters`, plugin resume).
 //! WP-2.6 adds notifications ([`notify`], `/api/notifications/*`).
 //! WP-2.5 adds tasks (`tasks_api`). WP-3.3 adds the Google Calendar and Tasks
-//! connection ([`google`], `/api/google/*`).
+//! connection ([`google`], `/api/google/*`). WP-4.3 adds the AI budget
+//! ([`budget_api`], `/api/admin/ai/budget`).
 
 mod api;
 mod auth;
 pub mod bootstrap;
+pub mod budget_api;
 pub mod bus;
 mod clock;
 pub mod config;

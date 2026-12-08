@@ -43,6 +43,10 @@ services:
       FA_CLOUD_MODEL: ${FA_CLOUD_MODEL:-}
       FA_CLOUD_API_KEY: ${FA_CLOUD_API_KEY:-}
       FA_CLOUD_URL: ${FA_CLOUD_URL:-}
+      # Budget for steps 3 and 4 (WP-4.3).
+      FA_AI_BUDGET_USD: ${FA_AI_BUDGET_USD:-}
+      FA_AI_RESEARCH_USD: ${FA_AI_RESEARCH_USD:-}
+      FA_AI_PRICING_FILE: ${FA_AI_PRICING_FILE:-}
       # The System screen reads the last backup from here (read-only mount).
       FA_BACKUP_DIR: /backups
       # Set by Cloudflare on every request through the tunnel.

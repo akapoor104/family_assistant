@@ -251,6 +251,7 @@ fn local_only(url: &str) -> GatewayConfig {
         }),
         jev: None,
         cloud: None,
+        ..GatewayConfig::default()
     }
 }
 
@@ -311,6 +312,7 @@ async fn an_unconfigured_ladder_still_gives_the_plugin_a_result() {
         local: None,
         jev: None,
         cloud: None,
+        ..GatewayConfig::default()
     })
     .await;
     assert_eq!(env.act("classify").await, "error=unavailable");

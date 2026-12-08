@@ -29,6 +29,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(crate::files_api::routes())
         .merge(crate::google::routes())
         .merge(crate::system_api::routes())
+        .merge(crate::budget_api::routes())
         .merge(crate::notify_api::routes())
         .merge(crate::people::routes())
         .merge(crate::devices_api::routes())
