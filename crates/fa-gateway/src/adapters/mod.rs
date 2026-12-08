@@ -41,7 +41,11 @@ impl std::fmt::Debug for Secret {
 
 /// `base` and `path` joined with exactly one slash.
 pub(crate) fn join(base: &str, path: &str) -> String {
-    format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
+    format!(
+        "{}/{}",
+        base.trim_end_matches('/'),
+        path.trim_start_matches('/')
+    )
 }
 
 /// Sends a request and reads the JSON answer, mapping failures to

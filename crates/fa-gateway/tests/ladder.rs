@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use fa_core::{DataClass, PluginId};
 use fa_gateway::{
-    BoxFuture, ChatRequest, ChatResponse, ChoiceRequest, ChoiceResponse, Gateway, GenerateOptions,
-    Guard, Budget, Ladder, NoAnswer, Provider, ProviderError, Providers, Tuning, Usage,
+    BoxFuture, Budget, ChatRequest, ChatResponse, ChoiceRequest, ChoiceResponse, Gateway,
+    GenerateOptions, Guard, Ladder, NoAnswer, Provider, ProviderError, Providers, Tuning, Usage,
 };
 
 /// Answers with `reply` (or fails when `reply` is `None`) and counts calls.
@@ -39,7 +39,10 @@ impl Provider for Scripted {
     fn model(&self) -> &str {
         "scripted"
     }
-    fn chat<'a>(&'a self, r: &'a ChatRequest) -> BoxFuture<'a, Result<ChatResponse, ProviderError>> {
+    fn chat<'a>(
+        &'a self,
+        r: &'a ChatRequest,
+    ) -> BoxFuture<'a, Result<ChatResponse, ProviderError>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         *self.last_user.lock().unwrap() = r.user.clone();
         let out = match &self.reply {
@@ -52,7 +55,10 @@ impl Provider for Scripted {
         };
         Box::pin(std::future::ready(out))
     }
-    fn choose<'a>(&'a self, r: &'a ChoiceRequest) -> BoxFuture<'a, Result<ChoiceResponse, ProviderError>> {
+    fn choose<'a>(
+        &'a self,
+        r: &'a ChoiceRequest,
+    ) -> BoxFuture<'a, Result<ChoiceResponse, ProviderError>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let out = match &self.reply {
             Some(choice) => Ok(ChoiceResponse {
@@ -108,9 +114,7 @@ async fn nothing_configured_is_unavailable() {
         .classify(&plugin(), "q", &options(), "{}", DataClass::Public)
         .await;
     assert_eq!(c.unwrap_err(), NoAnswer::Unavailable);
-    let g = l
-        .generate(&plugin(), "p", DataClass::Public, HIGH)
-        .await;
+    let g = l.generate(&plugin(), "p", DataClass::Public, HIGH).await;
     assert_eq!(g.unwrap_err(), NoAnswer::Unavailable);
     let s = l.status();
     assert!(!s.local.configured && !s.jev.configured && !s.cloud.configured);
@@ -178,7 +182,9 @@ async fn generate_standard_uses_only_the_local_model() {
 
     // Standard with no local model does not escalate to the cloud.
     let l = ladder(None, None, Some(&cloud));
-    let got = l.generate(&plugin(), "p", DataClass::Public, STANDARD).await;
+    let got = l
+        .generate(&plugin(), "p", DataClass::Public, STANDARD)
+        .await;
     assert_eq!(got.unwrap_err(), NoAnswer::Unavailable);
     assert_eq!(cloud.calls(), 0);
 }
@@ -241,7 +247,10 @@ async fn the_gateway_classify_has_a_deadline() {
         fn model(&self) -> &str {
             "slow"
         }
-        fn chat<'a>(&'a self, _: &'a ChatRequest) -> BoxFuture<'a, Result<ChatResponse, ProviderError>> {
+        fn chat<'a>(
+            &'a self,
+            _: &'a ChatRequest,
+        ) -> BoxFuture<'a, Result<ChatResponse, ProviderError>> {
             Box::pin(async {
                 tokio::time::sleep(std::time::Duration::from_secs(30)).await;
                 Err(ProviderError::Network)

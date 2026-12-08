@@ -430,7 +430,9 @@ fn check_classify(question: &str, options: &[String], state: &str) -> Result<(),
         ));
     }
     if options.is_empty() || options.len() > MAX_OPTIONS {
-        return Err(WitError::Invalid("options must list 1 to 50 choices".into()));
+        return Err(WitError::Invalid(
+            "options must list 1 to 50 choices".into(),
+        ));
     }
     for (i, option) in options.iter().enumerate() {
         if option.trim().is_empty() || option.chars().count() > MAX_OPTION_CHARS {
@@ -443,7 +445,9 @@ fn check_classify(question: &str, options: &[String], state: &str) -> Result<(),
         }
     }
     if state.chars().count() > MAX_TEXT_CHARS {
-        return Err(WitError::Invalid("state is longer than 20000 characters".into()));
+        return Err(WitError::Invalid(
+            "state is longer than 20000 characters".into(),
+        ));
     }
     if serde_json::from_str::<Value>(state).is_err() {
         return Err(WitError::Invalid("state is not valid JSON".into()));

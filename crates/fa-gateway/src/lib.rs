@@ -38,7 +38,7 @@ pub use adapters::{Anthropic, Gemini, Jev, OpenAiCompatible, Secret};
 pub use budget::{Budget, CallKind, Refusal, Step};
 pub use jobs::{Delivery, Outcome, ResultSink};
 pub use ladder::{
-    Generated, GenerateOptions, Ladder, LastCall, NoAnswer, Providers, Skipped, Status, StepStatus,
+    GenerateOptions, Generated, Ladder, LastCall, NoAnswer, Providers, Skipped, Status, StepStatus,
 };
 pub use options::{DecideOptions, MAX_TAG, MAX_WORDS, Quality};
 pub use privacy::{Guard, Restore};
@@ -217,38 +217,44 @@ impl Gateway {
                 &e.model,
             ))
         });
-        let jev = config.jev.as_ref().and_then(|e| -> Option<Arc<dyn Provider>> {
-            Some(Arc::new(Jev::new(
-                http.clone(),
-                &e.url,
-                e.api_key.clone()?,
-                &e.model,
-            )))
-        });
-        let cloud = config.cloud.as_ref().and_then(|c| -> Option<Arc<dyn Provider>> {
-            let e = &c.endpoint;
-            Some(match c.kind {
-                CloudKind::Anthropic => Arc::new(Anthropic::new(
+        let jev = config
+            .jev
+            .as_ref()
+            .and_then(|e| -> Option<Arc<dyn Provider>> {
+                Some(Arc::new(Jev::new(
                     http.clone(),
                     &e.url,
                     e.api_key.clone()?,
                     &e.model,
-                )),
-                CloudKind::Gemini => Arc::new(Gemini::new(
-                    http.clone(),
-                    &e.url,
-                    e.api_key.clone()?,
-                    &e.model,
-                )),
-                CloudKind::OpenAi => Arc::new(OpenAiCompatible::new(
-                    http.clone(),
-                    "openai",
-                    &e.url,
-                    e.api_key.clone(),
-                    &e.model,
-                )),
-            })
-        });
+                )))
+            });
+        let cloud = config
+            .cloud
+            .as_ref()
+            .and_then(|c| -> Option<Arc<dyn Provider>> {
+                let e = &c.endpoint;
+                Some(match c.kind {
+                    CloudKind::Anthropic => Arc::new(Anthropic::new(
+                        http.clone(),
+                        &e.url,
+                        e.api_key.clone()?,
+                        &e.model,
+                    )),
+                    CloudKind::Gemini => Arc::new(Gemini::new(
+                        http.clone(),
+                        &e.url,
+                        e.api_key.clone()?,
+                        &e.model,
+                    )),
+                    CloudKind::OpenAi => Arc::new(OpenAiCompatible::new(
+                        http.clone(),
+                        "openai",
+                        &e.url,
+                        e.api_key.clone(),
+                        &e.model,
+                    )),
+                })
+            });
         Ok(Self::with_providers(
             store,
             clock,
@@ -328,8 +334,8 @@ impl Gateway {
         }
         let now = (self.inner.clock)();
         let id = jobs::new_request_id(now)?;
-        let opts = serde_json::to_value(&request.options)
-            .map_err(|_| GatewayError::Invalid("options"))?;
+        let opts =
+            serde_json::to_value(&request.options).map_err(|_| GatewayError::Invalid("options"))?;
         self.inner
             .store
             .decide_jobs()

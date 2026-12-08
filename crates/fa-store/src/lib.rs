@@ -341,6 +341,7 @@ mod tests {
                 "audit",
                 "consent",
                 "dead_letters",
+                "decide_jobs",
                 "delegations",
                 "delivery_failures",
                 "devices",

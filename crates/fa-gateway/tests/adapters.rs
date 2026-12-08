@@ -47,7 +47,10 @@ async fn openai_compatible_local_without_a_key() {
     assert_eq!(seen.body["model"], "llama3.2");
     assert_eq!(seen.body["max_tokens"], 200);
     assert_eq!(seen.body["messages"][0]["role"], "system");
-    assert_eq!(seen.body["messages"][1]["content"], "Gift ideas for a map lover");
+    assert_eq!(
+        seen.body["messages"][1]["content"],
+        "Gift ideas for a map lover"
+    );
 }
 
 #[tokio::test]
@@ -66,7 +69,10 @@ async fn openai_compatible_hosted_sends_the_key_and_refuses_search() {
         "gpt-x",
     );
     hosted.chat(&chat(false)).await.unwrap();
-    assert_eq!(fake.requests()[0].headers["authorization"], "Bearer sk-test");
+    assert_eq!(
+        fake.requests()[0].headers["authorization"],
+        "Bearer sk-test"
+    );
     assert_eq!(
         hosted.chat(&chat(true)).await.unwrap_err(),
         ProviderError::Unsupported
@@ -90,7 +96,12 @@ async fn openai_compatible_hosted_sends_the_key_and_refuses_search() {
 #[tokio::test]
 async fn anthropic_text_without_search_sends_no_tool() {
     let fake = serve(vec![(200, fixture("anthropic_text.json"))]).await;
-    let a = Anthropic::new(client(), &fake.url, Secret::new("ak-test"), "claude-haiku-5-5");
+    let a = Anthropic::new(
+        client(),
+        &fake.url,
+        Secret::new("ak-test"),
+        "claude-haiku-5-5",
+    );
     let answer = a.chat(&chat(false)).await.unwrap();
     assert_eq!(answer.text, "Here is a short answer.");
     assert_eq!(answer.usage.input_tokens, 30);
@@ -163,8 +174,14 @@ async fn anthropic_errors_map_to_typed_errors() {
     ])
     .await;
     let a = Anthropic::new(client(), &fake.url, Secret::new("k"), "m");
-    assert_eq!(a.chat(&chat(false)).await.unwrap_err(), ProviderError::RateLimited);
-    assert_eq!(a.chat(&chat(false)).await.unwrap_err(), ProviderError::Overloaded);
+    assert_eq!(
+        a.chat(&chat(false)).await.unwrap_err(),
+        ProviderError::RateLimited
+    );
+    assert_eq!(
+        a.chat(&chat(false)).await.unwrap_err(),
+        ProviderError::Overloaded
+    );
     assert!(matches!(
         a.chat(&chat(false)).await.unwrap_err(),
         ProviderError::BadResponse(_)
@@ -173,7 +190,10 @@ async fn anthropic_errors_map_to_typed_errors() {
         a.chat(&chat(false)).await.unwrap_err(),
         ProviderError::BadResponse(_)
     ));
-    assert_eq!(a.choose(&choice()).await.unwrap_err(), ProviderError::Unsupported);
+    assert_eq!(
+        a.choose(&choice()).await.unwrap_err(),
+        ProviderError::Unsupported
+    );
 }
 
 #[tokio::test]
@@ -189,12 +209,18 @@ async fn gemini_generate_content() {
     assert_eq!(seen.path, "/v1beta/models/gemini-x:generateContent");
     assert_eq!(seen.headers["x-goog-api-key"], "gk");
     assert_eq!(seen.body["generationConfig"]["maxOutputTokens"], 200);
-    assert_eq!(seen.body["systemInstruction"]["parts"][0]["text"], "Be brief.");
+    assert_eq!(
+        seen.body["systemInstruction"]["parts"][0]["text"],
+        "Be brief."
+    );
     assert_eq!(
         seen.body["contents"][0]["parts"][0]["text"],
         "Gift ideas for a map lover"
     );
-    assert_eq!(g.chat(&chat(true)).await.unwrap_err(), ProviderError::Unsupported);
+    assert_eq!(
+        g.chat(&chat(true)).await.unwrap_err(),
+        ProviderError::Unsupported
+    );
 }
 
 #[tokio::test]
@@ -227,12 +253,21 @@ async fn jev_choice_question() {
         jev.choose(&choice()).await.unwrap_err(),
         ProviderError::BadResponse(_)
     ));
-    assert_eq!(jev.choose(&choice()).await.unwrap_err(), ProviderError::Status(422));
+    assert_eq!(
+        jev.choose(&choice()).await.unwrap_err(),
+        ProviderError::Status(422)
+    );
     // No free text, and no choice without options.
-    assert_eq!(jev.chat(&chat(false)).await.unwrap_err(), ProviderError::Unsupported);
+    assert_eq!(
+        jev.chat(&chat(false)).await.unwrap_err(),
+        ProviderError::Unsupported
+    );
     let none = ChoiceRequest {
         options: vec![],
         ..choice()
     };
-    assert_eq!(jev.choose(&none).await.unwrap_err(), ProviderError::Unsupported);
+    assert_eq!(
+        jev.choose(&none).await.unwrap_err(),
+        ProviderError::Unsupported
+    );
 }

@@ -389,10 +389,9 @@ fn gateway_from(
                 }
             };
             let (default_url, default_model) = match kind {
-                CloudKind::Anthropic => (
-                    fa_gateway::ANTHROPIC_URL,
-                    Some(fa_gateway::ANTHROPIC_MODEL),
-                ),
+                CloudKind::Anthropic => {
+                    (fa_gateway::ANTHROPIC_URL, Some(fa_gateway::ANTHROPIC_MODEL))
+                }
                 CloudKind::OpenAi => (fa_gateway::OPENAI_URL, None),
                 CloudKind::Gemini => (fa_gateway::GEMINI_URL, None),
             };
@@ -557,16 +556,36 @@ mod tests {
         let local = with(&ollama).unwrap().gateway.local.unwrap();
         assert_eq!(local.model, "llama3.2");
         assert!(with(&ollama[..1]).is_err() && with(&ollama[1..]).is_err());
-        assert!(with(&[("FA_LOCAL_MODEL_URL", "ftp://x/v1"), ("FA_LOCAL_MODEL", "m")]).is_err());
+        assert!(
+            with(&[
+                ("FA_LOCAL_MODEL_URL", "ftp://x/v1"),
+                ("FA_LOCAL_MODEL", "m")
+            ])
+            .is_err()
+        );
 
         // Jev defaults.
-        let jev = with(&[("FA_JEV_API_KEY", "jk")]).unwrap().gateway.jev.unwrap();
+        let jev = with(&[("FA_JEV_API_KEY", "jk")])
+            .unwrap()
+            .gateway
+            .jev
+            .unwrap();
         assert_eq!(jev.model, "jev-latest");
         assert!(jev.url.starts_with("https://api.typesafe.ai"));
-        assert!(with(&[("FA_JEV_API_KEY", "jk"), ("FA_JEV_URL", "http://example.org")]).is_err());
+        assert!(
+            with(&[
+                ("FA_JEV_API_KEY", "jk"),
+                ("FA_JEV_URL", "http://example.org")
+            ])
+            .is_err()
+        );
 
         // The cloud defaults to Anthropic's cheapest model.
-        let cloud = with(&[("FA_CLOUD_API_KEY", "ck")]).unwrap().gateway.cloud.unwrap();
+        let cloud = with(&[("FA_CLOUD_API_KEY", "ck")])
+            .unwrap()
+            .gateway
+            .cloud
+            .unwrap();
         assert_eq!(cloud.kind, fa_gateway::CloudKind::Anthropic);
         assert_eq!(cloud.endpoint.model, "claude-haiku-5-5");
         // Other providers need a model; settings without a key are an error.
@@ -580,14 +599,20 @@ mod tests {
             ("FA_CLOUD_MODEL", "gemini-x"),
         ])
         .unwrap();
-        assert_eq!(gemini.gateway.cloud.unwrap().kind, fa_gateway::CloudKind::Gemini);
+        assert_eq!(
+            gemini.gateway.cloud.unwrap().kind,
+            fa_gateway::CloudKind::Gemini
+        );
         assert!(matches!(
             with(&[("FA_CLOUD_MODEL", "m")]),
             Err(ConfigError::Missing("FA_CLOUD_API_KEY"))
         ));
         assert!(with(&[("FA_CLOUD_API_KEY", "ck"), ("FA_CLOUD_PROVIDER", "grok")]).is_err());
         // Keys never print.
-        assert!(!format!("{:?}", with(&[("FA_JEV_API_KEY", "jk-secret")]).unwrap()).contains("jk-secret"));
+        assert!(
+            !format!("{:?}", with(&[("FA_JEV_API_KEY", "jk-secret")]).unwrap())
+                .contains("jk-secret")
+        );
     }
 
     #[test]

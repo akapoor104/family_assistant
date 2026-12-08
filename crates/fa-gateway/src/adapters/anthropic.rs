@@ -91,8 +91,7 @@ fn read_content(content: &[Value], text: &mut String, sources: &mut Vec<Source>)
                     .into_iter()
                     .flatten()
                 {
-                    if c.get("type").and_then(Value::as_str) == Some("web_search_result_location")
-                    {
+                    if c.get("type").and_then(Value::as_str) == Some("web_search_result_location") {
                         add_source(
                             sources,
                             c.get("url").and_then(Value::as_str),

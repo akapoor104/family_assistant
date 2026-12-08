@@ -21,9 +21,7 @@ use fa_core::{DataClass, PluginId, Timestamp};
 use crate::Clock;
 use crate::budget::{Budget, CallKind, Step};
 use crate::privacy::Guard;
-use crate::provider::{
-    ChatRequest, ChatResponse, ChoiceRequest, Provider, ProviderError, Source,
-};
+use crate::provider::{ChatRequest, ChatResponse, ChoiceRequest, Provider, ProviderError, Source};
 
 /// Longest answer the ladder asks for when the plugin gives no `max_words`.
 const DEFAULT_MAX_TOKENS: u32 = 1024;

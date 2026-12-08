@@ -31,7 +31,13 @@ fn plugin_wasm() -> &'static Path {
         let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fa-server-decide");
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
         let status = Command::new(cargo)
-            .args(["build", "--release", "--locked", "--target", "wasm32-wasip2"])
+            .args([
+                "build",
+                "--release",
+                "--locked",
+                "--target",
+                "wasm32-wasip2",
+            ])
             .arg("--manifest-path")
             .arg(fixture_dir().join("Cargo.toml"))
             .arg("--target-dir")
@@ -66,12 +72,7 @@ async fn fake_model(
                 .to_string(),
             };
             log.lock().unwrap().push(body);
-            (
-                StatusCode::OK,
-                [("content-type", "application/json")],
-                text,
-            )
-                .into_response()
+            (StatusCode::OK, [("content-type", "application/json")], text).into_response()
         }
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -109,7 +110,11 @@ async fn setup(config: GatewayConfig) -> Env {
     let data = tempfile::tempdir().unwrap();
     let dir = data.path().join("plugins/decider/0.1.0");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::copy(fixture_dir().join("manifest.toml"), dir.join("manifest.toml")).unwrap();
+    std::fs::copy(
+        fixture_dir().join("manifest.toml"),
+        dir.join("manifest.toml"),
+    )
+    .unwrap();
     std::fs::copy(plugin_wasm(), dir.join("plugin.wasm")).unwrap();
 
     let store = Store::open_in_memory(&MasterKey::from_bytes([6; 32]))
@@ -168,7 +173,7 @@ async fn setup(config: GatewayConfig) -> Env {
     plugins.attach_bus(bus.clone());
     let workers = vec![
         bus.spawn(),
-        gateway.spawn_worker(fa_server::decide::BusSink::new(bus, clock)),
+        gateway.spawn_worker(fa_server::decide::BusSink::sink(bus, clock)),
     ];
     Env {
         store,
@@ -265,14 +270,22 @@ async fn generate_arrives_as_decide_result_with_text_and_the_stored_event_has_no
     assert_eq!(delivered["class"], "personal");
 
     // The model saw the prompt; the stored event did not get the text.
-    assert!(seen.lock().unwrap()[0]["messages"][1]["content"]
-        .as_str()
-        .unwrap()
-        .contains("Gift ideas for Sam"));
+    assert!(
+        seen.lock().unwrap()[0]["messages"][1]["content"]
+            .as_str()
+            .unwrap()
+            .contains("Gift ideas for Sam")
+    );
     let stored = env.stored_event_payload(&request).await;
-    assert!(!stored.contains("framed map") && !stored.contains("text"), "{stored}");
+    assert!(
+        !stored.contains("framed map") && !stored.contains("text"),
+        "{stored}"
+    );
     let stored: Value = serde_json::from_str(&stored).unwrap();
-    assert_eq!(stored, json!({"request": request, "tag": "gifts", "ok": true}));
+    assert_eq!(
+        stored,
+        json!({"request": request, "tag": "gifts", "ok": true})
+    );
 
     // The System screen's view of the local model.
     let status = env.gateway.status();
@@ -313,7 +326,8 @@ async fn an_unconfigured_ladder_still_gives_the_plugin_a_result() {
 async fn high_quality_goes_to_the_cloud_for_public_text_only() {
     let (local_url, local_seen) = fake_model(local_reply, None).await;
     let anthropic = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../fa-gateway/tests/fixtures/anthropic_text.json"),
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../fa-gateway/tests/fixtures/anthropic_text.json"),
     )
     .unwrap();
     let (cloud_url, cloud_seen) = fake_model(local_reply, Some(anthropic)).await;

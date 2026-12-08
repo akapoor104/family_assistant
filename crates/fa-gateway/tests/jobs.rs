@@ -43,7 +43,10 @@ impl Provider for Hang {
     fn model(&self) -> &str {
         "hang"
     }
-    fn chat<'a>(&'a self, _: &'a ChatRequest) -> BoxFuture<'a, Result<ChatResponse, ProviderError>> {
+    fn chat<'a>(
+        &'a self,
+        _: &'a ChatRequest,
+    ) -> BoxFuture<'a, Result<ChatResponse, ProviderError>> {
         Box::pin(async {
             tokio::time::sleep(Duration::from_secs(60)).await;
             Err(ProviderError::Network)
@@ -128,7 +131,12 @@ async fn drain(g: &Gateway, sink: &Sink) {
     }
 }
 
-type Sealing = (Option<String>, Option<Vec<u8>>, Option<String>, Option<Vec<u8>>);
+type Sealing = (
+    Option<String>,
+    Option<Vec<u8>>,
+    Option<String>,
+    Option<Vec<u8>>,
+);
 
 async fn raw(env: &Env, id: &RequestId) -> Sealing {
     sqlx::query_as(
@@ -191,7 +199,10 @@ async fn a_public_job_is_stored_plain_and_event_class_is_public() {
         .await
         .unwrap();
     drain(&g, &sink).await;
-    assert_eq!(sink.seen.lock().unwrap()[0].event_class(), DataClass::Public);
+    assert_eq!(
+        sink.seen.lock().unwrap()[0].event_class(),
+        DataClass::Public
+    );
     let (prompt, _, result, result_sealed) = raw(&env, &id).await;
     assert_eq!(prompt.as_deref(), Some("ideas for Sam"));
     assert!(result.is_some() && result_sealed.is_none());
@@ -207,7 +218,10 @@ async fn a_sensitive_job_event_is_personal_and_sealed() {
         .await
         .unwrap();
     drain(&g, &sink).await;
-    assert_eq!(sink.seen.lock().unwrap()[0].event_class(), DataClass::Personal);
+    assert_eq!(
+        sink.seen.lock().unwrap()[0].event_class(),
+        DataClass::Personal
+    );
     assert!(raw(&env, &id).await.3.is_some());
 }
 
@@ -293,7 +307,10 @@ async fn a_finished_job_is_handed_over_again_until_the_sink_takes_it() {
         .unwrap();
     drain(&g, &sink).await;
     assert!(sink.seen.lock().unwrap().is_empty());
-    assert_eq!(env.store.decide_jobs().undelivered(10).await.unwrap().len(), 1);
+    assert_eq!(
+        env.store.decide_jobs().undelivered(10).await.unwrap().len(),
+        1
+    );
 
     // A new process, the bus is back.
     *sink.fail.lock().unwrap() = false;
@@ -302,7 +319,14 @@ async fn a_finished_job_is_handed_over_again_until_the_sink_takes_it() {
     let seen = sink.seen.lock().unwrap().clone();
     assert_eq!(seen.len(), 1);
     assert!(seen[0].ok);
-    assert!(env.store.decide_jobs().undelivered(10).await.unwrap().is_empty());
+    assert!(
+        env.store
+            .decide_jobs()
+            .undelivered(10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     // Not handed over a third time.
     drain(&after, &sink).await;
     assert_eq!(sink.seen.lock().unwrap().len(), 1);
@@ -321,7 +345,10 @@ async fn a_slow_model_times_out_as_failed() {
         .await
         .unwrap();
     drain(&g, &sink).await;
-    assert_eq!(sink.seen.lock().unwrap()[0].reason.as_deref(), Some("failed"));
+    assert_eq!(
+        sink.seen.lock().unwrap()[0].reason.as_deref(),
+        Some("failed")
+    );
 }
 
 #[tokio::test]

@@ -31,11 +31,7 @@ const MAX_TITLE_CHARS: usize = 200;
 
 /// Builds the gateway over `store`. Steps without settings are off; with
 /// none on, every request still completes, as `unavailable`.
-pub fn build(
-    store: Store,
-    config: &GatewayConfig,
-    clock: Clock,
-) -> Result<Gateway, GatewayError> {
+pub fn build(store: Store, config: &GatewayConfig, clock: Clock) -> Result<Gateway, GatewayError> {
     Gateway::new(store, clock, config, Tuning::default())
 }
 
@@ -49,7 +45,7 @@ pub struct BusSink {
 impl BusSink {
     /// A sink publishing on `bus`.
     #[must_use]
-    pub fn new(bus: Bus, clock: Clock) -> Arc<dyn ResultSink> {
+    pub fn sink(bus: Bus, clock: Clock) -> Arc<dyn ResultSink> {
         Arc::new(Self { bus, clock })
     }
 }

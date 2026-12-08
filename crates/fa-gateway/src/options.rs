@@ -70,9 +70,12 @@ mod tests {
     #[test]
     fn parses_the_schema_and_refuses_the_rest() {
         assert_eq!(DecideOptions::parse("").unwrap(), DecideOptions::default());
-        assert_eq!(DecideOptions::parse("{}").unwrap(), DecideOptions::default());
-        let o = DecideOptions::parse(r#"{"tag":"gift:b_42","quality":"high","max_words":50}"#)
-            .unwrap();
+        assert_eq!(
+            DecideOptions::parse("{}").unwrap(),
+            DecideOptions::default()
+        );
+        let o =
+            DecideOptions::parse(r#"{"tag":"gift:b_42","quality":"high","max_words":50}"#).unwrap();
         assert_eq!(o.quality, Quality::High);
         assert_eq!(o.max_words, Some(50));
         for bad in [

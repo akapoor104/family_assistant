@@ -108,7 +108,8 @@ async fn main() -> anyhow::Result<()> {
     );
     plugins.attach_bus(bus.clone());
     let bus_worker = bus.spawn();
-    let gateway_worker = gateway.spawn_worker(fa_server::decide::BusSink::new(bus.clone(), clock.clone()));
+    let gateway_worker =
+        gateway.spawn_worker(fa_server::decide::BusSink::sink(bus.clone(), clock.clone()));
 
     // Notifications: the inbox, email and web push. The worker sends what
     // preferences ask for; sensitive items go out under a generic title.
