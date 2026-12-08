@@ -1,0 +1,23 @@
+[package]
+name = "fa-plugin-career-skill-coach"
+description = "Career and skill coach plugin: adult and child paths, weekly practice tasks, streaks and milestones."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# The export glue needs `unsafe`, so it is denied rather than forbidden.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[dependencies]
+fa-plugin-sdk = { version = "0.1.0", path = "../../crates/fa-plugin-sdk" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.155"

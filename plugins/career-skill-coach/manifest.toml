@@ -1,0 +1,62 @@
+# Career and skill coach: an adult path and a child path (docs/PLUGIN_SDK.md section 2).
+id          = "career-skill-coach"
+contract    = "0.1"
+name        = "Career and Skills"
+version     = "0.1.0"
+family      = "growth"
+archetypes  = ["coach", "advisor"]
+# A parent keeps a career and skills plan and a child keeps a skills path,
+# so the audience is everyone; the plugin shows each only their own path
+# (DECISIONS 581).
+audience    = "everyone"
+# Each member keeps their own plans, streaks and milestones.
+scope       = "member"
+description = "Turns a skill or career goal into a plan with small weekly practice, streaks and milestones. For a child, a skills path with simple words and, if a guardian wants, a check on each practice."
+
+# The minimum this plugin needs:
+#   store   its plans, interview drafts and practice log
+#   tasks   one weekly practice task per plan item (the child's can name a
+#           guardian as approver), read back to count streaks
+#   bus     goal.milestone.reached
+#   decide  research (learning paths, public, asynchronous, with sources) and
+#           generate (one line of encouragement, local model, adult path only)
+#   log     warnings
+# It does not use notify (task reminders already notify), web, files or peer.
+# Everything it stores is personal; nothing is sensitive.
+[permissions]
+services       = ["store", "tasks", "bus", "decide", "log"]
+data_class_max = "personal"
+decide         = ["research", "generate"]
+
+[events]
+publishes  = ["goal.milestone.reached"]
+# decide.result is how an asynchronous answer arrives (DECISIONS 317).
+subscribes = ["schedule.career-skill-coach.daily", "decide.result"]
+
+# Counts streaks and reaches streak milestones once a day, early.
+[[schedules]]
+name  = "daily"
+every = "1d"
+at    = "07:00"
+
+[[intents]]
+examples = ["practised piano 20 minutes", "finished the typing lesson", "did my coding practice", "studied for an hour"]
+keywords = ["practised", "practiced", "practice", "lesson"]
+
+[[views]]
+id    = "home"
+title = "Career and skills"
+
+[[views]]
+id    = "interview"
+title = "Skill plan interview"
+
+[[views]]
+id    = "plan"
+title = "Skill plan"
+
+# What Summary-level sharing may show: a status, the weeks of practice in a
+# row and the built-in wording of the next milestone. Never a skill, a
+# target, a role or a number of minutes.
+[summary]
+safe_fields = ["status", "streak_weeks", "next_milestone_label"]

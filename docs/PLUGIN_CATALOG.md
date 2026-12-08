@@ -74,9 +74,9 @@ Wave 1 is the agreed first set: one plugin per family. Waves 2 and 3 are suggest
 - **Sharing default:** private; grandparents are offered Summary to parents.
 
 ### `career-skill-coach` (Growth & Education)
-- **For:** parents (career and skills), child (skills only, Kid mode). **Scope:** member. **Data class:** personal. The child's practice tasks can name a guardian as approver.
-- **Does:** an interview captures current role, strengths, interests and a target; produces a skill plan with small weekly practice tasks and milestones; tracks streaks. For the child: age-suitable skills (typing, coding, an instrument, a sport) with guardian-visible progress.
-- **AI use:** public research for learning paths and resources; local model for feedback wording.
+- **For:** parents (career and skills), child (skills only, Kid mode). **Scope:** member. **Data class:** personal. Audience `everyone`; the child sees only the skills path (DECISIONS 581). The child's practice tasks can name a guardian as approver, which the guardian turns on from the child's page (DECISIONS 589).
+- **Does:** an interview captures current role, strengths, interests and a target; produces a skill plan with small weekly practice tasks and milestones; tracks weeks of practice in a row by reading `tasks.list` and publishes `goal.milestone.reached` under a generic title (DECISIONS 588, 590). Starter plans for ten skills are built in and are suggestions. For the child: age-suitable skills (typing, coding, an instrument, a sport) with guardian-visible progress.
+- **AI use:** public research for learning paths and resources; local model for feedback wording. Research questions are built from the skill, level and an age band only, never a name or typed text; the plugin works with `decide` unavailable.
 
 ### `retirement-tax-planner` (Money)
 - **For:** adults only. **Scope:** household (each household has its own plan). **Data class:** sensitive.
