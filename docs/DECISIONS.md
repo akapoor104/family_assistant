@@ -453,6 +453,15 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 299 | `deploy/fa-cli.sh` runs with no network except when the command talks to Drive: `drive ...`, `restore --drive`, `--drive`, or `FA_BACKUP_DRIVE=true` for `backup`; those get the default bridge network and the Google client id and secret from `deploy/.env` (passed by name, not on a command line). `FA_BACKUP_DRIVE=false` is added to `.env.example`. README section 9 gains the admin steps, including enabling the Google Drive API in the Cloud project | Keeps DECISIONS 66's isolation for everything else |
 | 300 | Web: a "Backup to Google Drive" card on the System screen (`DriveBackup.svelte`), admins only, with Connect, Connect again and Turn off, the last successful copy and the failure in words; the Backup card also says when the last Drive copy happened or failed. It tells the admin that `FA_BACKUP_DRIVE=true` is also needed. Not done: progress display, a "back up now" button, choosing the folder, trashing instead of deleting, and a check that the Drive API is enabled | Smaller change; the System screen is where the backup already is |
 
+## Added 2026-12-07, during the M3 review
+
+| # | Decision | Why |
+|---|---|---|
+| 301 | Accepted: the Calendar, Tasks and Drive consents do not check that the Google account chosen is the member's sign-in account (DECISIONS 268). Calendar and Tasks receive only the member's own tasks under outward titles, and Drive receives only already-encrypted `fa-backup-*.tar.gz.age` files, so the account choice is the member's or admin's own | No data reaches an account the chooser could not already reach |
+| 302 | Accepted: `car-care` publishes `purchase.planned` without an estimate band (DECISIONS 286) until the catalogue makes the band optional; no subscriber exists yet | Smaller change; the event schema accepts the payload |
+| 303 | The `drive.file` open item from WP-3.4 is replaced by the Drive API setup step: the scope was already checked as non-sensitive (see "What has and has not been checked") | Avoid re-checking a recorded fact |
+| 304 | Neither plugin's interval data pack has been reviewed by a person; both show the unreviewed notice, and an administrator must review and record themselves in each pack header before the plugins are turned on for the family (rule 10; DECISIONS 246, WP-3.2 entries) | CLAUDE.md rule 10 |
+
 ## Open items
 
 | Item | Needed by |
@@ -471,7 +480,7 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | Contract change: `TaskView.source` nullable and its description updated (DECISIONS 229); `common.schema.json#/$defs/link` or the notification link able to name an app path (DECISIONS 233) | M5 |
 | Contract change: add the Google routes (`GET /api/google`, `POST /api/google/connect`, `DELETE /api/google/{feature}`), their error codes and the `?google=` and `?google_error=` return of `/auth/google/callback` to `api.openapi.yaml` (DECISIONS 271) | M3 |
 | Contract change: add the Drive backup additions to `api.openapi.yaml`: `drive` in `GET /api/google` for admins, `drive_backup` in `GET /api/admin/system`, `features:["drive"]` and `DELETE /api/google/drive`, error `drive_connected_by_another_admin` (409), and the `/settings/system?drive=` return (DECISIONS 297) | M3 |
-| Whether `drive.file` is classed as a sensitive scope needing Google verification (believed not, not checked); the Drive API must be enabled in the Cloud project | M3 |
+| Before Drive backup is turned on: enable the Google Drive API in the Cloud project (`drive.file` itself is non-sensitive, checked 2026-12-06; see below) | Before first Drive backup |
 | The original idea list has no items 9 and 10; nothing was added for them | — |
 
 ## What has and has not been checked
