@@ -308,7 +308,11 @@ fn wish_home() -> Result<Value> {
 
 fn need_view(cx: &Ctx, params: &Value) -> Result<Value> {
     let id = params.get("id").and_then(Value::as_str).unwrap_or("");
-    let found = if id.is_empty() { None } else { model::need(id)? };
+    let found = if id.is_empty() {
+        None
+    } else {
+        model::need(id)?
+    };
     let Some(need) = found else {
         return Ok(ui::page(
             "Shopping",

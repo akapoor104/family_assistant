@@ -1,0 +1,47 @@
+{
+  "name": "intake: gift, bargain and wish text become confirm cards with structured fields only; nothing is saved until the action runs; other text is not claimed",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-12T09:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "intake", "text": "find a gift for a 10 year old who likes robotics under 50",
+      "expect": {
+        "result": {
+          "type": "confirm", "title": "Find a gift for a 10-year-old?", "action": "add_need",
+          "lines": [ { "label": "Age", "value": "10" }, { "label": "Interests", "value": "robotics" }, { "label": "Budget", "value": "Up to 50" } ],
+          "payload": { "mode": "gift", "age": 10, "interests": "robotics", "budget": 50, "source": "intake" }
+        },
+        "records": [], "tasks": []
+      }
+    },
+    {
+      "call": "intake", "text": "gift idea for Emma, 7 years old, loves Lego and drawing, budget $30",
+      "expect": { "result": { "type": "confirm", "payload": { "mode": "gift", "age": 7, "interests": "Lego and drawing", "budget": 30 } } }
+    },
+    {
+      "call": "intake", "text": "watch the price of a stand mixer, target 250",
+      "expect": {
+        "result": {
+          "type": "confirm", "title": "Watch the price of \"stand mixer\"?", "action": "add_need",
+          "lines": [ { "label": "Watch the price of", "value": "stand mixer" }, { "label": "Target price", "value": "250" } ],
+          "payload": { "mode": "bargain", "item": "stand mixer", "target": 250, "source": "intake" }
+        }
+      }
+    },
+    {
+      "call": "intake", "text": "wish list: a telescope",
+      "expect": { "result": { "type": "confirm", "title": "Add \"telescope\" to the wish list?", "payload": { "mode": "wish", "item": "telescope" } } }
+    },
+    { "call": "intake", "text": "clean the dryer vent", "expect": { "result": { "claim": false } } },
+    { "call": "intake", "text": "buy milk", "expect": { "result": { "claim": false } } },
+    { "call": "intake", "text": "watch the price of", "expect": { "result": { "claim": false } } },
+    { "call": "intake", "text": "a gift", "ctx": { "role": "child" }, "expect": { "result": { "claim": false } } },
+    {
+      "call": "action", "name": "add_need",
+      "payload": { "mode": "gift", "age": 10, "interests": "robotics", "budget": 50, "source": "intake" },
+      "expect": {
+        "result": { "ok": true, "message": "Added" },
+        "records": [ { "collection": "needs", "id": "n1", "body": { "source": "intake", "age": 10 } } ]
+      }
+    }
+  ]
+}

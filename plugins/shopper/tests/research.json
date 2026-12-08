@@ -1,0 +1,75 @@
+{
+  "name": "research: the outbound question has no name; unavailable falls back to by hand; decide.result ok shows sources, unavailable keeps working, stale answers are ignored",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-04T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "needs", "id": "n1", "private": true, "body": { "mode": "gift", "label": "Emma", "person": "p_emma", "plan": "plan_emmas_party", "age": 10, "interests": "robotics, emma likes frogs, Minecraft", "budget_max": 48, "category": "toys", "item": "", "note": "", "status": "open", "source": "manual", "created": "2027-01-01", "pending": null, "research": null, "research_note": "", "question": "", "needed_by": "2027-02-01" } },
+    { "collection": "needs", "id": "n2", "body": { "mode": "gift", "label": "Emma", "age": 8, "interests": "robotics", "budget_max": 20, "category": "toys", "status": "open", "created": "2027-01-01", "pending": { "request": "req_abc", "asked_on": "2027-01-03" }, "question": "x" } },
+    { "collection": "needs", "id": "n3", "body": { "mode": "bargain", "label": "", "item": "Emma's stand mixer", "target": 240, "status": "open", "created": "2027-01-01" } },
+    { "collection": "needs", "id": "n5", "body": { "mode": "bargain", "item": "kettle", "status": "open", "created": "2027-01-01", "pending": { "request": "req_def", "asked_on": "2027-01-03" } } },
+    { "collection": "needs", "id": "n4", "body": { "mode": "gift", "label": "Emma", "interests": "Emma, Minecraft", "category": "other", "status": "open", "created": "2027-01-01" } }
+  ],
+  "steps": [
+    {
+      "call": "action", "name": "request_research", "payload": { "need": "n1" },
+      "expect": {
+        "result": { "ok": true },
+        "records": [
+          { "collection": "needs", "id": "n1", "body": { "research_note": "unavailable", "pending": null, "question": "Gift ideas for a 10-year-old who likes robotics, likes frogs. Budget: 25 to 50. Category: toys. Suggest a few specific, widely available products with a typical price range and where they are sold. Give sources." } }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "need", "params": { "id": "n1" },
+      "expect": {
+        "contains": [
+          { "type": "callout", "kind": "info", "text": "Research is not available right now. You can add ideas by hand." },
+          { "type": "form", "action": "add_option" }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "request_research", "payload": { "need": "n3" },
+      "expect": { "records": [ { "collection": "needs", "id": "n3", "body": { "question": "Current typical prices and good deals for stand mixer. Price range of interest: 100 to 250. Say where it is sold and when the price was seen. Give sources." } } ] }
+    },
+    { "call": "action", "name": "request_research", "payload": { "need": "n4" }, "expect": { "error": "invalid" } },
+    {
+      "call": "render", "view": "need", "params": { "id": "n2" },
+      "expect": { "contains": [ { "type": "pending", "request": "req_abc" } ], "not_contains": [ { "type": "button", "action": "request_research" } ] }
+    },
+    {
+      "call": "action", "name": "request_research", "payload": { "need": "n2" },
+      "expect": { "result": { "message": "Already looking" } }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_other", "tag": "need:n2", "ok": true, "text": "stale" } },
+      "expect": { "records": [ { "collection": "needs", "id": "n2", "body": { "pending": { "request": "req_abc" } } } ] }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_abc", "tag": "need:n2", "ok": true, "text": "A few kits are popular at this age.", "sources": [ { "title": "Toy review", "url": "https://example.org/review" }, { "title": "Bad link", "url": "http://insecure.example" } ] } },
+      "expect": { "records": [ { "collection": "needs", "id": "n2", "body": { "pending": null, "research_note": "", "research": { "text": "A few kits are popular at this age.", "found_on": "2027-01-04", "sources": [ { "title": "Toy review", "url": "https://example.org/review" } ] } } } ] }
+    },
+    {
+      "call": "render", "view": "need", "params": { "id": "n2" },
+      "expect": {
+        "contains": [
+          { "type": "callout", "kind": "info", "text": "A few kits are popular at this age." },
+          { "type": "sources", "items": [ { "title": "Toy review", "url": "https://example.org/review" } ] },
+          { "type": "callout", "kind": "tip", "text": "Found on 4 January. Prices and stock change, so check before you buy." },
+          { "type": "button", "action": "request_research", "label": "Look again" }
+        ],
+        "not_contains": [ { "type": "pending" } ]
+      }
+    },
+    {
+      "call": "action", "name": "update_need", "payload": { "id": "n3", "item": "stand mixer" },
+      "expect": { "result": { "ok": true } }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_def", "tag": "need:n5", "ok": false, "reason": "unavailable" } },
+      "expect": { "records": [ { "collection": "needs", "id": "n5", "body": { "pending": null, "research": null, "research_note": "unavailable" } } ] }
+    }
+  ]
+}

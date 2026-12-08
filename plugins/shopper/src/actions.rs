@@ -439,10 +439,7 @@ fn choose_option(cx: &Ctx, payload: &Value) -> Result<Value> {
     need.status = "chosen".to_owned();
     model::save_need(&need)?;
     sync_gift_tasks(cx, &need);
-    let band = item
-        .price
-        .or(need.budget_max)
-        .map(|p| outbound::budget_band(p));
+    let band = item.price.or(need.budget_max).map(outbound::budget_band);
     publish_planned(
         &event_item(&item.title, &item.category, &need),
         &item.category,
@@ -467,7 +464,7 @@ fn plan_buy(cx: &Ctx, payload: &Value) -> Result<Value> {
     publish_planned(
         &event_item(&need.item, category, &need),
         category,
-        need.target.map(|t| outbound::budget_band(t)),
+        need.target.map(outbound::budget_band),
         need.needed_by.as_deref(),
     );
     Ok(ui::done("Planned"))
