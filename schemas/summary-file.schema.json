@@ -1,0 +1,323 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://family-assistant.invalid/schemas/summary-file.schema.json",
+  "title": "Summary file",
+  "description": "A summary file (DATA_FORMATS section 1): a compact, versioned description of one area of a household's or member's life, made of aggregates and bands only. Kind `financial` (version 1) belongs to a household, kind `health` (version 1) to a member. Sensitive data. Checks that need arithmetic or content rules (an allocation adding up to 100, no account numbers, e-mail addresses or dates of birth in free text, `owner` equal to the call's subject) are made by `fa-plugin-sdk::summary_files`, not here. Contract 0.1.",
+  "type": "object",
+  "required": ["format", "kind", "version", "as_of", "scope", "owner", "source", "members", "data"],
+  "properties": {
+    "format": { "const": "family-assistant/summary" },
+    "kind": { "enum": ["financial", "health"] },
+    "version": { "description": "The format version of `data`, not the revision number of a stored file.", "const": 1 },
+    "as_of": { "$ref": "common.schema.json#/$defs/date" },
+    "scope": { "enum": ["household", "member"] },
+    "owner": {
+      "description": "The household id (`h_`) or member id (`m_`) the file belongs to.",
+      "type": "string",
+      "pattern": "^[mh]_[A-Za-z0-9_-]{1,64}$"
+    },
+    "source": { "enum": ["interview", "manual", "import"] },
+    "members": {
+      "description": "Member ids the file talks about. People are never named.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/member_id" }
+    },
+    "data": { "type": "object" }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "financial" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "scope": { "const": "household" },
+          "owner": { "$ref": "common.schema.json#/$defs/household_id" },
+          "data": { "$ref": "#/$defs/financial_v1" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "health" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "scope": { "const": "member" },
+          "owner": { "$ref": "common.schema.json#/$defs/member_id" },
+          "data": { "$ref": "#/$defs/health_v1" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "dollars": {
+      "description": "Whole US dollars, not negative.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000000
+    },
+    "percent": { "type": "number", "minimum": 0, "maximum": 100 },
+    "year": { "type": "integer", "minimum": 1900, "maximum": 2200 },
+    "age": { "type": "integer", "minimum": 0, "maximum": 120 },
+    "label": {
+      "description": "Short free text. Checked for names, numbers and dates by the SDK.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "owner_id": { "type": "string", "pattern": "^[mh]_[A-Za-z0-9_-]{1,64}$" },
+    "year_month": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+    "band": { "enum": ["low", "normal", "elevated", "high"] },
+    "rating": { "enum": ["poor", "fair", "good", "excellent"] },
+
+    "financial_v1": {
+      "type": "object",
+      "required": ["household", "people"],
+      "properties": {
+        "household": {
+          "type": "object",
+          "required": ["filing_status", "state"],
+          "properties": {
+            "filing_status": {
+              "enum": ["single", "married_joint", "married_separate", "head_of_household", "qualifying_surviving_spouse"]
+            },
+            "state": { "type": "string", "pattern": "^[A-Z]{2}$" },
+            "dependents": { "type": "integer", "minimum": 0, "maximum": 20 }
+          },
+          "additionalProperties": false
+        },
+        "people": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "required": ["member", "birth_year"],
+            "properties": {
+              "member": { "$ref": "common.schema.json#/$defs/member_id" },
+              "birth_year": { "$ref": "#/$defs/year" },
+              "target_retirement_age": { "type": "integer", "minimum": 40, "maximum": 90 },
+              "employment": { "enum": ["employed", "self_employed", "retired", "not_working"] },
+              "expected_social_security_monthly": { "type": "integer", "minimum": 0, "maximum": 20000 },
+              "claim_age": { "type": "integer", "minimum": 62, "maximum": 70 }
+            },
+            "additionalProperties": false
+          }
+        },
+        "income": {
+          "type": "object",
+          "required": ["gross_annual"],
+          "properties": {
+            "gross_annual": { "$ref": "#/$defs/dollars" },
+            "by_type": {
+              "type": "object",
+              "properties": {
+                "wages": { "$ref": "#/$defs/dollars" },
+                "self_employment": { "$ref": "#/$defs/dollars" },
+                "interest_dividends": { "$ref": "#/$defs/dollars" },
+                "pension": { "$ref": "#/$defs/dollars" },
+                "social_security": { "$ref": "#/$defs/dollars" },
+                "rental": { "$ref": "#/$defs/dollars" },
+                "other": { "$ref": "#/$defs/dollars" }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "spending": {
+          "type": "object",
+          "properties": {
+            "annual_essential": { "$ref": "#/$defs/dollars" },
+            "annual_discretionary": { "$ref": "#/$defs/dollars" },
+            "expected_retirement_annual": { "$ref": "#/$defs/dollars" }
+          },
+          "additionalProperties": false
+        },
+        "accounts": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "object",
+            "required": ["type", "owner", "balance"],
+            "properties": {
+              "type": {
+                "enum": ["cash", "taxable_brokerage", "traditional_401k", "roth_401k", "traditional_ira", "roth_ira", "hsa", "education_529", "pension", "annuity", "other"]
+              },
+              "owner": { "$ref": "#/$defs/owner_id" },
+              "balance": { "$ref": "#/$defs/dollars" },
+              "annual_contribution": { "$ref": "#/$defs/dollars" },
+              "employer_match_annual": { "$ref": "#/$defs/dollars" },
+              "allocation": {
+                "description": "Percent of the balance in each class; adds up to 100 (checked by the SDK).",
+                "type": "object",
+                "required": ["stocks", "bonds", "cash"],
+                "properties": {
+                  "stocks": { "type": "integer", "minimum": 0, "maximum": 100 },
+                  "bonds": { "type": "integer", "minimum": 0, "maximum": 100 },
+                  "cash": { "type": "integer", "minimum": 0, "maximum": 100 }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "debts": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": ["type", "balance"],
+            "properties": {
+              "type": { "enum": ["mortgage", "auto", "student", "credit_card", "other"] },
+              "balance": { "$ref": "#/$defs/dollars" },
+              "rate_percent": { "$ref": "#/$defs/percent" },
+              "years_left": { "type": "number", "minimum": 0, "maximum": 60 }
+            },
+            "additionalProperties": false
+          }
+        },
+        "property": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "required": ["type", "estimated_value"],
+            "properties": {
+              "type": { "enum": ["primary_home", "second_home", "rental", "land", "other"] },
+              "estimated_value": { "$ref": "#/$defs/dollars" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "tax": {
+          "type": "object",
+          "properties": {
+            "last_year": {
+              "type": "object",
+              "required": ["tax_year", "agi"],
+              "properties": {
+                "tax_year": { "$ref": "#/$defs/year" },
+                "agi": { "$ref": "#/$defs/dollars" },
+                "federal_tax": { "$ref": "#/$defs/dollars" },
+                "state_tax": { "$ref": "#/$defs/dollars" },
+                "deduction": { "enum": ["standard", "itemized"] }
+              },
+              "additionalProperties": false
+            },
+            "withholding_ytd": { "$ref": "#/$defs/dollars" },
+            "estimated_payments_ytd": { "$ref": "#/$defs/dollars" }
+          },
+          "additionalProperties": false
+        },
+        "goals": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "required": ["label", "target_year"],
+            "properties": {
+              "label": { "$ref": "#/$defs/label" },
+              "target_year": { "$ref": "#/$defs/year" },
+              "target_amount": { "$ref": "#/$defs/dollars" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "assumptions": {
+          "type": "object",
+          "properties": {
+            "inflation_percent": { "$ref": "#/$defs/percent" },
+            "return_stocks_percent": { "$ref": "#/$defs/percent" },
+            "return_bonds_percent": { "$ref": "#/$defs/percent" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "health_v1": {
+      "type": "object",
+      "required": ["member"],
+      "properties": {
+        "member": { "$ref": "common.schema.json#/$defs/member_id" },
+        "birth_year": { "$ref": "#/$defs/year" },
+        "activity": {
+          "type": "object",
+          "properties": {
+            "active_minutes_per_week": { "type": "integer", "minimum": 0, "maximum": 10080 },
+            "strength_sessions_per_week": { "type": "integer", "minimum": 0, "maximum": 21 },
+            "mobility": { "enum": ["walks_unaided", "walks_with_aid", "uses_wheelchair", "limited_mobility"] }
+          },
+          "additionalProperties": false
+        },
+        "sleep": {
+          "type": "object",
+          "properties": {
+            "typical_hours": { "type": "number", "minimum": 0, "maximum": 24 },
+            "quality": { "$ref": "#/$defs/rating" }
+          },
+          "additionalProperties": false
+        },
+        "nutrition": {
+          "type": "object",
+          "properties": {
+            "self_rating": { "$ref": "#/$defs/rating" },
+            "water_cups_per_day": { "type": "integer", "minimum": 0, "maximum": 30 }
+          },
+          "additionalProperties": false
+        },
+        "measures": {
+          "description": "Bands, not readings.",
+          "type": "object",
+          "properties": {
+            "weight_trend": { "enum": ["losing", "stable", "gaining"] },
+            "blood_pressure_band": { "$ref": "#/$defs/band" },
+            "resting_heart_rate_band": { "$ref": "#/$defs/band" }
+          },
+          "additionalProperties": false
+        },
+        "limitations": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/label" }
+        },
+        "routine_care": {
+          "description": "Year and month of the last routine visit.",
+          "type": "object",
+          "properties": {
+            "last_physical": { "$ref": "#/$defs/year_month" },
+            "last_dental": { "$ref": "#/$defs/year_month" },
+            "last_eye": { "$ref": "#/$defs/year_month" }
+          },
+          "additionalProperties": false
+        },
+        "goals": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "required": ["label", "priority"],
+            "properties": {
+              "label": { "$ref": "#/$defs/label" },
+              "priority": { "type": "integer", "minimum": 1, "maximum": 10 }
+            },
+            "additionalProperties": false
+          }
+        },
+        "preferences": {
+          "type": "object",
+          "properties": {
+            "checkin_time": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+            "tone": { "enum": ["gentle", "direct", "cheerful"] }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

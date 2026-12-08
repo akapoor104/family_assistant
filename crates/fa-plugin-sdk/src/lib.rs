@@ -55,6 +55,7 @@ mod ctx;
 mod error;
 mod filter;
 mod services;
+pub mod summary_files;
 pub mod ui;
 
 #[doc(hidden)]

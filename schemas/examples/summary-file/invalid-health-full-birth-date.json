@@ -1,0 +1,11 @@
+{
+  "format": "family-assistant/summary",
+  "kind": "health",
+  "version": 1,
+  "as_of": "2026-12-01",
+  "scope": "member",
+  "owner": "m_grandparent1",
+  "source": "import",
+  "members": ["m_grandparent1"],
+  "data": { "member": "m_grandparent1", "birth_date": "1944-03-02" }
+}
