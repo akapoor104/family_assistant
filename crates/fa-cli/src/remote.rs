@@ -5,7 +5,7 @@
 //! this works while the server is stopped. Only the finished, already
 //! encrypted `fa-backup-*.tar.gz.age` file is ever uploaded. Outcomes are
 //! recorded in `drive_backup_state`; the server's hourly sweep turns a failure
-//! into one admin notification (DECISIONS 232, 290-299).
+//! into one admin notification (DECISIONS 232, 290-300).
 
 use std::future::Future;
 use std::path::{Path, PathBuf};

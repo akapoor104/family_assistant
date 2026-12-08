@@ -126,7 +126,7 @@ async fn main() -> anyhow::Result<()> {
             loop {
                 tick.tick().await;
                 // A failed copy to Google Drive is recorded in the database by
-                // `fa-cli backup --drive` (DECISIONS 290-299); its alert time
+                // `fa-cli backup --drive` (DECISIONS 295); its alert time
                 // is stored with it.
                 fa_server::health::alert_if_drive_backup_failed(&store, clock(), &notifier).await;
                 fa_server::health::alert_if_backup_overdue(

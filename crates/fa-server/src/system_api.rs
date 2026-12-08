@@ -130,7 +130,7 @@ async fn system(
             "dead_letters": count(DeliveryState::Dead),
         },
         "backup": backup,
-        "drive_backup": drive_backup(&store).await?,
+        "drive_backup": drive_backup(store).await?,
         "disk": disk,
         "database": database,
         // Filled in by M4 (the gateway and the speech server); the screen
