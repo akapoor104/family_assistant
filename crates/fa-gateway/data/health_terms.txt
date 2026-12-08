@@ -1,0 +1,185 @@
+doctor
+doctors
+dr appointment
+physician
+dentist
+dental
+orthodontist
+optometrist
+ophthalmologist
+eye doctor
+eye exam
+therapist
+therapy
+counselor
+counselling
+counseling
+psychiatrist
+psychologist
+pediatrician
+paediatrician
+gynecologist
+gynaecologist
+dermatologist
+cardiologist
+oncologist
+neurologist
+urologist
+chiropractor
+physiotherapist
+physical therapy
+clinic
+hospital
+emergency room
+urgent care
+surgery
+surgeon
+operation
+biopsy
+mri
+x-ray
+ultrasound
+mammogram
+colonoscopy
+vaccination
+vaccine
+immunization
+checkup
+check-up
+prescription
+medication
+medicine
+pharmacy
+refill
+dosage
+dose
+antibiotic
+antibiotics
+antidepressant
+insulin
+inhaler
+ibuprofen
+paracetamol
+acetaminophen
+tylenol
+aspirin
+amoxicillin
+metformin
+statin
+lisinopril
+prozac
+zoloft
+adderall
+ritalin
+opioid
+steroid
+chemotherapy
+chemo
+radiation
+dialysis
+blood pressure
+blood sugar
+blood test
+glucose
+cholesterol
+heart rate
+diabetes
+diabetic
+prediabetes
+cancer
+tumor
+tumour
+leukemia
+lymphoma
+melanoma
+depression
+depressed
+anxiety
+panic attack
+bipolar
+schizophrenia
+adhd
+autism
+ptsd
+ocd
+eating disorder
+anorexia
+bulimia
+addiction
+rehab
+alcoholism
+pregnancy
+pregnant
+miscarriage
+fertility
+ivf
+contraception
+menopause
+asthma
+allergy
+allergies
+allergic
+eczema
+psoriasis
+arthritis
+osteoporosis
+hypertension
+hypotension
+stroke
+heart attack
+heart disease
+cardiac
+arrhythmia
+epilepsy
+seizure
+migraine
+dementia
+alzheimer
+alzheimers
+parkinson
+parkinsons
+multiple sclerosis
+hiv
+aids
+hepatitis
+covid
+tuberculosis
+pneumonia
+bronchitis
+infection
+diagnosis
+diagnosed
+symptom
+symptoms
+chronic illness
+disability
+sciatica
+fibromyalgia
+thyroid
+anemia
+anaemia
+kidney disease
+liver disease
+cirrhosis
+crohn
+crohns
+colitis
+ibs
+celiac
+coeliac
+obesity
+insomnia
+sleep apnea
+concussion
+fracture
+sprain
+vertigo
+tinnitus
+glaucoma
+cataract
+cataracts
+hearing aid
+sperm
+std
+sti
+mental health
