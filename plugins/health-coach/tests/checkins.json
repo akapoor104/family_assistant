@@ -1,0 +1,127 @@
+{
+  "name": "check-ins: intake with a confirm card for each kind, amounts that add up or replace, a weekly habit, catching up a day, a streak milestone announced once",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-06T18:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "habits", "id": "hb1", "data_class": "sensitive", "body": { "kind": "walking", "target": 20, "schedule": "daily", "per_week": 7, "created": "2026-12-01", "milestone": 0 } },
+    { "collection": "habits", "id": "hb2", "data_class": "sensitive", "body": { "kind": "water", "target": 6, "schedule": "daily", "per_week": 7, "created": "2026-12-01", "milestone": 0 } },
+    { "collection": "habits", "id": "hb3", "data_class": "sensitive", "body": { "kind": "sleep", "target": 7, "schedule": "daily", "per_week": 7, "created": "2026-12-01", "milestone": 0 } },
+    { "collection": "habits", "id": "hb4", "data_class": "sensitive", "body": { "kind": "strength", "target": 1, "schedule": "weekly", "per_week": 2, "created": "2026-12-01", "milestone": 0 } },
+    { "collection": "checkins", "id": "hb1_2026-12-31", "data_class": "sensitive", "body": { "habit": "hb1", "date": "2026-12-31", "amount": 20, "via": "tap" } },
+    { "collection": "checkins", "id": "hb1_2027-01-01", "data_class": "sensitive", "body": { "habit": "hb1", "date": "2027-01-01", "amount": 25, "via": "tap" } },
+    { "collection": "checkins", "id": "hb1_2027-01-02", "data_class": "sensitive", "body": { "habit": "hb1", "date": "2027-01-02", "amount": 20, "via": "tap" } },
+    { "collection": "checkins", "id": "hb1_2027-01-03", "data_class": "sensitive", "body": { "habit": "hb1", "date": "2027-01-03", "amount": 20, "via": "tap" } },
+    { "collection": "checkins", "id": "hb1_2027-01-04", "data_class": "sensitive", "body": { "habit": "hb1", "date": "2027-01-04", "amount": 30, "via": "intake" } },
+    { "collection": "checkins", "id": "hb1_2027-01-05", "data_class": "sensitive", "body": { "habit": "hb1", "date": "2027-01-05", "amount": 20, "via": "tap" } }
+  ],
+  "steps": [
+    {
+      "call": "intake", "text": "walked 20 minutes",
+      "expect": {
+        "result": { "type": "confirm", "action": "log_checkin", "payload": { "kind": "walking", "amount": 20 } },
+        "contains": [ { "label": "Habit", "value": "Walking" }, { "label": "Today", "value": "20 minutes" } ],
+        "not_contains": [ { "label": "Note" } ]
+      }
+    },
+    {
+      "call": "intake", "text": "Went for a walk for 1.5 hours",
+      "expect": { "result": { "payload": { "kind": "walking", "amount": 90 } } }
+    },
+    {
+      "call": "intake", "text": "slept 7 hours",
+      "expect": { "result": { "type": "confirm", "payload": { "kind": "sleep", "amount": 7 } }, "contains": [ { "label": "Today", "value": "7 hours" } ] }
+    },
+    {
+      "call": "intake", "text": "drank 6 glasses of water",
+      "expect": { "result": { "type": "confirm", "payload": { "kind": "water", "amount": 6 } } }
+    },
+    { "call": "intake", "text": "walked", "expect": { "result": { "ask": "How many minutes did you walk?" } } },
+    { "call": "intake", "text": "buy milk on the way", "expect": { "result": { "claim": false } } },
+    { "call": "intake", "text": "walked 20 minutes", "ctx": { "viewer": "system", "role": "system" }, "expect": { "result": { "claim": false } } },
+    {
+      "call": "action", "name": "log_checkin", "payload": { "kind": "water", "amount": 3, "source": "intake" },
+      "expect": {
+        "result": { "ok": true, "view": "home" },
+        "records": [ { "collection": "checkins", "id": "hb2_2027-01-06", "data_class": "sensitive", "body": { "habit": "hb2", "amount": 3, "via": "intake" } } ]
+      }
+    },
+    {
+      "call": "action", "name": "log_checkin", "payload": { "kind": "water", "amount": 3 },
+      "expect": { "records": [ { "collection": "checkins", "id": "hb2_2027-01-06", "body": { "amount": 6 } } ] }
+    },
+    {
+      "call": "action", "name": "log_checkin", "payload": { "kind": "sleep", "amount": 6 },
+      "expect": { "records": [ { "collection": "checkins", "id": "hb3_2027-01-06", "body": { "amount": 6 } } ] }
+    },
+    {
+      "call": "action", "name": "log_checkin", "payload": { "kind": "sleep", "amount": 7.5 },
+      "expect": { "records": [ { "collection": "checkins", "id": "hb3_2027-01-06", "body": { "amount": 7.5 } } ] }
+    },
+    { "call": "action", "name": "log_checkin", "payload": { "kind": "sleep", "amount": 40 }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "log_checkin", "payload": { "kind": "custom", "amount": 1 }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "log_checkin", "payload": { "kind": "walking" }, "expect": { "error": "invalid" } },
+    {
+      "call": "intake", "text": "did strength training",
+      "expect": { "result": { "payload": { "kind": "strength", "amount": 1 } } }
+    },
+    {
+      "call": "action", "name": "checkin", "payload": { "habit": "hb4", "date": "2027-01-04" },
+      "expect": { "records": [ { "collection": "checkins", "id": "hb4_2027-01-04", "body": { "amount": 1 } } ] }
+    },
+    {
+      "call": "action", "name": "checkin", "payload": { "habit": "hb4" },
+      "expect": { "records": [ { "collection": "checkins", "id": "hb4_2027-01-06", "body": { "amount": 1, "via": "tap" } } ] }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "progress", "label": "This week", "value": 2, "max": 2 },
+          { "type": "stat", "label": "In a row", "value": "1 week" },
+          { "type": "stat", "label": "In a row", "value": "6 days" }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "checkin", "payload": { "habit": "hb1" },
+      "expect": {
+        "result": { "ok": true },
+        "events": [ { "topic": "goal.milestone.reached", "data_class": "personal", "payload": { "plugin": "health-coach", "title": "Habit streak: 7 days" } } ],
+        "records": [ { "collection": "habits", "id": "hb1", "body": { "milestone": 7 } } ]
+      }
+    },
+    { "call": "action", "name": "undo_checkin", "payload": { "habit": "hb1" }, "expect": { "events": [] } },
+    { "call": "action", "name": "checkin", "payload": { "habit": "hb1" }, "expect": { "events": [] } },
+    {
+      "call": "render", "view": "home",
+      "expect": { "contains": [ { "type": "callout", "kind": "tip", "text": "7 days in a row. A real habit is forming." } ] }
+    },
+    {
+      "call": "action", "name": "toggle_day", "payload": { "habit": "hb2", "item": "2027-01-05", "checked": true },
+      "expect": { "records": [ { "collection": "checkins", "id": "hb2_2027-01-05", "body": { "amount": 6, "via": "tap" } } ] }
+    },
+    { "call": "action", "name": "toggle_day", "payload": { "habit": "hb2", "item": "2027-01-05", "checked": false }, "expect": { "result": { "ok": true } } },
+    { "call": "action", "name": "toggle_day", "payload": { "habit": "hb2", "item": "2026-12-01", "checked": true }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "toggle_day", "payload": { "habit": "hb2", "item": "2027-02-01", "checked": true }, "expect": { "error": "invalid" } },
+    {
+      "call": "render", "view": "habit", "params": { "id": "hb1" },
+      "expect": {
+        "contains": [
+          { "type": "callout", "kind": "info", "text": "Each day: 20 minutes" },
+          { "type": "chart", "kind": "bar" },
+          { "type": "checklist", "action": "toggle_day", "payload": { "habit": "hb1" } },
+          { "type": "form", "action": "update_habit", "payload": { "id": "hb1" } },
+          { "type": "button", "action": "remove_habit", "style": "danger" },
+          { "type": "callout", "kind": "disclaimer" }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "update_habit", "payload": { "id": "hb1", "target": "30" },
+      "expect": { "result": { "view": "habit" }, "records": [ { "collection": "habits", "id": "hb1", "body": { "target": 30 } } ] }
+    },
+    {
+      "call": "render", "view": "habit", "params": { "id": "gone" },
+      "expect": { "contains": [ { "type": "empty", "title": "That habit is not here any more" } ] }
+    }
+  ]
+}

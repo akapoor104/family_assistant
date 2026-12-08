@@ -1,0 +1,87 @@
+# Health coach: habits, check-ins and encouragement (docs/PLUGIN_SDK.md section 2).
+id          = "health-coach"
+contract    = "0.1"
+name        = "Health Coach"
+version     = "0.1.0"
+family      = "health"
+archetypes  = ["coach"]
+# Everyone keeps their own habits; a child's are set up through a guardian
+# (DECISIONS 462) and are kid-suitable only.
+audience    = "everyone"
+# Each member's habits, check-ins and health file are their own.
+scope       = "member"
+description = "Small daily habits and check-ins with encouragement: walking, sleep, water, strength. Everything stays on this server. Not medical advice."
+
+# The minimum this plugin needs:
+#   store   its habits and check-ins, and the health summary file versions
+#   files   reading an uploaded health summary file (the summary_files import)
+#   tasks   one "Health check-in" reminder a day, under a generic title
+#   bus     health.checkin.missed and goal.milestone.reached
+#   decide  generate: optional friendlier wording. It is asked with data class
+#           sensitive, so the gateway keeps it on the local model. It also
+#           works with decide unavailable: the built-in wording is always there.
+# It does not use notify (task reminders already notify), web or peer, and it
+# does not use research: topic research was left out (DECISIONS 559).
+# Everything it stores is sensitive (CLAUDE.md rule 5).
+[permissions]
+services       = ["store", "files", "tasks", "bus", "decide"]
+data_class_max = "sensitive"
+decide         = ["generate"]
+
+[events]
+publishes  = ["health.checkin.missed", "goal.milestone.reached"]
+# decide.result is how the optional wording arrives (DECISIONS 317).
+subscribes = ["schedule.health-coach.daily", "decide.result"]
+
+# Once a day, early: today's check-in task, and a missed check-in.
+[[schedules]]
+name  = "daily"
+every = "1d"
+at    = "07:00"
+
+[[intents]]
+examples = ["walked 20 minutes", "slept 7 hours", "drank 6 glasses of water", "did strength training", "played outside for 30 minutes"]
+keywords = ["walked", "went for a walk", "slept", "drank", "glasses of water", "strength training", "check-in", "bed on time"]
+
+[[views]]
+id    = "home"
+title = "Health habits"
+
+[[views]]
+id    = "choose"
+title = "Choose a habit"
+
+[[views]]
+id    = "habit"
+title = "Habit"
+
+[[views]]
+id    = "settings"
+title = "Coach settings"
+hide_in = ["kid"]
+
+# The health summary file (fa_plugin_sdk::summary_files, DECISIONS 460).
+[[views]]
+id    = "health_interview"
+title = "A few questions"
+
+[[views]]
+id    = "health_edit"
+title = "Change my answers"
+
+[[views]]
+id    = "health_import"
+title = "Add a health file"
+
+[[views]]
+id    = "health_versions"
+title = "My health answers"
+
+[[views]]
+id    = "health_version"
+title = "A version of my answers"
+
+# What Summary-level sharing may show: a status and its words ("On track",
+# "Needs a check-in"). Never a habit, a number or a measure.
+[summary]
+safe_fields = ["status"]

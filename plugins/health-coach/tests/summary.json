@@ -1,0 +1,37 @@
+{
+  "name": "summary and report: status words only, counts without detail, a bad period is refused",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-04T09:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "habits", "id": "hb1", "data_class": "sensitive", "body": { "kind": "custom", "name": "Zumba for my knee", "target": 37, "schedule": "daily", "per_week": 7, "created": "2026-12-01", "milestone": 0 } },
+    { "collection": "checkins", "id": "hb1_2027-01-02", "data_class": "sensitive", "body": { "habit": "hb1", "date": "2027-01-02", "amount": 37, "via": "tap" } },
+    { "collection": "checkins", "id": "hb1_2027-01-03", "data_class": "sensitive", "body": { "habit": "hb1", "date": "2027-01-03", "amount": 40, "via": "tap" } }
+  ],
+  "steps": [
+    {
+      "call": "summary",
+      "expect": { "result": { "status": "ok", "headline": "On track" } }
+    },
+    {
+      "call": "report", "period": "2027-01",
+      "expect": {
+        "result": {
+          "period": "2027-01",
+          "title": "Health habits",
+          "highlights": [ "2 check-ins were made" ],
+          "numbers": [
+            { "label": "Check-ins", "value": "2" },
+            { "label": "Days with a check-in", "value": "2" },
+            { "label": "Longest streak now", "value": "2 days" }
+          ],
+          "next_steps": []
+        }
+      }
+    },
+    { "call": "report", "period": "2027-Q2", "expect": { "result": { "highlights": [], "numbers": [ { "label": "Check-ins", "value": "0" }, { "label": "Days with a check-in", "value": "0" }, { "label": "Longest streak now", "value": "2 days" } ], "next_steps": [ "Try one small check-in this week" ] } } },
+    { "call": "report", "period": "2027-13", "expect": { "error": "invalid" } },
+    {
+      "call": "summary", "ctx": { "now": "2027-01-09T09:00:00-08:00" },
+      "expect": { "result": { "status": "attention", "headline": "Needs a check-in" } }
+    }
+  ]
+}

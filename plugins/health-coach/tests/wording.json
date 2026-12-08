@@ -1,0 +1,83 @@
+{
+  "name": "wording: works with AI off and with decide unavailable, a generate result replaces the built-in text for the day, stale, medical and failed answers change nothing",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-04T18:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "habits", "id": "hb1", "data_class": "sensitive", "body": { "kind": "walking", "target": 20, "schedule": "daily", "per_week": 7, "created": "2026-12-01", "milestone": 0 } },
+    { "collection": "habits", "id": "hb2", "data_class": "sensitive", "body": { "kind": "water", "target": 6, "schedule": "daily", "per_week": 7, "created": "2026-12-01", "milestone": 0,
+        "pending": { "request": "req_abc", "day": "2027-01-04" } } },
+    { "collection": "habits", "id": "hb3", "data_class": "sensitive", "body": { "kind": "sleep", "target": 7, "schedule": "daily", "per_week": 7, "created": "2026-12-01", "milestone": 0,
+        "pending": { "request": "req_def", "day": "2027-01-04" } } },
+    { "collection": "habits", "id": "hb4", "data_class": "sensitive", "body": { "kind": "strength", "target": 1, "schedule": "weekly", "per_week": 2, "created": "2026-12-01", "milestone": 0,
+        "pending": { "request": "req_ghi", "day": "2027-01-04" } } }
+  ],
+  "steps": [
+    {
+      "call": "action", "name": "checkin", "payload": { "habit": "hb1" },
+      "expect": { "result": { "ok": true }, "records": [ { "collection": "habits", "id": "hb1", "body": { "target": 20 } } ] }
+    },
+    {
+      "call": "action", "name": "save_settings", "payload": { "ai_wording": true },
+      "expect": { "records": [ { "collection": "meta", "id": "settings", "body": { "ai_wording": true } } ] }
+    },
+    {
+      "call": "action", "name": "undo_checkin", "payload": { "habit": "hb1" },
+      "expect": { "result": { "ok": true } }
+    },
+    {
+      "call": "action", "name": "checkin", "payload": { "habit": "hb1" },
+      "expect": {
+        "result": { "ok": true },
+        "records": [ { "collection": "habits", "id": "hb1", "body": { "asked_day": "2027-01-04", "pending": null } } ]
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "callout", "kind": "tip", "text": "Well done. Today is taken care of." },
+          { "type": "pending", "request": "req_abc" },
+          { "type": "pending", "request": "req_def" }
+        ]
+      }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_other", "tag": "msg:hb2", "ok": true, "text": "Stale answer." } },
+      "expect": { "records": [ { "collection": "habits", "id": "hb2", "body": { "pending": { "request": "req_abc" } } } ] }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_abc", "tag": "msg:hb2", "ok": true, "text": "\"Lovely, a glass at a time!\"\n\nMore text that is dropped." } },
+      "expect": { "records": [ { "collection": "habits", "id": "hb2", "body": { "pending": null, "wording": { "text": "Lovely, a glass at a time!", "day": "2027-01-04" } } } ] }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_def", "tag": "msg:hb3", "ok": true, "text": "This will lower your blood pressure." } },
+      "expect": { "records": [ { "collection": "habits", "id": "hb3", "body": { "pending": null, "wording": null } } ] }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_ghi", "tag": "msg:hb4", "ok": false, "reason": "unavailable" } },
+      "expect": { "records": [ { "collection": "habits", "id": "hb4", "body": { "pending": null, "wording": null } } ] }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_zzz", "tag": "need:n1", "ok": true, "text": "Not mine." } },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "callout", "kind": "tip", "text": "Lovely, a glass at a time!" },
+          { "type": "callout", "kind": "tip", "text": "Well done. Today is taken care of." }
+        ],
+        "not_contains": [ { "type": "pending" }, { "text": "This will lower your blood pressure." } ]
+      }
+    },
+    {
+      "call": "render", "view": "home", "ctx": { "now": "2027-01-05T08:00:00-08:00" },
+      "expect": { "not_contains": [ { "text": "Lovely, a glass at a time!" } ] }
+    }
+  ]
+}

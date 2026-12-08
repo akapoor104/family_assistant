@@ -1,0 +1,14 @@
+{
+  "name": "summary with nothing set up: no habits yet, an empty report",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-04T09:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "summary",
+      "expect": { "result": { "status": "none", "headline": "No habits yet" } }
+    },
+    {
+      "call": "report", "period": "2027-01",
+      "expect": { "result": { "period": "2027-01", "title": "Health habits", "highlights": [], "numbers": [ { "label": "Check-ins", "value": "0" }, { "label": "Days with a check-in", "value": "0" } ], "next_steps": [] } }
+    }
+  ]
+}

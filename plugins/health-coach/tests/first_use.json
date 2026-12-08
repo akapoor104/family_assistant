@@ -1,0 +1,126 @@
+{
+  "name": "first use: nothing yet, pick habits, a tap check-in and an undo, bad input, another member's habits stay apart",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-04T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "subject": "m_other", "collection": "habits", "id": "hb9", "data_class": "sensitive", "body": { "kind": "water", "target": 6, "schedule": "daily", "per_week": 7, "created": "2026-12-01" } }
+  ],
+  "steps": [
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "empty", "title": "No habits yet" },
+          { "type": "button", "label": "Answer a few questions", "view": "health_interview" },
+          { "type": "callout", "kind": "disclaimer" }
+        ],
+        "not_contains": [ { "type": "card", "title": "Water" } ]
+      }
+    },
+    {
+      "call": "render", "view": "choose",
+      "expect": {
+        "contains": [
+          { "type": "card", "title": "Walking" },
+          { "type": "card", "title": "Sleep" },
+          { "type": "card", "title": "Water" },
+          { "type": "card", "title": "Strength" },
+          { "type": "card", "title": "My own habit" },
+          { "type": "form", "action": "add_habit", "payload": { "kind": "walking" } },
+          { "type": "callout", "kind": "disclaimer" }
+        ],
+        "not_contains": [ { "type": "card", "title": "Active play" }, { "type": "card", "title": "Bedtime on time" } ]
+      }
+    },
+    {
+      "call": "action", "name": "add_habit", "payload": { "kind": "walking" },
+      "expect": {
+        "result": { "ok": true, "message": "Habit added", "view": "home" },
+        "records": [
+          { "collection": "habits", "id": "hb1", "data_class": "sensitive", "private": false, "body": { "kind": "walking", "target": 20, "schedule": "daily", "per_week": 7, "created": "2027-01-04", "milestone": 0 } }
+        ],
+        "events": []
+      }
+    },
+    {
+      "call": "action", "name": "add_habit", "payload": { "kind": "walking" },
+      "expect": { "result": { "message": "You already have that habit" } }
+    },
+    {
+      "call": "action", "name": "add_habit", "payload": { "kind": "strength", "target": "1", "schedule": "weekly", "per_week": "3" },
+      "expect": { "records": [ { "collection": "habits", "id": "hb2", "body": { "kind": "strength", "target": 1, "schedule": "weekly", "per_week": 3 } } ] }
+    },
+    {
+      "call": "action", "name": "add_habit", "payload": { "kind": "custom", "name": "  Stretch   after lunch ", "target": "10", "schedule": "daily" },
+      "expect": { "records": [ { "collection": "habits", "id": "hb3", "body": { "kind": "custom", "name": "Stretch after lunch", "target": 10 } } ] }
+    },
+    { "call": "action", "name": "add_habit", "payload": { "kind": "custom", "name": "" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_habit", "payload": { "kind": "yoga" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_habit", "payload": { "kind": "water", "target": "0" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_habit", "payload": { "kind": "sleep", "target": "30" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_habit", "payload": { "kind": "play" }, "expect": { "error": "invalid" } },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "card", "title": "Walking" },
+          { "type": "card", "title": "Stretch after lunch" },
+          { "type": "button", "label": "Done today", "action": "checkin", "payload": { "habit": "hb1" } },
+          { "type": "progress", "label": "This week", "value": 0, "max": 7 },
+          { "type": "progress", "label": "This week", "value": 0, "max": 3 },
+          { "type": "callout", "kind": "tip", "text": "A small start is a good start. Tap it off when you have done it today." }
+        ],
+        "not_contains": [ { "type": "card", "title": "Water" }, { "type": "empty" } ]
+      }
+    },
+    {
+      "call": "action", "name": "checkin", "payload": { "habit": "hb1" },
+      "expect": {
+        "result": { "ok": true },
+        "records": [ { "collection": "checkins", "id": "hb1_2027-01-04", "data_class": "sensitive", "body": { "habit": "hb1", "date": "2027-01-04", "amount": 20, "via": "tap" } } ],
+        "events": []
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "stat", "label": "In a row", "value": "1 day" },
+          { "type": "callout", "kind": "info", "text": "Done today" },
+          { "type": "button", "label": "Undo", "action": "undo_checkin", "payload": { "habit": "hb1" } },
+          { "type": "callout", "kind": "tip", "text": "Well done. Today is taken care of." }
+        ],
+        "not_contains": [ { "type": "button", "action": "checkin", "payload": { "habit": "hb1" } } ]
+      }
+    },
+    {
+      "call": "action", "name": "undo_checkin", "payload": { "habit": "hb1" },
+      "expect": { "result": { "message": "Undone" } }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": { "contains": [ { "type": "button", "action": "checkin", "payload": { "habit": "hb1" } } ], "not_contains": [ { "type": "button", "action": "undo_checkin" } ] }
+    },
+    {
+      "call": "action", "name": "checkin", "payload": { "habit": "hb1", "date": "2026-12-20" },
+      "expect": { "error": "invalid" }
+    },
+    { "call": "action", "name": "checkin", "payload": { "habit": "nope" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "checkin", "payload": {}, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "remove_habit", "payload": { "id": "hb3" }, "expect": { "result": { "ok": true, "message": "Removed" } } },
+    {
+      "call": "render", "view": "home",
+      "expect": { "not_contains": [ { "type": "card", "title": "Stretch after lunch" } ] }
+    },
+    { "call": "action", "name": "something_else", "payload": {}, "expect": { "error": "invalid" } },
+    {
+      "call": "action", "name": "checkin", "payload": { "habit": "hb1" }, "ctx": { "viewer": "system", "role": "system" },
+      "expect": { "error": "invalid" }
+    }
+  ],
+  "expect": {
+    "records": [
+      { "subject": "m_other", "collection": "habits", "id": "hb9", "body": { "kind": "water" } },
+      { "collection": "meta", "id": "counter", "data_class": "sensitive", "body": { "next": 4 } }
+    ]
+  }
+}
