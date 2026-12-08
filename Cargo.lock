@@ -1385,6 +1385,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fa-plugin-career-skill-coach"
+version = "0.1.0"
+dependencies = [
+ "fa-plugin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "fa-plugin-event-planner"
 version = "0.1.0"
 dependencies = [
