@@ -355,7 +355,9 @@ pub fn habits() -> Result<Vec<Habit>> {
 }
 
 pub fn habit(id: &str) -> Result<Option<Habit>> {
-    Ok(store::get(HABITS, id)?.as_ref().and_then(Habit::from_record))
+    Ok(store::get(HABITS, id)?
+        .as_ref()
+        .and_then(Habit::from_record))
 }
 
 pub fn checkins(habit: &str) -> Result<Vec<Checkin>> {

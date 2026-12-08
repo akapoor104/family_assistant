@@ -147,7 +147,9 @@ pub fn message(sit: Situation, voice: Voice, unit: &str) -> String {
     use Situation::{Done, Fresh, Milestone, Open, Restart};
     use Voice::{Cheerful, Direct, Gentle, Kid};
     match (sit, voice) {
-        (Fresh, Gentle) => "A small start is a good start. Tap it off when you have done it today.".into(),
+        (Fresh, Gentle) => {
+            "A small start is a good start. Tap it off when you have done it today.".into()
+        }
         (Fresh, Direct) => "Do it today, then tap it off.".into(),
         (Fresh, Cheerful) => "Ready when you are! Tap it off after today's go.".into(),
         (Fresh, Kid) => "Ready to start? Tap the star when you are done!".into(),
@@ -166,12 +168,18 @@ pub fn message(sit: Situation, voice: Voice, unit: &str) -> String {
         (Done { .. }, Cheerful) => "Brilliant, you did it!".into(),
         (Done { .. }, Kid) => "Hooray, you did it!".into(),
 
-        (Open { streak }, Gentle) => format!("You have {streak} {unit} in a row. There is still time today."),
+        (Open { streak }, Gentle) => {
+            format!("You have {streak} {unit} in a row. There is still time today.")
+        }
         (Open { streak }, Direct) => format!("{streak} {unit} in a row. Keep it going today."),
-        (Open { streak }, Cheerful) => format!("{streak} {unit} in a row! Let's keep it rolling today."),
+        (Open { streak }, Cheerful) => {
+            format!("{streak} {unit} in a row! Let's keep it rolling today.")
+        }
         (Open { streak }, Kid) => format!("{streak} {unit} in a row! Can you do it today too?"),
 
-        (Milestone { streak }, Gentle) => format!("{streak} {unit} in a row. A real habit is forming."),
+        (Milestone { streak }, Gentle) => {
+            format!("{streak} {unit} in a row. A real habit is forming.")
+        }
         (Milestone { streak }, Direct) => format!("{streak} {unit} in a row. Well done."),
         (Milestone { streak }, Cheerful) => format!("{streak} {unit} in a row! What a star!"),
         (Milestone { streak }, Kid) => format!("{streak} {unit} in a row! You are amazing!"),
@@ -360,7 +368,11 @@ mod tests {
             quality: Some(Rating::Poor),
         });
         for s in suggest(&h) {
-            assert!(!s.reason.chars().any(|c| c.is_ascii_digit()), "{}", s.reason);
+            assert!(
+                !s.reason.chars().any(|c| c.is_ascii_digit()),
+                "{}",
+                s.reason
+            );
             assert!(!s.reason.to_lowercase().contains("knee"));
         }
     }
@@ -392,7 +404,14 @@ mod tests {
 
     #[test]
     fn the_prompt_uses_fixed_words_only() {
-        let p = prompt(Kind::Custom, Voice::Cheerful, Audience::Adult, 4, "days", false);
+        let p = prompt(
+            Kind::Custom,
+            Voice::Cheerful,
+            Audience::Adult,
+            4,
+            "days",
+            false,
+        );
         assert!(p.contains("a healthy habit"));
         assert!(p.contains("4 days"));
         assert!(!p.contains("Custom"));

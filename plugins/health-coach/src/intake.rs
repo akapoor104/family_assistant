@@ -72,19 +72,20 @@ fn parse(lower: &str, kid: bool) -> Option<Parsed> {
         }
         if has(&["glass", "cup"]) && has(&["drank", "water", "drink"]) {
             return Some(
-                number_before(lower, &GLASSES).map_or(
-                    Parsed::Ask("How many glasses of water?"),
-                    |n| Parsed::Amount(Kind::Water, n),
-                ),
+                number_before(lower, &GLASSES)
+                    .map_or(Parsed::Ask("How many glasses of water?"), |n| {
+                        Parsed::Amount(Kind::Water, n)
+                    }),
             );
         }
         return None;
     }
     if has(&["slept", "sleep"]) {
         return Some(
-            number_before(lower, &HOURS).map_or(Parsed::Ask("How many hours did you sleep?"), |n| {
-                Parsed::Amount(Kind::Sleep, n)
-            }),
+            number_before(lower, &HOURS)
+                .map_or(Parsed::Ask("How many hours did you sleep?"), |n| {
+                    Parsed::Amount(Kind::Sleep, n)
+                }),
         );
     }
     if has(&["glass", "cup"]) && has(&["drank", "water", "drink"]) {

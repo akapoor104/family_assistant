@@ -37,11 +37,7 @@ pub fn milestone_payload(schedule: Schedule, n: u32) -> Value {
 
 /// Publishes `health.checkin.missed` (class `personal`).
 pub fn publish_missed() {
-    if let Err(e) = bus::publish(
-        model::TOPIC_MISSED,
-        &missed_payload(),
-        DataClass::Personal,
-    ) {
+    if let Err(e) = bus::publish(model::TOPIC_MISSED, &missed_payload(), DataClass::Personal) {
         log::warn(&format!("could not publish an event: {e}"));
     }
 }

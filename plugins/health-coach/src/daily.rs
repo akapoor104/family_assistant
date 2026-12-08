@@ -266,7 +266,10 @@ mod tests {
         );
         // A new check-in starts a new lapse later.
         let c = [checkin("2027-01-01"), checkin("2027-01-02")];
-        assert_eq!(plan(NOW, &settings(2), &h, &c, "2027-01-01", None).missed, None);
+        assert_eq!(
+            plan(NOW, &settings(2), &h, &c, "2027-01-01", None).missed,
+            None
+        );
     }
 
     #[test]

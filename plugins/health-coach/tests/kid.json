@@ -34,7 +34,7 @@
         "result": { "ok": true },
         "records": [
           { "collection": "habits", "id": "hb1", "data_class": "sensitive", "body": { "kind": "play", "target": 30, "schedule": "daily" } },
-          { "collection": "meta", "id": "settings", "data_class": "sensitive", "body": { "kind": true } }
+          { "collection": "meta", "id": "settings", "data_class": "sensitive", "body": { "kid": true } }
         ]
       }
     },

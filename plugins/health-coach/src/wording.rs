@@ -71,7 +71,10 @@ pub fn handle_result(cx: &Ctx, event: &Event) -> Result<()> {
     }
     h.pending = None;
     if p.get("ok").and_then(Value::as_bool) == Some(true)
-        && let Some(text) = p.get("text").and_then(Value::as_str).and_then(coach::accept)
+        && let Some(text) = p
+            .get("text")
+            .and_then(Value::as_str)
+            .and_then(coach::accept)
     {
         h.wording = Some(Wording {
             text,

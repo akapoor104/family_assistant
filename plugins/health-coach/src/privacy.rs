@@ -12,20 +12,8 @@ use crate::summary;
 /// Strings and numbers that must never appear in anything that leaves the
 /// member's own screen.
 const DETAIL: [&str; 14] = [
-    "zumba",
-    "knee",
-    "walking",
-    "walk",
-    "sleep",
-    "water",
-    "strength",
-    "minutes",
-    "glasses",
-    "hours",
-    "37",
-    "6.5",
-    "elevated",
-    "blood",
+    "zumba", "knee", "walking", "walk", "sleep", "water", "strength", "minutes", "glasses",
+    "hours", "37", "6.5", "elevated", "blood",
 ];
 
 fn habits() -> Vec<Habit> {

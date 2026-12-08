@@ -13,7 +13,7 @@
         "contains": [
           { "id": "idea_walking" },
           { "id": "idea_strength" },
-          { "type": "button", "label": "Your health answers", "hide_in": [ "senior" ] },
+          { "type": "button", "label": "Your health answers", "hide_in": [ "kid", "senior" ] },
           { "type": "button", "label": "Settings", "hide_in": [ "kid", "senior" ] },
           { "type": "callout", "kind": "disclaimer" }
         ],

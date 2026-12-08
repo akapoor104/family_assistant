@@ -140,7 +140,11 @@ fn clean_name(s: &str) -> Result<String> {
 }
 
 fn check_kind(who: &Who, kind: Kind) -> Result<()> {
-    let ok = if who.kid { kind.kid_ok() } else { kind.adult_ok() };
+    let ok = if who.kid {
+        kind.kid_ok()
+    } else {
+        kind.adult_ok()
+    };
     if ok {
         Ok(())
     } else {

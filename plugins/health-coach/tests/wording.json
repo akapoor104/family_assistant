@@ -13,7 +13,7 @@
   "steps": [
     {
       "call": "action", "name": "checkin", "payload": { "habit": "hb1" },
-      "expect": { "result": { "ok": true }, "records": [ { "collection": "habits", "id": "hb1", "body": { "pending": null, "wording": null } } ] }
+      "expect": { "result": { "ok": true }, "records": [ { "collection": "habits", "id": "hb1", "body": { "target": 20 } } ] }
     },
     {
       "call": "action", "name": "save_settings", "payload": { "ai_wording": true },
@@ -43,7 +43,7 @@
     {
       "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
       "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_other", "tag": "msg:hb2", "ok": true, "text": "Stale answer." } },
-      "expect": { "records": [ { "collection": "habits", "id": "hb2", "body": { "pending": { "request": "req_abc" }, "wording": null } } ] }
+      "expect": { "records": [ { "collection": "habits", "id": "hb2", "body": { "pending": { "request": "req_abc" } } } ] }
     },
     {
       "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },

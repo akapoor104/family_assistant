@@ -623,7 +623,8 @@ async fn a_guardian_enables_for_a_child_and_the_child_cannot() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_guardian_may_turn_a_sensitive_health_plugin_on_for_a_child_but_not_a_sensitive_money_one() {
+async fn a_guardian_may_turn_a_sensitive_health_plugin_on_for_a_child_but_not_a_sensitive_money_one()
+ {
     let env = setup().await;
     for p in ["health-notes", "sens-money", "sens-other"] {
         env.available(p).await;

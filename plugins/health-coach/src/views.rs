@@ -20,7 +20,8 @@ use crate::who::Who;
 
 /// The notice on every screen: this is not medical advice (DESIGN_SPEC).
 const DISCLAIMER: &str = "This is general information to help you build habits. It is not medical advice. Talk to a doctor or nurse about your health.";
-const DISCLAIMER_KID: &str = "These are fun habits. Ask a grown-up if you have questions about your body.";
+const DISCLAIMER_KID: &str =
+    "These are fun habits. Ask a grown-up if you have questions about your body.";
 
 pub fn render(cx: &Ctx, view: &str, params: &Value) -> Result<Value> {
     if let Some(screen) = crate::sf().render(cx, view, params)? {
@@ -93,13 +94,21 @@ fn habit_card(cx: &Ctx, l: &Loaded, h: &Habit, all: &[model::Checkin], today: i6
     let mut kids = vec![
         ui::with(
             ui::stat(
-                if l.who.kid { "Days in a row" } else { "In a row" },
+                if l.who.kid {
+                    "Days in a row"
+                } else {
+                    "In a row"
+                },
                 format!("{} {unit}", s.streak),
             ),
             json!({ "simple_text": format!("{} {unit} in a row", s.streak) }),
         ),
         ui::progress(
-            if l.who.kid { "Stars this week" } else { "This week" },
+            if l.who.kid {
+                "Stars this week"
+            } else {
+                "This week"
+            },
             f64::from(s.week_done.min(s.week_goal)),
             f64::from(s.week_goal),
         ),
@@ -124,7 +133,11 @@ fn habit_card(cx: &Ctx, l: &Loaded, h: &Habit, all: &[model::Checkin], today: i6
         ui::view_button("Details", "habit", json!({ "id": h.id })),
         json!({ "hide_in": ["senior"] }),
     ));
-    let status = if s.done_today { Status::Ok } else { Status::None };
+    let status = if s.done_today {
+        Status::Ok
+    } else {
+        Status::None
+    };
     ui::card(Some(&h.title()), status, kids)
 }
 
@@ -205,7 +218,10 @@ fn home(cx: &Ctx) -> Result<Value> {
                 "Ideas"
             },
             vec![ui::list(
-                ideas.iter().map(|s| suggestion_item(s, l.who.kid)).collect(),
+                ideas
+                    .iter()
+                    .map(|s| suggestion_item(s, l.who.kid))
+                    .collect(),
                 "",
             )],
         ));
@@ -214,33 +230,40 @@ fn home(cx: &Ctx) -> Result<Value> {
     // The health file: a guardian fills it in for a child, so Kid mode does
     // not show it.
     let file = if l.health.is_none() {
-        ui::card(
-            Some("Tell the coach about you"),
-            Status::None,
-            vec![
-                ui::callout(
-                    "info",
-                    "A few questions help the coach suggest habits that suit you. Answers stay on this server and you can skip any of them.",
-                ),
-                ui::with(
-                    ui::view_button("Answer a few questions", "health_interview", json!({})),
-                    json!({ "simple_text": "Answer questions" }),
-                ),
-            ],
+        ui::with(
+            ui::card(
+                Some("Tell the coach about you"),
+                Status::None,
+                vec![
+                    ui::callout(
+                        "info",
+                        "A few questions help the coach suggest habits that suit you. Answers stay on this server and you can skip any of them.",
+                    ),
+                    ui::with(
+                        ui::view_button("Answer a few questions", "health_interview", json!({})),
+                        json!({ "simple_text": "Answer questions" }),
+                    ),
+                ],
+            ),
+            json!({ "hide_in": ["kid"] }),
         )
     } else {
         ui::with(
             ui::view_button("Your health answers", "health_versions", json!({})),
-            json!({ "hide_in": ["senior"] }),
+            json!({ "hide_in": ["kid", "senior"] }),
         )
     };
-    children.push(ui::with(file, json!({ "hide_in": ["kid"] })));
+    children.push(file);
     children.push(ui::with(
         ui::view_button("Settings", "settings", json!({})),
         json!({ "hide_in": ["kid", "senior"] }),
     ));
     children.push(disclaimer());
-    let title = if l.who.kid { "My healthy habits" } else { "Health habits" };
+    let title = if l.who.kid {
+        "My healthy habits"
+    } else {
+        "Health habits"
+    };
     Ok(ui::page(title, children))
 }
 
@@ -250,11 +273,9 @@ fn describe(kind: Kind, kid: bool) -> String {
     match (kind, schedule) {
         (Kind::Custom, _) => "Something of your own, like stretching or reading before bed.".into(),
         (Kind::Bedtime, _) => "Tick it off each night you go to bed on time.".into(),
-        (_, Schedule::Weekly) => format!(
-            "{} {} on {per_week} days a week.",
-            number(t),
-            kind.unit()
-        ),
+        (_, Schedule::Weekly) => {
+            format!("{} {} on {per_week} days a week.", number(t), kind.unit())
+        }
         _ => format!("{} {} a day.", number(t), kind.unit()),
     }
 }
@@ -263,11 +284,7 @@ fn amount_fields(kind: Kind, kid: bool) -> Vec<Value> {
     let (schedule, per_week) = kind.default_schedule();
     vec![
         ui::with(
-            ui::field(
-                "target",
-                &format!("Amount ({})", kind.unit()),
-                "number",
-            ),
+            ui::field("target", &format!("Amount ({})", kind.unit()), "number"),
             json!({ "value": kind.default_target(kid), "min": 0.5, "max": 1000, "step": 0.5 }),
         ),
         ui::with(
@@ -299,7 +316,11 @@ fn choose(cx: &Ctx) -> Result<Value> {
         ));
     } else {
         for kind in Kind::ALL {
-            let ok = if l.who.kid { kind.kid_ok() } else { kind.adult_ok() };
+            let ok = if l.who.kid {
+                kind.kid_ok()
+            } else {
+                kind.adult_ok()
+            };
             if !ok || (kind != Kind::Custom && habits.iter().any(|h| h.kind == kind)) {
                 continue;
             }
@@ -327,7 +348,11 @@ fn choose(cx: &Ctx) -> Result<Value> {
             }
             kids.push(ui::callout("info", &describe(kind, l.who.kid)));
             kids.push(ui::with(
-                ui::action_button("Add with these numbers", "add_habit", json!({ "kind": kind.as_str() })),
+                ui::action_button(
+                    "Add with these numbers",
+                    "add_habit",
+                    json!({ "kind": kind.as_str() }),
+                ),
                 json!({ "style": "primary", "simple_text": "Add this" }),
             ));
             if !l.who.kid {
@@ -341,14 +366,22 @@ fn choose(cx: &Ctx) -> Result<Value> {
     }
     children.push(ui::view_button("Back", "home", json!({})));
     children.push(disclaimer());
-    let title = if l.who.kid { "Pick a habit" } else { "Choose a habit" };
+    let title = if l.who.kid {
+        "Pick a habit"
+    } else {
+        "Choose a habit"
+    };
     Ok(ui::page(title, children))
 }
 
 fn habit(cx: &Ctx, params: &Value) -> Result<Value> {
     let l = load(cx)?;
     let id = params.get("id").and_then(Value::as_str).unwrap_or("");
-    let found = if id.is_empty() { None } else { model::habit(id)? };
+    let found = if id.is_empty() {
+        None
+    } else {
+        model::habit(id)?
+    };
     let Some(h) = found else {
         return Ok(ui::page(
             "Habit",
@@ -474,7 +507,11 @@ fn settings(cx: &Ctx) -> Result<Value> {
                 json!({ "value": s.reminders }),
             ),
             ui::with(
-                ui::field("missed_after", "Tell my family circle if I miss check-ins", "select"),
+                ui::field(
+                    "missed_after",
+                    "Tell my family circle if I miss check-ins",
+                    "select",
+                ),
                 json!({
                     "value": s.missed_after.to_string(),
                     "help": "Only the fact that check-ins were missed is shared, never what they were. Who sees it follows your sharing choices.",
@@ -488,7 +525,11 @@ fn settings(cx: &Ctx) -> Result<Value> {
                 }),
             ),
             ui::with(
-                ui::field("ai_wording", "Friendlier wording from the local assistant", "toggle"),
+                ui::field(
+                    "ai_wording",
+                    "Friendlier wording from the local assistant",
+                    "toggle",
+                ),
                 json!({
                     "value": s.ai_wording,
                     "help": "Made on this server only, never sent to a cloud service. When it is off or not available the built-in messages are used.",
