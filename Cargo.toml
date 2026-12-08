@@ -7,6 +7,7 @@ members = [
     "crates/fa-host",
     "crates/fa-bus",
     "crates/fa-gateway",
+    "crates/fa-google",
     "crates/fa-notify",
     "crates/fa-intake",
     "crates/fa-server",
