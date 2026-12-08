@@ -1282,6 +1282,7 @@ dependencies = [
  "fa-core",
  "fa-store",
  "getrandom 0.4.4",
+ "regex",
  "reqwest",
  "serde",
  "serde_json",
@@ -1289,6 +1290,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "unicode-normalization",
 ]
 
 [[package]]

@@ -151,8 +151,8 @@ async fn classify_goes_to_jev_for_public_text_when_the_local_answer_is_no_option
 }
 
 #[tokio::test]
-async fn classify_never_sends_personal_or_sensitive_text_to_jev() {
-    for class in [DataClass::Personal, DataClass::Sensitive] {
+async fn classify_never_sends_sensitive_text_to_jev() {
+    for class in [DataClass::Sensitive] {
         // A local model that is down, and Jev ready.
         let local = Scripted::new("local", None);
         let jev = Scripted::new("jev", Some("urgent"));
@@ -203,16 +203,16 @@ async fn generate_high_quality_uses_the_cloud_for_public_text_only() {
     assert_eq!(local.calls(), 0);
     assert!(l.status().cloud.last_call.unwrap().ok);
 
-    // Personal and sensitive stay home: the local model answers.
-    for class in [DataClass::Personal, DataClass::Sensitive] {
+    // Sensitive stays home: the local model answers.
+    for class in [DataClass::Sensitive] {
         let got = l.generate(&plugin(), "p", class, HIGH).await.unwrap();
         assert_eq!(got.text, "local text", "{class:?}");
         assert_eq!(got.class, class);
     }
     assert_eq!(cloud.calls(), 1);
-    // And with no local model, personal text has no answer at all.
+    // And with no local model, sensitive text has no answer at all.
     let l = ladder(None, None, Some(&cloud));
-    let got = l.generate(&plugin(), "p", DataClass::Personal, HIGH).await;
+    let got = l.generate(&plugin(), "p", DataClass::Sensitive, HIGH).await;
     assert_eq!(got.unwrap_err(), NoAnswer::Unavailable);
     assert_eq!(cloud.calls(), 1);
 }
@@ -279,4 +279,73 @@ async fn the_gateway_classify_has_a_deadline() {
         .classify(&plugin(), "q", &options(), "{}", DataClass::Public)
         .await;
     assert_eq!(got.unwrap_err(), NoAnswer::Failed);
+}
+
+fn ladder_knowing(
+    local: Option<&Arc<Scripted>>,
+    jev: Option<&Arc<Scripted>>,
+    cloud: Option<&Arc<Scripted>>,
+) -> Ladder {
+    let mut known = fa_gateway::Known::new();
+    known.add_member("Anna Lee", None);
+    let p = |s: Option<&Arc<Scripted>>| s.map(|s| Arc::clone(s) as Arc<dyn Provider>);
+    Ladder::new(
+        Providers {
+            local: p(local),
+            jev: p(jev),
+            cloud: p(cloud),
+        },
+        Guard::with_known(known),
+        Budget::new(),
+        Arc::new(|| chrono::DateTime::parse_from_rfc3339("2027-01-01T00:00:00Z").unwrap()),
+    )
+}
+
+#[tokio::test]
+async fn personal_text_goes_to_the_cloud_redacted_and_comes_back_restored() {
+    let cloud = Scripted::new("cloud", Some("A card for [PERSON_1] and [PERSON_2]."));
+    let l = ladder_knowing(None, None, Some(&cloud));
+    // Labelled public, but it names a member: the guard raises it to personal.
+    let got = l
+        .generate(
+            &plugin(),
+            "Write a card for Anna Lee",
+            DataClass::Public,
+            HIGH,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        *cloud.last_user.lock().unwrap(),
+        "Write a card for [PERSON_1]"
+    );
+    assert_eq!(got.text, "A card for Anna Lee and [PERSON_2].");
+    assert_eq!(got.class, DataClass::Personal);
+}
+
+#[tokio::test]
+async fn text_the_guard_finds_sensitive_stays_home_whatever_the_label() {
+    let local = Scripted::new("local", Some("local text"));
+    let cloud = Scripted::new("cloud", Some("cloud text"));
+    let jev = Scripted::new("jev", Some("urgent"));
+    let l = ladder_knowing(Some(&local), Some(&jev), Some(&cloud));
+    let got = l
+        .generate(&plugin(), "Anna has diabetes", DataClass::Public, HIGH)
+        .await
+        .unwrap();
+    assert_eq!(got.text, "local text");
+    assert_eq!(got.class, DataClass::Sensitive);
+    let down = Scripted::new("down", None);
+    let l = ladder_knowing(Some(&down), Some(&jev), Some(&cloud));
+    let got = l
+        .classify(
+            &plugin(),
+            "Does Anna have diabetes?",
+            &options(),
+            "{}",
+            DataClass::Public,
+        )
+        .await;
+    assert_eq!(got.unwrap_err(), NoAnswer::Failed);
+    assert_eq!((cloud.calls(), jev.calls()), (0, 0));
 }
