@@ -20,6 +20,7 @@ members = [
     "plugins/shopper",
     "plugins/career-skill-coach",
     "plugins/health-coach",
+    "plugins/retirement-tax-planner",
 ]
 
 [workspace.package]

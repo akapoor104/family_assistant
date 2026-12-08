@@ -1,0 +1,36 @@
+{
+  "name": "the checklist screen lists the pack's dates, warns they are unreviewed, and adds them as sensitive tasks under a generic public title",
+  "ctx": { "viewer": "m_parent1", "subject": "h_home1", "role": "adult", "now": "2026-12-08T10:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "render", "view": "checklist",
+      "expect": {
+        "contains": [
+          { "type": "callout", "kind": "disclaimer" },
+          { "type": "callout", "kind": "warning", "text": "These dates come from a data pack no person has checked yet. Confirm each one with the IRS before relying on it." },
+          { "title": "Federal estimated tax payment 1", "subtitle": "15 April 2026", "note": "Past", "status": "none" },
+          { "title": "Federal estimated tax payment 4", "subtitle": "15 January 2027", "note": "Later", "status": "ok" },
+          { "type": "button", "action": "sync_tasks" }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "sync_tasks", "payload": {},
+      "expect": {
+        "result": { "ok": true, "message": "Added to your tasks", "view": "checklist" },
+        "tasks": [
+          { "source_ref": "tax:2026:q4", "title": "Federal estimated tax payment 4", "due": "2027-01-15", "data_class": "sensitive", "public_title": "Money reminder", "assignee": "m_parent1" }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "sync_tasks", "payload": {},
+      "expect": { "result": { "ok": true, "message": "Your tasks are already up to date" } }
+    },
+    {
+      "call": "render", "view": "checklist",
+      "ctx": { "now": "2027-01-10T10:00:00-08:00" },
+      "expect": { "contains": [ { "title": "Federal estimated tax payment 4", "note": "Coming up soon", "status": "attention" } ] }
+    }
+  ]
+}

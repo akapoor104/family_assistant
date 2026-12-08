@@ -1,0 +1,52 @@
+{
+  "name": "the daily schedule: dated checklist tasks are sensitive with a generic public title, the January review task appears once, nobody in the plan means no tasks",
+  "ctx": { "viewer": "system", "subject": "h_home1", "role": "system", "now": "2026-12-08T06:30:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "people", "id": "m_parent1", "data_class": "sensitive", "private": false, "body": { "label": "You" } },
+    { "collection": "people", "id": "m_parent2", "data_class": "sensitive", "private": false, "body": { "label": "Partner" } }
+  ],
+  "steps": [
+    {
+      "call": "handle_event", "event": { "topic": "schedule.retirement-tax-planner.daily", "owner": "h_home1", "payload": { "schedule": "daily" } },
+      "expect": {
+        "tasks": [
+          { "source_ref": "tax:2026:q4", "title": "Federal estimated tax payment 4", "due": "2027-01-15", "data_class": "sensitive", "public_title": "Money reminder", "assignee": "m_parent1" }
+        ],
+        "events": []
+      }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.retirement-tax-planner.daily", "owner": "h_home1", "payload": { "schedule": "daily" } },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.retirement-tax-planner.daily", "owner": "h_home1", "payload": { "schedule": "daily" } },
+      "ctx": { "now": "2027-01-05T06:30:00-08:00" },
+      "expect": {
+        "tasks": [
+          { "source_ref": "pack-review:2027", "title": "Review the tax data pack for 2027", "due": "2027-01-31", "data_class": "sensitive", "public_title": "Money reminder", "assignee": "m_parent1" },
+          { "source_ref": "tax:2026:q4", "due": "2027-01-15", "public_title": "Money reminder" }
+        ]
+      }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.retirement-tax-planner.daily", "owner": "h_home1", "payload": { "schedule": "daily" } },
+      "ctx": { "now": "2027-01-06T06:30:00-08:00" },
+      "expect": {
+        "tasks": [
+          { "source_ref": "pack-review:2027" },
+          { "source_ref": "tax:2026:q4" }
+        ]
+      }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "something.else", "owner": "h_home1" },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.retirement-tax-planner.daily", "owner": "h_home2", "payload": { "schedule": "daily" } },
+      "ctx": { "subject": "h_home2", "now": "2027-01-05T06:30:00-08:00" },
+      "expect": { "tasks": [], "events": [] }
+    }
+  ]
+}
