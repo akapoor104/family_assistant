@@ -518,6 +518,18 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 |---|---|
 | Verify on the Framework Desktop: GPU use in containers (`deploy/ai-setup.sh gpu`; fall back to the host install if it shows CPU only), the image tags, both health checks, the speech model download call, the unified-memory limit for the GPU, and the speed of the chosen models | First use of local AI on the home server |
 
+## Added 2026-12-08, WP-4.4
+
+| # | Decision | Why |
+|---|---|---|
+| 370 | The decision table engine is a small evaluator in `fa-gateway/src/rules.rs`, not the GoRules `zen-engine` crate. Measured 2026-12-08 with `zen-engine` 2.1.8 and `default-features = false`: `cargo tree` for `fa-gateway` is 242 unique crates; a project depending only on `zen-engine` is 361 unique crates, 296 of them not already in `fa-gateway`'s tree. It pulls `rquickjs` (the QuickJS C engine, `rquickjs-sys`, built with `cc`), about 30 `swc_*` crates (a TypeScript and JavaScript compiler), `aws-lc-sys` and AWS request-signing crates, and `rquickjs` is not optional in that version, so no feature flag drops it. A clean build of it was not timed (the disk limit in the build brief); the dependency count and the C code were reason enough | CLAUDE.md rule 9 (no new infrastructure) and the small disk. The template's table needs a few lines of matching, not a JavaScript runtime. Not measured: how `zen-engine` evaluates the template's table. The open item "Confirm the GoRules ZEN engine fits" is closed |
+| 371 | Tables stay in the GoRules JDM JSON format, so a plugin author can still edit them in the GoRules editor and a later move to `zen-engine` changes no table. Supported subset: exactly one `inputNode`, one `decisionTableNode` and one `outputNode` (other node types are refused); hit policies `first` (answers an object, or `null` when no row matches) and `collect` (answers an array, empty when none match); `inputs[].field` is a name or dotted path into the input JSON (a missing field is `null`) | The subset is what the template and the plugin catalog need. Refusing the rest when the table is compiled means a table never silently means something different from what the editor shows |
+| 372 | Input cells are comma-separated tests, any of which may pass: empty or `-` (any), literals (numbers, `"text"`, `'text'`, `true`, `false`, `null`), `!= x`, `< <= > >=` with a number, ranges `[a..b]` `(a..b)` `[a..b)` `(a..b]`. Comparisons and ranges never pass on a non-number. Output cells are a literal or a field reference (`name`, `a.b`, `$.name`); empty is `null`. Anything else, such as arithmetic, is a compile error naming the row | Keeps the evaluator reviewable in one screen. Calculations belong in plugin code, where they are tested |
+| 373 | The host reads `<version folder>/assets/<name>.json`. The name must match `^[a-z0-9][a-z0-9_-]{0,63}$`; the folder and file are resolved with `canonicalize` and refused unless `assets` is the version folder's own `assets` and the file sits directly in it (no `..`, no links out). The file is parsed and compiled on first use and kept in the loaded plugin version (`LoadedPlugin`), so the cache key is (plugin, version, table) and a hot-swapped version starts empty. Failures are not cached. A plugin loaded without a folder has no tables | Versions are immutable, so a cache that lives and dies with the loaded version needs no invalidation |
+| 374 | `decide.rules` is evaluated in `fa-host` (`tables.rs`, `services.rs`), not through the `Gateway`. Rules are pure, free and deterministic, and the scenario runner and `fa-cli plugin test` have no gateway, so scenario tests can use them. `fa_gateway::rules` holds the evaluator and limits; `Gateway::rules` and `rules::evaluate(table_text, input_text)` stay for one-off use. The `decide` service with `rules` granted is checked first, as before. No data class is passed: tables see only the input the plugin gave them and nothing leaves the process | Smaller change than attaching a gateway to the runner; the grant check and rule 7 (a plugin copes when `decide` is `unavailable`) are unchanged |
+| 375 | Limits: table file 256 KiB, 2000 rows, 64 columns per side; input 64 KiB; answer 64 KiB; evaluation 100 ms (checked every 64 rows). A missing or badly named table, bad JSON, an unsupported table, or an input or answer over its limit is `invalid`; running past the time is `failed` | Bounds a bad table or input; the evaluator has no loops or recursion, so the time check is a backstop |
+| 376 | The template plugin is unchanged: its table in `assets/summary-status.json` is covered by an evaluator unit test and a host test that calls it through the fixture plugin (`crates/fa-host/tests/rules.rs`). Calling `decide.rules` from the template would add the `decide` service and a table copy to its scenario setup for no gain. This supersedes the "until rules land" note in DECISIONS 88 only in that the host now supports it | DECISIONS 88: keep the template's permissions to `store`, `log` and `files` |
+
 ## Open items
 
 | Item | Needed by |
@@ -526,7 +538,6 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | Domain name, email sending method, backup disk | M0 |
 | TypeSafe (Jev) API key from console.typesafe.ai; the homepage still says "early access" | M4 |
 | Admin: the cloud LLM API key (Anthropic by default, DECISIONS 307); and its web search pricing against the $8 research share (WP-4.3 pricing data pack, WP-4.8) | M4 |
-| Confirm the GoRules ZEN engine fits the decision-table need | M4 |
 | Whether Google Calendar and Tasks scopes are classed as sensitive (not stated on the pages read; assumed yes) | M3 |
 | Contract change: a manifest `category = money\|health\|general` field, so `is_money` stops treating every sensitive plugin as money (blocks health-coach for the child, WP-5.4) | M5 |
 | Contract change: the `guardian-managed` audience's meaning: rename it to `children` or document it | M5 |
@@ -544,7 +555,7 @@ Checked against the vendors' own pages on 2026-12-06:
 
 - **Jev:** endpoint `POST https://api.typesafe.ai/v1/systemone`, bearer key; $0.042 per million input tokens, output free; self-serve pay as you go; no training on customer inputs; zero data retention only on a custom plan; hosted in the United States. Rate limits are per account and were not read.
 - **Google sign-in:** External apps in Testing status lose non-sign-in authorisations after seven days; `drive.file` is non-sensitive.
-- **GoRules ZEN engine:** MIT licence, Rust crate `zen-engine` (version 2), decisions stored as JSON.
+- **GoRules ZEN engine:** MIT licence, Rust crate `zen-engine` (version 2), decisions stored as JSON. Dependency count and C code measured by `cargo tree` on 2026-12-08 (DECISIONS 370); not built, not used. The JDM subset in DECISIONS 371 and 372 is evaluated by our own code.
 - **WebAssembly from Rust:** `cargo build --target wasm32-wasip2` with `wit-bindgen`; `cargo-component` is being deprecated.
 
 Not checked: no tool or library named in these documents has been installed or run. Local model and speech performance on the Framework Desktop is unmeasured.
