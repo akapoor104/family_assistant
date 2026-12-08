@@ -254,14 +254,30 @@ impl Ladder {
 
         // Step 3: Jev, for text the guard lets out and while the budget holds.
         if let Some(jev) = &self.providers.jev {
-            let text = format!("{question}{SEP}{state}");
+            // The options are guarded too: they go out as written (the answer
+            // must be one of them), so if redaction would change any of them
+            // the step is skipped rather than sending them.
+            let text = format!("{question}{SEP}{state}{SEP}{}", options.join("\n"));
             match self
                 .hosted_gate(Step::Jev, plugin, CallKind::Classify, &text, declared)
                 .await
             {
                 Ok((clean, _restore)) => {
                     // The answer is one of the plugin's own options: nothing to restore.
-                    let (q, s) = clean.split_once(SEP).unwrap_or((clean.as_str(), ""));
+                    let mut parts = clean.splitn(3, SEP);
+                    let (q, s, o) = (
+                        parts.next().unwrap_or(""),
+                        parts.next().unwrap_or(""),
+                        parts.next().unwrap_or(""),
+                    );
+                    if o != options.join("\n") {
+                        tracing::info!("Jev skipped: classify options hold personal values");
+                        return Err(if tried {
+                            NoAnswer::Failed
+                        } else {
+                            NoAnswer::Unavailable
+                        });
+                    }
                     let hosted = ChoiceRequest {
                         question: q.to_owned(),
                         state: s.to_owned(),

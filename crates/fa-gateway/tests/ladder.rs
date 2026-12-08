@@ -349,3 +349,23 @@ async fn text_the_guard_finds_sensitive_stays_home_whatever_the_label() {
     assert_eq!(got.unwrap_err(), NoAnswer::Failed);
     assert_eq!((cloud.calls(), jev.calls()), (0, 0));
 }
+
+#[tokio::test]
+async fn classify_options_naming_a_member_never_go_to_jev() {
+    let jev = Scripted::new("jev", Some("urgent"));
+    let l = ladder_knowing(None, Some(&jev), None);
+    let names = vec!["Anna Lee".to_owned(), "someone else".to_owned()];
+    let got = l
+        .classify(&plugin(), "Who is it for?", &names, "{}", DataClass::Public)
+        .await;
+    assert_eq!(got.unwrap_err(), NoAnswer::Unavailable);
+    assert_eq!(jev.calls(), 0);
+
+    // Options that name nobody still go out.
+    let got = l
+        .classify(&plugin(), "q", &options(), "{}", DataClass::Public)
+        .await
+        .unwrap();
+    assert_eq!(got, "urgent");
+    assert_eq!(jev.calls(), 1);
+}
