@@ -671,6 +671,16 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | Admin or lead: make one real research call with a key once the pricing pack is reviewed, and compare the usage in the ledger with the worst-case estimate (DECISIONS 355) and the web search price | First live use |
 | If OpenAI-compatible or Gemini research is wanted, read the vendor's current web search documentation, add it to the adapter, set `supports_web_search`, and add a priced entry with its source to the pricing pack (DECISIONS 450) | Choosing another cloud provider |
 
+## Added 2026-12-08, M5 plan
+
+| # | Decision | Why |
+|---|---|---|
+| 459 | M5 is built on `m5-planners-coaches`, stacked on M4 (`m4-decision-ladder`, PR #20). Each package branches from it and merges back. Decision numbers: WP-5.1 470-499, WP-5.2 500-519, WP-5.3 520-549, WP-5.4 550-579, WP-5.5 580-609, WP-5.6 610-649, M5 integration and review 650 onward | Parallel packages append to this file without clashing numbers |
+| 460 | Summary files live in the store of the plugin that uses them, not in a core `summary_files` table: contract 0.1 has no host service that lets a plugin read one, and both M5 readers own the file's scope (`retirement-tax-planner` the household's financial file, `health-coach` the member's health file). `fa-plugin-sdk` gains a `summary_files` module: the envelope and the financial and health version 1 types, validation (aggregates only, member ids not names), interview steps for the `interview` component, import (an `upload` field, `files.text`, a preview screen, then save) and versions (one `sensitive`, private record per version, newest read by default). The ARCHITECTURE `summary_files` table is not built. **Contract change requested** when a second plugin needs the same file (wave 2 `investing`, `spend-bills`): a host `summaries` service over a core table | Smallest change that needs no contract change; one implementation shared through the SDK |
+| 461 | The JSON Schemas for summary files are new files written by WP-5.1, as DECISIONS 71 assigned; no existing schema changes | DECISIONS 71 left them to WP-5.1 |
+| 462 | `is_money` (DECISIONS 146) is narrowed: a plugin is a money plugin if its `family` is `money`, or if its `data_class_max` is `sensitive` and its `family` is not `health`. A health plugin may then be turned on for a child by a guardian; an unknown sensitive plugin is still treated as money. Made in `fa-server` by WP-5.4. The `category` contract change stays open | Unblocks `health-coach` for the child (DESIGN_SPEC: each member, child via guardian) without a contract change |
+| 463 | The birthday to gift chain: deliveries run for the event's owner (DECISIONS 137), so `event.birthday.upcoming` from a member's own plan reaches that member's `shopper`. A household plan's birthday reaches no member-scope subscriber. Payload: `person` (a member id, or the plan's own `p_` reference for someone outside the family), `date`, `age_turning`, `days_ahead`, `plan`; class `personal`; never a name. **Open item:** fan out household-owned events to the household's adults for member-scope subscribers | Works end to end without a server change; the gap is written down |
+
 ## Open items
 
 | Item | Needed by |
@@ -688,6 +698,7 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | Contract change: add the Google routes (`GET /api/google`, `POST /api/google/connect`, `DELETE /api/google/{feature}`), their error codes and the `?google=` and `?google_error=` return of `/auth/google/callback` to `api.openapi.yaml` (DECISIONS 271) | M3 |
 | Contract change: add the Drive backup additions to `api.openapi.yaml`: `drive` in `GET /api/google` for admins, `drive_backup` in `GET /api/admin/system`, `features:["drive"]` and `DELETE /api/google/drive`, error `drive_connected_by_another_admin` (409), and the `/settings/system?drive=` return (DECISIONS 297) | M3 |
 | Before Drive backup is turned on: enable the Google Drive API in the Cloud project (`drive.file` itself is non-sensitive, checked 2026-12-06; see below) | Before first Drive backup |
+| Fan out household-owned events to that household's adults for member-scope subscribers, so a household birthday plan reaches `shopper` (DECISIONS 463) | M6 |
 | The original idea list has no items 9 and 10; nothing was added for them | — |
 
 ## What has and has not been checked
