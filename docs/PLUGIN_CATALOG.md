@@ -63,7 +63,7 @@ Wave 1 is the agreed first set: one plugin per family. Waves 2 and 3 are suggest
 - **AI use:** public research for ideas and itineraries through `decide.research` (age, interests, place, month and a rounded budget; never a name). Works with `decide` unavailable: the starter checklist is always there.
 
 ### `shopper` (Shopping)
-- **For:** adults; child may keep a wish list. **Scope:** member. **Data class:** personal.
+- **For:** adults; a child keeps a wish list only (audience `everyone`, DECISIONS 520). **Scope:** member. **Data class:** personal. Gift needs are private to the planner (DECISIONS 524).
 - **Does:** a need ("gift for a 10-year-old who likes robotics, under $50") becomes a shortlist with reasons. Gift mode reacts to `event.birthday.upcoming`; bargain mode tracks a target price. Publishes `purchase.planned` and `purchase.made`.
 - **AI use:** live web research with sources, answered asynchronously; classification of options by Jev or the local model. Ages and interests are sent, never names. Prices are shown as found on a date, not as guaranteed.
 

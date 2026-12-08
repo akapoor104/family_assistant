@@ -1,0 +1,40 @@
+{
+  "name": "a child keeps a wish list and nothing else: no prices, research, gifts or purchases; Kid and Senior modes",
+  "ctx": { "viewer": "m_kid1", "subject": "m_kid1", "role": "child", "mode": "kid", "now": "2027-01-04T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "needs", "id": "n9", "body": { "mode": "gift", "label": "x", "status": "open", "created": "2027-01-01" } }
+  ],
+  "steps": [
+    {
+      "call": "render", "view": "home",
+      "expect": { "contains": [ { "type": "empty", "title": "Your wish list is empty" }, { "type": "form", "action": "add_need" }, { "type": "callout", "kind": "tip" } ], "not_contains": [ { "kind": "money" }, { "type": "callout", "kind": "disclaimer" } ] }
+    },
+    {
+      "call": "action", "name": "add_need", "payload": { "mode": "gift", "item": "a robot kit", "note": "to build things", "budget": "40" },
+      "expect": { "records": [ { "collection": "needs", "id": "n1", "private": false, "body": { "mode": "wish", "item": "a robot kit", "note": "to build things", "age": null } } ], "events": [], "tasks": [] }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": { "contains": [ { "id": "n1", "title": "a robot kit", "subtitle": "to build things" }, { "type": "button", "action": "close_need", "label": "Got it" } ] }
+    },
+    { "call": "action", "name": "add_need", "payload": { "mode": "wish", "item": "" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "request_research", "payload": { "need": "n1" }, "expect": { "error": "denied" } },
+    { "call": "action", "name": "add_option", "payload": { "need": "n9", "title": "x" }, "expect": { "error": "denied" } },
+    { "call": "action", "name": "mark_bought", "payload": { "need": "n1" }, "expect": { "error": "denied" } },
+    { "call": "action", "name": "add_price", "payload": { "need": "n1", "price": "5" }, "expect": { "error": "denied" } },
+    { "call": "render", "view": "need", "params": { "id": "n9" }, "expect": { "error": "denied" } },
+    {
+      "call": "action", "name": "close_need", "payload": { "id": "n1" },
+      "expect": { "records": [ { "collection": "needs", "id": "n1", "body": { "status": "closed" } } ] }
+    },
+    {
+      "call": "render", "view": "need", "params": { "id": "n1" },
+      "ctx": { "viewer": "m_parent1", "role": "adult", "mode": "senior", "subject": "m_kid1" },
+      "expect": { "contains": [ { "type": "stat", "label": "Wish", "value": "a robot kit" }, { "type": "button", "action": "remove_need", "style": "danger" } ] }
+    },
+    {
+      "call": "action", "name": "remove_need", "payload": { "id": "n1" },
+      "expect": { "absent_records": [ { "collection": "needs", "id": "n1" } ] }
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "name": "bargain prices found on a date, planning and buying; a gift shortlist, choosing and buying; events carry no names",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-04T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "needs", "id": "n1", "body": { "mode": "bargain", "label": "", "item": "stand mixer", "category": "home", "target": 250, "status": "open", "created": "2027-01-01" } },
+    { "collection": "needs", "id": "n2", "private": true, "body": { "mode": "gift", "label": "Emma", "person": "p_emma", "age": 10, "interests": "robotics", "budget_max": 50, "category": "toys", "status": "open", "needed_by": "2027-02-20", "created": "2027-01-01" } }
+  ],
+  "steps": [
+    {
+      "call": "action", "name": "add_price", "payload": { "need": "n1", "price": "279.99", "place": "the big store", "date": "2027-01-02" },
+      "expect": { "records": [ { "collection": "prices", "id": "p1", "private": false, "body": { "need": "n1", "price": 279.99, "date": "2027-01-02", "place": "the big store" } } ] }
+    },
+    { "call": "action", "name": "add_price", "payload": { "need": "n1", "price": "260" }, "expect": { "records": [ { "collection": "prices", "id": "p2", "body": { "date": "2027-01-04", "price": 260 } } ] } },
+    { "call": "action", "name": "add_price", "payload": { "need": "n1", "price": "250", "date": "2027-02-01" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_price", "payload": { "need": "n1" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_price", "payload": { "need": "n2", "price": "10" }, "expect": { "error": "invalid" } },
+    {
+      "call": "render", "view": "need", "params": { "id": "n1" },
+      "expect": {
+        "contains": [
+          { "type": "stat", "label": "Lowest seen", "value": "260", "note": "Found on 4 January" },
+          { "title": "279.99", "subtitle": "Found on 2 January at the big store" },
+          { "type": "callout", "kind": "disclaimer", "text": "A price here is what was seen on a date. It can change and is not guaranteed." }
+        ],
+        "not_contains": [ { "type": "callout", "kind": "info", "text": "That is at or below your price. It was seen on a date and may have changed, so check before you buy." } ]
+      }
+    },
+    { "call": "action", "name": "add_price", "payload": { "need": "n1", "price": "239", "place": "an online shop" } },
+    {
+      "call": "render", "view": "need", "params": { "id": "n1" },
+      "expect": { "contains": [ { "type": "stat", "label": "Lowest seen", "value": "239", "status": "ok", "note": "Found on 4 January at an online shop" }, { "type": "callout", "kind": "info" } ] }
+    },
+    {
+      "call": "action", "name": "plan_buy", "payload": { "need": "n1" },
+      "expect": {
+        "records": [ { "collection": "needs", "id": "n1", "body": { "status": "chosen" } } ],
+        "events": [ { "topic": "purchase.planned", "data_class": "personal", "payload": { "item": "stand mixer", "category": "home", "estimate_band": "250 to 500" } } ]
+      }
+    },
+    { "call": "action", "name": "plan_buy", "payload": { "need": "n1" }, "expect": { "result": { "message": "Already planned" } } },
+    {
+      "call": "action", "name": "mark_bought", "payload": { "need": "n1", "price": "239" },
+      "expect": {
+        "records": [
+          { "collection": "needs", "id": "n1", "body": { "status": "bought" } },
+          { "collection": "bought", "id": "b4", "private": false, "body": { "need": "n1", "item": "stand mixer", "date": "2027-01-04", "price": 239 } }
+        ],
+        "events": [ { "topic": "purchase.made", "data_class": "personal", "payload": { "item": "stand mixer", "category": "home", "date": "2027-01-04" } } ]
+      }
+    },
+    { "call": "action", "name": "mark_bought", "payload": { "need": "n1" }, "expect": { "error": "invalid" } },
+    {
+      "call": "action", "name": "add_option", "payload": { "need": "n2", "title": "Robot kit for Emma", "reason": "builds and codes", "price": "45", "place": "a toy shop" },
+      "expect": { "records": [ { "collection": "options", "id": "o5", "private": true, "body": { "title": "Robot kit for Emma", "price": 45, "found_on": "2027-01-04", "category": "toys", "chosen": false } } ] }
+    },
+    { "call": "action", "name": "add_option", "payload": { "need": "n2", "title": "Chemistry set", "reason": "experiments", "category": "toys" } },
+    { "call": "action", "name": "add_option", "payload": { "need": "n2", "title": "" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_option", "payload": { "need": "n2", "title": "Book", "found_on": "2027-05-01" }, "expect": { "error": "invalid" } },
+    {
+      "call": "render", "view": "need", "params": { "id": "n2" },
+      "expect": {
+        "contains": [
+          { "id": "o5", "title": "Robot kit for Emma", "note": "45. Found on 4 January at a toy shop" },
+          { "type": "button", "action": "choose_option", "payload": { "id": "o5" } }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "choose_option", "payload": { "id": "o5" },
+      "expect": {
+        "records": [ { "collection": "options", "id": "o5", "body": { "chosen": true } }, { "collection": "needs", "id": "n2", "body": { "status": "chosen" } } ],
+        "tasks": [ { "source_ref": "buy:n2", "title": "Buy the gift", "due": "2027-02-20" } ],
+        "events": [ { "topic": "purchase.planned", "data_class": "personal", "payload": { "item": "kit for", "category": "toys", "estimate_band": "25 to 50", "needed_by": "2027-02-20" } } ]
+      }
+    },
+    { "call": "action", "name": "choose_option", "payload": { "id": "o5" }, "expect": { "result": { "message": "Already chosen" }, "events": [] } },
+    {
+      "call": "action", "name": "mark_bought", "payload": { "need": "n2" },
+      "expect": {
+        "records": [ { "collection": "needs", "id": "n2", "body": { "status": "bought" } }, { "collection": "bought", "id": "b7", "private": true, "body": { "item": "Robot kit for Emma", "price": 45 } } ],
+        "events": [ { "topic": "purchase.made", "payload": { "item": "kit for", "category": "toys", "date": "2027-01-04" } } ]
+      }
+    },
+    {
+      "call": "render", "view": "bought",
+      "expect": { "contains": [ { "title": "stand mixer", "subtitle": "Bought 4 January" }, { "title": "Robot kit for Emma" } ] }
+    }
+  ]
+}

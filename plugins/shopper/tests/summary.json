@@ -1,0 +1,38 @@
+{
+  "name": "summary and report: counts and a date only, no items or names; another member's needs are not counted",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-12T09:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "needs", "id": "n1", "private": true, "body": { "mode": "gift", "label": "Emma", "status": "open", "needed_by": "2027-02-20", "category": "toys", "created": "2027-01-01" } },
+    { "collection": "needs", "id": "n2", "body": { "mode": "bargain", "item": "stand mixer", "status": "open", "category": "home", "created": "2027-01-02" } },
+    { "collection": "needs", "id": "n3", "body": { "mode": "wish", "item": "kite", "status": "closed", "created": "2027-01-03" } },
+    { "collection": "bought", "id": "b4", "body": { "need": "n3", "item": "kite", "category": "other", "date": "2027-01-05" } },
+    { "subject": "m_parent2", "collection": "needs", "id": "n1", "body": { "mode": "gift", "status": "open", "needed_by": "2027-01-13", "created": "2027-01-01" } }
+  ],
+  "steps": [
+    {
+      "call": "summary",
+      "expect": { "result": { "status": "ok", "headline": "2 things to buy", "metrics": [ { "label": "Open needs", "value": "2" }, { "label": "Next needed by", "value": "20 February" } ] } }
+    },
+    {
+      "call": "summary", "ctx": { "now": "2027-02-17T09:00:00-08:00" },
+      "expect": { "result": { "status": "attention", "headline": "2 to buy, one is needed soon" } }
+    },
+    {
+      "call": "summary", "ctx": { "now": "2027-02-21T09:00:00-08:00" },
+      "expect": { "result": { "status": "urgent", "headline": "2 to buy, one is late" } }
+    },
+    {
+      "call": "summary", "ctx": { "viewer": "m_parent2", "subject": "m_parent2" },
+      "expect": { "result": { "status": "attention", "headline": "1 to buy, one is needed soon" } }
+    },
+    {
+      "call": "summary", "ctx": { "viewer": "m_parent3", "subject": "m_parent3" },
+      "expect": { "result": { "status": "none", "headline": "Nothing to buy" } }
+    },
+    {
+      "call": "report", "period": "2027-Q1",
+      "expect": { "result": { "title": "Shopping", "highlights": [ "1 purchases were made" ], "numbers": [ { "label": "Purchases made", "value": "1" }, { "label": "Needs still open", "value": "2" } ] } }
+    },
+    { "call": "report", "period": "soon", "expect": { "error": "invalid" } }
+  ]
+}
