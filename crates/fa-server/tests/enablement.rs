@@ -68,6 +68,15 @@ fn install(data: &Path, id: &str, family: &str, audience: &str, scope: &str) {
             "scope       = \"member\"",
             &format!("scope       = \"{scope}\""),
         );
+    // The `sens-` and `health-` test plugins store sensitive data.
+    let manifest = if id.starts_with("sens-") || id.starts_with("health-") {
+        manifest.replace(
+            "data_class_max = \"personal\"",
+            "data_class_max = \"sensitive\"",
+        )
+    } else {
+        manifest
+    };
     let dir = data.join("plugins").join(id).join("0.1.0");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("manifest.toml"), manifest).unwrap();
@@ -96,6 +105,11 @@ async fn setup() -> Env {
     install(data.path(), "template", "examples", "everyone", "member");
     install(data.path(), "adults-notes", "examples", "adults", "member");
     install(data.path(), "money-notes", "money", "everyone", "member");
+    // Sensitive plugins: health may be on for a child (DECISIONS 462); a
+    // sensitive money or unknown-family plugin may not.
+    install(data.path(), "health-notes", "health", "everyone", "member");
+    install(data.path(), "sens-money", "money", "everyone", "member");
+    install(data.path(), "sens-other", "examples", "everyone", "member");
     install(
         data.path(),
         "home-notes",
@@ -191,7 +205,15 @@ async fn setup() -> Env {
     };
     // Approve every plugin's first version.
     let admin = env.sign_in("m_admin", true).await;
-    for id in ["template", "adults-notes", "money-notes", "home-notes"] {
+    for id in [
+        "template",
+        "adults-notes",
+        "money-notes",
+        "home-notes",
+        "health-notes",
+        "sens-money",
+        "sens-other",
+    ] {
         let (status, body) = env
             .send(
                 "POST",
@@ -528,7 +550,7 @@ async fn availability_is_an_admin_change_from_a_google_session() {
     // A PIN session may read.
     let (status, list) = env.get(&pin_admin, "/api/admin/availability").await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(list["plugins"].as_array().unwrap().len(), 4);
+    assert_eq!(list["plugins"].as_array().unwrap().len(), 7);
     assert_eq!(
         env.get(&mom, "/api/admin/availability").await.0,
         StatusCode::FORBIDDEN
@@ -598,6 +620,41 @@ async fn a_guardian_enables_for_a_child_and_the_child_cannot() {
         StatusCode::OK
     );
     assert!(plugin_ids(&env, &kid).await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guardian_may_turn_a_sensitive_health_plugin_on_for_a_child_but_not_a_sensitive_money_one() {
+    let env = setup().await;
+    for p in ["health-notes", "sens-money", "sens-other"] {
+        env.available(p).await;
+    }
+    let mom = env.sign_in("m_mom", true).await;
+    let kid = env.sign_in("m_kid", false).await;
+
+    // Sensitive and family `money`, or sensitive with a family that is not
+    // `health`: still a money plugin, refused for a child.
+    for plugin in ["sens-money", "sens-other"] {
+        assert_eq!(
+            env.turn_on(&mom, plugin, "m_kid").await,
+            (StatusCode::CONFLICT, json!({ "error": "not_eligible" })),
+            "{plugin}"
+        );
+    }
+    // A sensitive health plugin is allowed (DECISIONS 462).
+    assert_eq!(
+        env.turn_on(&mom, "health-notes", "m_kid").await.0,
+        StatusCode::OK
+    );
+    assert_eq!(plugin_ids(&env, &kid).await, vec!["health-notes"]);
+    // The child cannot turn it off for themselves.
+    assert_ne!(
+        env.turn_off(&kid, "health-notes", "m_kid", "keep").await.0,
+        StatusCode::OK
+    );
+    // Adults may have all of them.
+    for plugin in ["health-notes", "sens-money", "sens-other"] {
+        assert_eq!(env.turn_on(&mom, plugin, "m_mom").await.0, StatusCode::OK);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
