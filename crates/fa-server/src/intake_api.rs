@@ -175,6 +175,14 @@ async fn intake(
     current: CurrentSession,
     JsonBody(body): JsonBody<Body>,
 ) -> Result<Json<Value>, ApiError> {
+    // Each call can cost a local classify call, so each member has a limit.
+    if !state
+        .inner
+        .intake_limiter
+        .allow(current.member.id.as_str(), state.now())
+    {
+        return Err(ApiError::TooManyRequests);
+    }
     let text = body.text.trim();
     if text.is_empty() || text.chars().count() > fa_intake::MAX_TEXT_CHARS {
         return Err(invalid());

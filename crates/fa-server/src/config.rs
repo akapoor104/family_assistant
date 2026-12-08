@@ -23,6 +23,7 @@
 //! | `FA_SMTP_TLS` | `starttls`, `tls` or `none` | `starttls` |
 //! | `FA_TIMEZONE` | The family's IANA time zone, e.g. `Europe/London`; plugins get the time in it | `UTC` |
 //! | `FA_LOCAL_MODEL_URL`, `FA_LOCAL_MODEL` | The local language model (step 2 of the decision ladder): the base URL of any OpenAI-compatible server including the version path (Ollama: `http://localhost:11434/v1`) and the model name; both or neither | off |
+//! | `FA_SPEECH_URL`, `FA_SPEECH_MODEL` | The speech server (WP-4.6): the base URL of any OpenAI-compatible transcription server including the version path (`http://speech:8000/v1`); the server posts to `<URL>/audio/transcriptions`. The model name is optional and ignored without the URL. The voice button is hidden without the URL | off |
 //! | `FA_JEV_API_KEY` | Jev (step 3, public text only) API key; Jev is off without it | — |
 //! | `FA_JEV_URL`, `FA_JEV_MODEL` | Jev API root and model; only tests and proxies change the URL | `https://api.typesafe.ai`, `jev-latest` |
 //! | `FA_CLOUD_API_KEY` | Cloud language model (step 4, public text only) API key; step 4 is off without it | — |
@@ -101,6 +102,50 @@ impl Default for LoginLimits {
     }
 }
 
+/// The speech server (WP-4.6).
+#[derive(Debug, Clone)]
+pub struct SpeechConfig {
+    /// Base URL including the version path; transcription is `<url>/audio/transcriptions`.
+    pub url: Url,
+    /// The `model` form field, if the server needs one.
+    pub model: Option<String>,
+    /// How long one transcription may take.
+    pub timeout: Duration,
+    /// How long a health outcome is trusted before the server is asked again.
+    pub health_ttl: Duration,
+}
+
+impl SpeechConfig {
+    /// Settings with the default timeouts.
+    #[must_use]
+    pub fn new(url: Url, model: Option<String>) -> Self {
+        Self {
+            url,
+            model,
+            timeout: Duration::from_secs(60),
+            health_ttl: Duration::from_secs(30),
+        }
+    }
+}
+
+/// Per-member limits on the intake routes, per minute (DECISIONS 410).
+#[derive(Debug, Clone, Copy)]
+pub struct IntakeLimits {
+    /// `POST /api/intake` calls a member may make per minute.
+    pub text_per_minute: u32,
+    /// `POST /api/intake/audio` calls a member may make per minute.
+    pub audio_per_minute: u32,
+}
+
+impl Default for IntakeLimits {
+    fn default() -> Self {
+        Self {
+            text_per_minute: 30,
+            audio_per_minute: 10,
+        }
+    }
+}
+
 /// What the router needs.
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
@@ -128,6 +173,10 @@ pub struct ServerConfig {
     pub data_dir: PathBuf,
     /// The backup folder, if the server knows of one (`FA_BACKUP_DIR`).
     pub backup_dir: Option<PathBuf>,
+    /// The speech server; `None` turns voice off.
+    pub speech: Option<SpeechConfig>,
+    /// Per-member limits on the intake routes.
+    pub intake_limits: IntakeLimits,
 }
 
 impl ServerConfig {
@@ -146,6 +195,8 @@ impl ServerConfig {
             timezone: chrono_tz::Tz::UTC,
             data_dir: PathBuf::from("./data"),
             backup_dir: None,
+            speech: None,
+            intake_limits: IntakeLimits::default(),
         }
     }
 
@@ -308,6 +359,24 @@ impl Settings {
         server.client_ip_header = client_ip_header;
         server.data_dir = data_dir.clone();
         server.backup_dir = get("FA_BACKUP_DIR").map(PathBuf::from);
+        // A plain-http server on the home network is expected, so only the
+        // scheme is checked. A model name without a URL is ignored.
+        server.speech = get("FA_SPEECH_URL")
+            .map(|u| {
+                let parsed = Url::parse(u.trim())
+                    .map_err(|e| ConfigError::Invalid("FA_SPEECH_URL", e.to_string()))?;
+                if !matches!(parsed.scheme(), "http" | "https") || parsed.host().is_none() {
+                    return Err(ConfigError::Invalid(
+                        "FA_SPEECH_URL",
+                        "must be http or https".into(),
+                    ));
+                }
+                Ok(SpeechConfig::new(
+                    parsed,
+                    get("FA_SPEECH_MODEL").map(|m| m.trim().to_owned()),
+                ))
+            })
+            .transpose()?;
         server.validate()?;
 
         Ok(Self {
@@ -638,6 +707,33 @@ mod tests {
         assert!(with(&[("FA_AI_BUDGET_USD", "1000000")]).is_err());
         assert!(with(&[("FA_AI_BUDGET_USD", "5"), ("FA_AI_RESEARCH_USD", "6")]).is_err());
         assert!(with(&[("FA_AI_PRICING_FILE", "/nonexistent/pricing.json")]).is_err());
+    }
+
+    #[test]
+    fn speech_is_off_without_a_url_and_takes_plain_http() {
+        let with = |extra: &[(&'static str, &'static str)]| {
+            let mut v = BASE.to_vec();
+            v.extend_from_slice(extra);
+            Settings::from_lookup(lookup(&v))
+        };
+        assert!(with(&[]).unwrap().server.speech.is_none());
+        // A model name alone changes nothing (the compose file always passes it).
+        let only_model = [("FA_SPEECH_MODEL", "small")];
+        assert!(with(&only_model).unwrap().server.speech.is_none());
+        let both = [
+            ("FA_SPEECH_URL", "http://speech:8000/v1"),
+            ("FA_SPEECH_MODEL", " Systran/faster-whisper-small "),
+        ];
+        let speech = with(&both).unwrap().server.speech.unwrap();
+        assert_eq!(speech.url.as_str(), "http://speech:8000/v1");
+        assert_eq!(
+            speech.model.as_deref(),
+            Some("Systran/faster-whisper-small")
+        );
+        let url_only = with(&both[..1]).unwrap().server.speech.unwrap();
+        assert!(url_only.model.is_none());
+        assert!(with(&[("FA_SPEECH_URL", "ftp://x/v1")]).is_err());
+        assert!(with(&[("FA_SPEECH_URL", "not a url")]).is_err());
     }
 
     #[test]

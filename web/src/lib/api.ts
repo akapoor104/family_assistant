@@ -106,6 +106,18 @@ export async function postForm<T>(path: string, form: FormData): Promise<T> {
 	return send(path, { method: 'POST', headers: { 'x-csrf-token': token }, body: form }) as Promise<T>;
 }
 
+/** `POST` raw bytes (a recording) with the cross-site token; the answer is JSON. */
+export async function postBlob<T>(path: string, blob: Blob): Promise<T> {
+	csrf ??= getMe().then((m) => m.csrf_token);
+	csrf.catch(() => (csrf = null));
+	const token = await csrf;
+	return send(path, {
+		method: 'POST',
+		headers: { 'content-type': blob.type, 'x-csrf-token': token },
+		body: blob
+	}) as Promise<T>;
+}
+
 /** Forgets the cached member and token (tests, sign-out). */
 export function resetApi() {
 	me = null;

@@ -40,7 +40,7 @@
 			pricing?: string;
 		};
 		local_model: { state: string };
-		speech: { state: string };
+		speech: { state: string; model?: string | null };
 	}
 	interface DeadLetter {
 		event: string;
@@ -227,7 +227,16 @@
 					{/if}
 				</p>
 				<p>Local language model: <span class="muted">{NOT_CONFIGURED}</span></p>
-				<p>Speech recognition: <span class="muted">{NOT_CONFIGURED}</span></p>
+				<p>
+					Speech recognition:
+					{#if summary.speech.state === 'ok'}
+						<span>working</span>
+					{:else if summary.speech.state === 'unreachable'}
+						<span role="status">not answering, so the voice button is hidden</span>
+					{:else}
+						<span class="muted">{NOT_CONFIGURED}</span>
+					{/if}
+				</p>
 			</section>
 		</div>
 	{/if}

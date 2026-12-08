@@ -51,6 +51,8 @@ export interface ModeTokens {
 	oneActionPerItem: boolean;
 	/** Words of the intake box; Hub has no input, so no words. */
 	intake: { placeholder: string; send: string; ask: string; keep: string; skip: string };
+	/** Words of the voice button (WP-4.6); Hub has none. */
+	voice: { start: string; stop: string; recording: string; working: string; failed: string };
 }
 
 export const TOKENS: Record<Mode, ModeTokens> = {
@@ -85,6 +87,13 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 			ask: 'A question first',
 			keep: 'Save as a task',
 			skip: 'Cancel'
+		},
+		voice: {
+			start: 'Speak',
+			stop: 'Stop',
+			recording: 'Listening. Press Stop when you are done.',
+			working: 'Working out what you said...',
+			failed: 'Voice is not working right now. You can type instead.'
 		}
 	},
 	kid: {
@@ -118,6 +127,13 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 			ask: 'Quick question',
 			keep: 'Yes, save it',
 			skip: 'Never mind'
+		},
+		voice: {
+			start: 'Talk',
+			stop: 'Done',
+			recording: 'I am listening. Press Done when you finish.',
+			working: 'Thinking about what you said...',
+			failed: 'Talking is not working now. You can type instead.'
 		}
 	},
 	senior: {
@@ -151,6 +167,13 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 			ask: 'One question',
 			keep: 'Yes, save it',
 			skip: 'No, thank you'
+		},
+		voice: {
+			start: 'Speak',
+			stop: 'Stop',
+			recording: 'Listening. Press Stop when you have finished speaking.',
+			working: 'One moment, please...',
+			failed: 'Speaking is not working right now. Please type instead.'
 		}
 	},
 	hub: {
@@ -178,7 +201,8 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 		showMoney: true,
 		voiceAlwaysVisible: false,
 		oneActionPerItem: false,
-		intake: { placeholder: '', send: '', ask: '', keep: '', skip: '' }
+		intake: { placeholder: '', send: '', ask: '', keep: '', skip: '' },
+		voice: { start: '', stop: '', recording: '', working: '', failed: '' }
 	}
 };
 

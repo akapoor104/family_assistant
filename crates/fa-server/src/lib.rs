@@ -24,7 +24,8 @@
 //! WP-2.6 adds notifications ([`notify`], `/api/notifications/*`).
 //! WP-2.5 adds tasks (`tasks_api`). WP-3.3 adds the Google Calendar and Tasks
 //! connection ([`google`], `/api/google/*`). WP-4.3 adds the AI budget
-//! ([`budget_api`], `/api/admin/ai/budget`).
+//! ([`budget_api`], `/api/admin/ai/budget`). WP-4.6 adds voice ([`speech`],
+//! `/api/intake/audio`, `/api/intake/voice`).
 
 mod api;
 mod auth;
@@ -56,6 +57,7 @@ pub mod plugins;
 mod rate_limit;
 mod session;
 mod sharing_api;
+mod speech;
 mod system_api;
 mod tasks_api;
 mod web;
@@ -69,7 +71,10 @@ use fa_store::Store;
 use tower_http::set_header::SetResponseHeaderLayer;
 
 pub use clock::{Clock, system_clock};
-pub use config::{ConfigError, GoogleConfig, LoginLimits, SecretString, ServerConfig, Settings};
+pub use config::{
+    ConfigError, GoogleConfig, IntakeLimits, LoginLimits, SecretString, ServerConfig, Settings,
+    SpeechConfig,
+};
 pub use error::ApiError;
 pub use session::CurrentSession;
 
@@ -90,6 +95,11 @@ struct Inner {
     oidc: Option<OidcClient>,
     pending: PendingLogins,
     login_limiter: RateLimiter,
+    /// Per-member limits on `/api/intake` and `/api/intake/audio`.
+    intake_limiter: RateLimiter,
+    audio_limiter: RateLimiter,
+    /// The speech server, if configured.
+    speech: Option<speech::Speech>,
     /// Held while a PIN attempt is checked and counted, so they run one at a time.
     pin_attempts: tokio::sync::Mutex<()>,
     /// `scheme://host[:port]` of the public URL, for the origin check.
@@ -120,6 +130,16 @@ impl AppState {
             .map(|google| OidcClient::new(google, config.callback_url()))
             .transpose()?;
         let login_limiter = RateLimiter::new(config.login_limits);
+        let per_member = |n: u32| {
+            RateLimiter::new(LoginLimits {
+                per_client: n,
+                global: u32::MAX,
+                window: std::time::Duration::from_secs(60),
+            })
+        };
+        let intake_limiter = per_member(config.intake_limits.text_per_minute);
+        let audio_limiter = per_member(config.intake_limits.audio_per_minute);
+        let speech = config.speech.clone().map(speech::Speech::new).transpose()?;
         Ok(Self {
             inner: Arc::new(Inner {
                 store,
@@ -128,6 +148,9 @@ impl AppState {
                 oidc,
                 pending: PendingLogins::default(),
                 login_limiter,
+                intake_limiter,
+                audio_limiter,
+                speech,
                 pin_attempts: tokio::sync::Mutex::new(()),
                 origin,
                 secure_cookies,
