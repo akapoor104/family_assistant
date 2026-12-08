@@ -51,9 +51,8 @@ services:
       FA_BACKUP_DIR: /backups
       # Set by Cloudflare on every request through the tunnel.
       FA_CLIENT_IP_HEADER: CF-Connecting-IP
-      # Local AI servers (WP-4.7); empty means "not set up".
-      FA_LOCAL_MODEL_URL: ${FA_LOCAL_MODEL_URL:-}
-      FA_LOCAL_MODEL: ${FA_LOCAL_MODEL:-}
+      # Local AI servers (WP-4.7); empty means "not set up". The local
+      # language model's settings are with the decision ladder above.
       FA_SPEECH_URL: ${FA_SPEECH_URL:-}
       FA_SPEECH_MODEL: ${FA_SPEECH_MODEL:-}
       RUST_LOG: ${RUST_LOG:-info}
