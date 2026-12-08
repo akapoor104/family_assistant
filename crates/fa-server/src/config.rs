@@ -726,7 +726,10 @@ mod tests {
         ];
         let speech = with(&both).unwrap().server.speech.unwrap();
         assert_eq!(speech.url.as_str(), "http://speech:8000/v1");
-        assert_eq!(speech.model.as_deref(), Some("Systran/faster-whisper-small"));
+        assert_eq!(
+            speech.model.as_deref(),
+            Some("Systran/faster-whisper-small")
+        );
         let url_only = with(&both[..1]).unwrap().server.speech.unwrap();
         assert!(url_only.model.is_none());
         assert!(with(&[("FA_SPEECH_URL", "ftp://x/v1")]).is_err());
