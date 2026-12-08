@@ -34,11 +34,6 @@ impl Date {
         ok.then_some(Self { year, month, day })
     }
 
-    /// `YYYY-MM-DD`.
-    pub fn text(self) -> String {
-        format!("{:04}-{:02}-{:02}", self.year, self.month, self.day)
-    }
-
     /// Days since 1970-01-01 (negative before).
     pub fn day_number(self) -> i64 {
         // Howard Hinnant's days-from-civil algorithm.
@@ -49,19 +44,6 @@ impl Date {
         let doy = (153 * mp + 2) / 5 + i64::from(self.day) - 1;
         let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
         era * 146_097 + doe - 719_468
-    }
-
-    pub fn from_day_number(n: i64) -> Self {
-        let z = n + 719_468;
-        let era = z.div_euclid(146_097);
-        let doe = z - era * 146_097;
-        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-        let mp = (5 * doy + 2) / 153;
-        let day = u32::try_from(doy - (153 * mp + 2) / 5 + 1).unwrap_or(1);
-        let month = u32::try_from(if mp < 10 { mp + 3 } else { mp - 9 }).unwrap_or(1);
-        let year = i32::try_from(yoe + era * 400 + i64::from(month <= 2)).unwrap_or(1970);
-        Self { year, month, day }
     }
 
     /// Whole days from `self` to `other` (negative when `other` is earlier).
@@ -119,14 +101,8 @@ mod tests {
     #[test]
     fn days_round_trip() {
         assert_eq!(d("1970-01-01").day_number(), 0);
-        assert_eq!(
-            Date::from_day_number(d("2027-02-28").day_number() + 1).text(),
-            "2027-03-01"
-        );
-        assert_eq!(
-            Date::from_day_number(d("2027-12-31").day_number() + 1).text(),
-            "2028-01-01"
-        );
+        assert_eq!(d("2027-02-28").days_until(d("2027-03-01")), 1);
+        assert_eq!(d("2027-12-31").days_until(d("2028-01-01")), 1);
         assert_eq!(d("2027-01-04").days_until(d("2027-01-10")), 6);
         assert_eq!(d("2027-01-10").days_until(d("2027-01-04")), -6);
     }

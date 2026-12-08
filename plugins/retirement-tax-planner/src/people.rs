@@ -63,12 +63,9 @@ pub fn remember(cx: &Ctx) -> Result<()> {
 }
 
 fn put(id: &str, label: &str) -> Result<()> {
-    store::put(
-        COLLECTION,
-        id,
-        &json!({ "label": label }),
-        Put::sensitive().private(),
-    )
+    // Sensitive (encrypted, never leaves the server) but not private: every
+    // adult of the household may see who is in the plan.
+    store::put(COLLECTION, id, &json!({ "label": label }), Put::sensitive())
 }
 
 /// Whether `label` is acceptable: 1 to [`LABEL_MAX`] letters, spaces,

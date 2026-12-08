@@ -22,3 +22,4 @@ fa-plugin-sdk = { version = "0.1.0", path = "../../crates/fa-plugin-sdk" }
 
 [dev-dependencies]
 serde_json = "1.0.155"
+fa-contract = { version = "0.1.0", path = "../../crates/fa-contract" }

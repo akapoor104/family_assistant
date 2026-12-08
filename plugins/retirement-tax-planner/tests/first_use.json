@@ -1,0 +1,98 @@
+{
+  "name": "first use: empty home with the disclaimer, the adult remembered, tax screens refused (unreviewed pack), projection asks for a summary, children and Kid mode refused",
+  "ctx": { "viewer": "m_parent1", "subject": "h_home1", "role": "adult", "now": "2026-12-08T10:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "callout", "kind": "disclaimer", "id": "disclaimer" },
+          { "type": "empty", "title": "No financial summary yet" },
+          { "type": "button", "view": "financial_interview" },
+          { "type": "form", "action": "set_label", "payload": { "member": "m_parent1" } }
+        ],
+        "not_contains": [ { "type": "stat" } ],
+        "records": [
+          { "collection": "people", "id": "m_parent1", "data_class": "sensitive", "private": false, "body": { "label": "Adult 1" } }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": { "result": { "hide_in": ["kid", "hub"] } }
+    },
+    {
+      "call": "action", "name": "set_label", "payload": { "member": "m_parent1", "label": "You" },
+      "expect": {
+        "result": { "ok": true, "message": "Saved", "view": "home" },
+        "records": [ { "collection": "people", "id": "m_parent1", "body": { "label": "You" } } ]
+      }
+    },
+    {
+      "call": "action", "name": "set_label", "payload": { "member": "m_parent1", "label": "Me 2" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "set_label", "payload": { "member": "m_nobody", "label": "Pat" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "render", "view": "projection",
+      "expect": { "contains": [ { "type": "empty", "title": "No financial summary yet" }, { "type": "callout", "kind": "disclaimer" } ] }
+    },
+    {
+      "call": "render", "view": "withdrawal_order",
+      "expect": {
+        "contains": [
+          { "type": "callout", "kind": "disclaimer" },
+          { "title": "1. Cash and taxable investment accounts" },
+          { "title": "2. Traditional 401(k) and IRA accounts" },
+          { "title": "3. Roth 401(k) and Roth IRA accounts" },
+          { "title": "4. Health savings account" }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "tax_estimate",
+      "expect": {
+        "contains": [
+          { "type": "callout", "kind": "disclaimer" },
+          { "type": "callout", "kind": "warning", "title": "Not available until the tax data pack is reviewed" },
+          { "title": "Open each source below and check every figure in the pack against it." },
+          { "title": "https://www.irs.gov/pub/irs-drop/rp-25-32.pdf" }
+        ],
+        "not_contains": [ { "label": "Estimated federal income tax" }, { "type": "table" } ]
+      }
+    },
+    {
+      "call": "render", "view": "room",
+      "expect": {
+        "contains": [ { "type": "callout", "kind": "warning", "title": "Not available until the tax data pack is reviewed" } ],
+        "not_contains": [ { "type": "table" } ]
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "ctx": { "viewer": "m_kid1", "role": "child", "mode": "kid" },
+      "expect": { "error": "denied" }
+    },
+    {
+      "call": "action", "name": "set_label", "payload": { "member": "m_parent1", "label": "Pat" },
+      "ctx": { "viewer": "m_kid1", "role": "child", "mode": "kid" },
+      "expect": { "error": "denied" }
+    },
+    {
+      "call": "action", "name": "nothing_here", "payload": {},
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "render", "view": "home",
+      "ctx": { "mode": "senior" },
+      "expect": { "contains": [ { "type": "callout", "kind": "disclaimer", "simple_text": "Information only, not advice. The yearly figures have not been checked by a person." } ] }
+    }
+  ],
+  "expect": {
+    "records": [ { "collection": "people", "id": "m_parent1", "body": { "label": "You" } } ],
+    "absent_records": [ { "collection": "people", "id": "m_kid1" } ]
+  }
+}

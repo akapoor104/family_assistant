@@ -17,14 +17,22 @@ pub fn render(cx: &Ctx, view: &str, params: &Value) -> Result<Value> {
     model::guard(cx)?;
     people::remember(cx)?;
     let sf = model::sf()?;
-    if let Some(screen) = sf.render(cx, view, params)? {
-        return Ok(screen);
-    }
     let pack = Pack::load();
     if let Err(e) = &pack {
         log::warn(&format!("{e}"));
     }
     let pack = pack.ok();
+    // The summary file screens belong to the SDK; they get the same
+    // disclaimer at the top and the same modes as every other screen.
+    if let Some(mut screen) = sf.render(cx, view, params)? {
+        if screen["type"] == "page"
+            && let Some(children) = screen["children"].as_array_mut()
+        {
+            children.insert(0, disclaimer(pack.as_ref()));
+            screen = ui::with(screen, json!({ "hide_in": ["kid", "hub"] }));
+        }
+        return Ok(screen);
+    }
     match view {
         "home" => home(cx, &sf, pack.as_ref()),
         "projection" => projection_page(&sf, pack.as_ref(), params),
@@ -97,6 +105,20 @@ fn row(cells: &[(&str, String)]) -> Value {
     json!({ "cells": c })
 }
 
+/// A list line for a sentence: the title is the sentence cut to the
+/// 120-character limit and, when cut, the whole sentence is the subtitle.
+fn line(id: &str, text: &str) -> Value {
+    if text.chars().count() <= 120 {
+        return ui::item(id, text);
+    }
+    let cut: String = text.chars().take(117).collect();
+    let cut = cut.trim_end();
+    ui::with(
+        ui::item(id, &format!("{cut}...")),
+        json!({ "subtitle": text }),
+    )
+}
+
 fn label_of(members: &[people::Member], id: &str) -> String {
     members
         .iter()
@@ -131,9 +153,9 @@ fn refused(pack: Option<&Pack>, title: &str, why: Result<(), Refusal>) -> Value 
                 "What an administrator needs to do",
                 vec![ui::list(
                     vec![
-                        ui::item("step1", "Open each source below and check every figure in the pack against it."),
-                        ui::item("step2", "In the pack file, replace reviewed_by with your own member id and reviewed_on with today's date."),
-                        ui::item("step3", "Install the plugin again. This screen then works by itself."),
+                        line("step1", "Open each source below and check every figure in the pack against it."),
+                        line("step2", "In the pack file, replace reviewed_by with your own member id and reviewed_on with today's date."),
+                        line("step3", "Install the plugin again. This screen then works by itself."),
                     ],
                     "",
                 )],
@@ -144,8 +166,8 @@ fn refused(pack: Option<&Pack>, title: &str, why: Result<(), Refusal>) -> Value 
                 .enumerate()
                 .map(|(i, s)| {
                     ui::with(
-                        ui::item(&format!("src{i}"), &s.title),
-                        json!({ "subtitle": s.url }),
+                        ui::item(&format!("src{i}"), &s.url),
+                        json!({ "subtitle": s.title }),
                     )
                 })
                 .collect();
@@ -413,7 +435,7 @@ fn projection_page(sf: &SummaryFiles, pack: Option<&Pack>, params: &Value) -> Re
     let mut notes: Vec<Value> = projection::MODEL_NOTES
         .iter()
         .enumerate()
-        .map(|(i, n)| ui::item(&format!("n{i}"), n))
+        .map(|(i, n)| line(&format!("n{i}"), n))
         .collect();
     if excluded > 0 {
         notes.push(ui::item(
@@ -455,9 +477,16 @@ fn room_page(sf: &SummaryFiles, pack: Option<&Pack>) -> Result<Value> {
     let Some(stored) = latest(sf)? else {
         return Ok(no_file(Some(pack), title));
     };
-    let fin = &stored.file.data;
+    let members = people::all()?;
+    Ok(room_screen(pack, &stored.file, &members))
+}
+
+/// The contribution room screen for a reviewed pack and a file.
+fn room_screen(pack: &Pack, file: &FinancialFile, members: &[people::Member]) -> Value {
+    let title = "Contribution room";
+    let fin = &file.data;
     let Some(lines) = room::lines(pack, fin) else {
-        return Ok(page(
+        return page(
             title,
             Some(pack),
             vec![
@@ -467,9 +496,8 @@ fn room_page(sf: &SummaryFiles, pack: Option<&Pack>) -> Result<Value> {
                 ),
                 back(),
             ],
-        ));
+        );
     };
-    let members = people::all()?;
     let rows: Vec<Value> = lines
         .iter()
         .map(|l| {
@@ -479,7 +507,7 @@ fn room_page(sf: &SummaryFiles, pack: Option<&Pack>) -> Result<Value> {
                 fmt::dollars(l.room())
             };
             row(&[
-                ("who", label_of(&members, &l.member)),
+                ("who", label_of(members, &l.member)),
                 ("plan", l.plan.title().to_owned()),
                 ("limit", fmt::dollars(l.total_limit())),
                 ("planned", fmt::dollars(l.planned)),
@@ -538,10 +566,10 @@ fn room_page(sf: &SummaryFiles, pack: Option<&Pack>) -> Result<Value> {
     let mut left_out: Vec<Value> = room::NOT_COMPUTED
         .iter()
         .enumerate()
-        .map(|(i, n)| ui::item(&format!("o{i}"), n))
+        .map(|(i, n)| line(&format!("o{i}"), n))
         .collect();
     for (i, n) in pack.not_covered.iter().enumerate() {
-        left_out.push(ui::item(
+        left_out.push(line(
             &format!("p{i}"),
             &format!("Not in the data pack: {n}"),
         ));
@@ -551,7 +579,7 @@ fn room_page(sf: &SummaryFiles, pack: Option<&Pack>) -> Result<Value> {
         vec![ui::list(left_out, "")],
     ));
     children.push(back());
-    Ok(page(title, Some(pack), children))
+    page(title, Some(pack), children)
 }
 
 // ---- withdrawal order ------------------------------------------------------
@@ -595,7 +623,7 @@ fn withdrawal_page(sf: &SummaryFiles, pack: Option<&Pack>) -> Result<Value> {
     let caveats: Vec<Value> = order::CAVEATS
         .iter()
         .enumerate()
-        .map(|(i, c)| ui::item(&format!("c{i}"), c))
+        .map(|(i, c)| line(&format!("c{i}"), c))
         .collect();
     children.push(ui::section(
         "Things to keep in mind",
@@ -618,15 +646,22 @@ fn tax_page(cx: &Ctx, sf: &SummaryFiles, pack: Option<&Pack>) -> Result<Value> {
     let Some(stored) = latest(sf)? else {
         return Ok(no_file(Some(pack), title));
     };
-    let fin = &stored.file.data;
+    Ok(tax_screen(cx.today(), pack, &stored.file))
+}
+
+/// The tax estimate screen for a reviewed pack and a file.
+fn tax_screen(today: &str, pack: &Pack, file: &FinancialFile) -> Value {
+    let title = "Tax estimate";
+    let stored_as_of = file.as_of.as_str();
+    let fin = &file.data;
     let est = match tax::estimate(pack, fin) {
         Ok(e) => e,
         Err(missing) => {
-            return Ok(page(
+            return page(
                 title,
                 Some(pack),
                 vec![ui::callout("warning", missing.sentence()), back()],
-            ));
+            );
         }
     };
     let mut children = vec![ui::callout(
@@ -701,7 +736,7 @@ fn tax_page(cx: &Ctx, sf: &SummaryFiles, pack: Option<&Pack>) -> Result<Value> {
     }
 
     // Against what has been paid.
-    let file_year = Date::parse(&stored.file.as_of).map(|d| d.year);
+    let file_year = Date::parse(stored_as_of).map(|d| d.year);
     match (fin.tax.as_ref(), pack.estimated.as_ref(), file_year) {
         (Some(t), Some(estimated), Some(y)) if y == pack.year => {
             let c = tax::compare(
@@ -709,7 +744,7 @@ fn tax_page(cx: &Ctx, sf: &SummaryFiles, pack: Option<&Pack>) -> Result<Value> {
                 est.tax_cents,
                 t.withholding_ytd.unwrap_or(0),
                 t.estimated_payments_ytd.unwrap_or(0),
-                cx.today(),
+                today,
             );
             children.push(compare_section(estimated, &c));
         }
@@ -734,9 +769,9 @@ fn tax_page(cx: &Ctx, sf: &SummaryFiles, pack: Option<&Pack>) -> Result<Value> {
     let mut left_out: Vec<Value> = tax::NOT_COMPUTED
         .iter()
         .enumerate()
-        .map(|(i, n)| ui::item(&format!("o{i}"), n))
+        .map(|(i, n)| line(&format!("o{i}"), n))
         .collect();
-    left_out.push(ui::item(
+    left_out.push(line(
         "state",
         &format!(
             "Tax for the state of {}: the data pack covers federal tax only.",
@@ -744,7 +779,7 @@ fn tax_page(cx: &Ctx, sf: &SummaryFiles, pack: Option<&Pack>) -> Result<Value> {
         ),
     ));
     for (i, n) in pack.not_covered.iter().enumerate() {
-        left_out.push(ui::item(
+        left_out.push(line(
             &format!("p{i}"),
             &format!("Not in the data pack: {n}"),
         ));
@@ -755,14 +790,14 @@ fn tax_page(cx: &Ctx, sf: &SummaryFiles, pack: Option<&Pack>) -> Result<Value> {
         .and_then(|i| i.by_type.as_ref())
         .is_none()
     {
-        left_out.push(ui::item("types", "Your summary gives no split of income by type, so all of it is treated as wages for the 401(k) limit."));
+        left_out.push(line("types", "Your summary gives no split of income by type, so all of it is treated as wages for the 401(k) limit."));
     }
     children.push(ui::section(
         "What this does not work out",
         vec![ui::list(left_out, "")],
     ));
     children.push(back());
-    Ok(page(title, Some(pack), children))
+    page(title, Some(pack), children)
 }
 
 fn compare_section(est: &crate::pack::Estimated, c: &tax::Comparison) -> Value {
@@ -895,3 +930,7 @@ fn checklist_page(cx: &Ctx, pack: Option<&Pack>) -> Result<Value> {
     children.push(back());
     Ok(page(title, Some(pack), children))
 }
+
+#[cfg(test)]
+#[path = "views_tests.rs"]
+mod tests;

@@ -1,0 +1,82 @@
+{
+  "name": "two households keep separate people, files, tasks and summaries (file steps run as system: see README)",
+  "ctx": { "viewer": "system", "subject": "h_home1", "role": "system", "now": "2026-12-08T10:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "subject": "h_home1", "collection": "people", "id": "m_parent1", "data_class": "sensitive", "body": { "label": "You" } },
+    { "subject": "h_home2", "collection": "people", "id": "m_other1", "data_class": "sensitive", "body": { "label": "Pat" } }
+  ],
+  "steps": [
+    {
+      "call": "action", "name": "financial_finish",
+      "payload": {
+        "filing_status": "single", "state": "CA",
+        "p1_birth_year": 1971, "p1_employment": "employed", "p1_retire_age": 65,
+        "gross_annual": 120000, "sp_retirement": 60000,
+        "a1_type": "traditional_401k", "a1_owner": "m_parent1", "a1_balance": 400000, "a1_contribution": 20000
+      },
+      "expect": {
+        "records": [
+          { "subject": "h_home1", "collection": "summary_files", "id": "financial-v1", "body": { "owner": "h_home1", "members": ["m_parent1"] } }
+        ],
+        "events": [ { "topic": "finance.plan.updated", "data_class": "personal" } ]
+      }
+    },
+    {
+      "call": "action", "name": "sync_tasks", "payload": {},
+      "ctx": { "viewer": "m_parent1", "role": "adult" },
+      "expect": { "tasks": [ { "source_ref": "tax:2026:q4", "subject": "h_home1", "assignee": "m_parent1" } ] }
+    },
+    {
+      "call": "render", "view": "home",
+      "ctx": { "viewer": "m_other1", "role": "adult", "subject": "h_home2" },
+      "expect": {
+        "contains": [ { "type": "empty", "title": "No financial summary yet" }, { "type": "form", "action": "set_label", "payload": { "member": "m_other1" } } ],
+        "not_contains": [ { "type": "form", "action": "set_label", "payload": { "member": "m_parent1" } }, { "type": "stat", "label": "Version" } ]
+      }
+    },
+    {
+      "call": "render", "view": "projection",
+      "ctx": { "subject": "h_home2" },
+      "expect": { "contains": [ { "type": "empty", "title": "No financial summary yet" } ], "not_contains": [ { "type": "chart" } ] }
+    },
+    {
+      "call": "summary",
+      "ctx": { "subject": "h_home2" },
+      "expect": { "result": { "headline": "No plan yet" } }
+    },
+    {
+      "call": "action", "name": "sync_tasks", "payload": {},
+      "ctx": { "viewer": "m_other1", "role": "adult", "subject": "h_home2" },
+      "expect": { "tasks": [ { "source_ref": "tax:2026:q4", "subject": "h_home2", "assignee": "m_other1" } ] }
+    },
+    {
+      "call": "action", "name": "financial_finish",
+      "payload": {
+        "filing_status": "married_joint", "state": "TX",
+        "p1_birth_year": 1980, "p1_employment": "employed", "p1_retire_age": 62,
+        "gross_annual": 90000, "sp_retirement": 40000,
+        "a1_type": "roth_ira", "a1_owner": "m_other1", "a1_balance": 50000
+      },
+      "ctx": { "subject": "h_home2" },
+      "expect": {
+        "records": [
+          { "subject": "h_home2", "collection": "summary_files", "id": "financial-v1", "body": { "owner": "h_home2", "members": ["m_other1"] } }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": { "contains": [ { "type": "stat", "label": "Version", "value": 1 } ] }
+    },
+    {
+      "call": "summary",
+      "ctx": { "subject": "h_home2" },
+      "expect": { "result": { "headline": "Plan up to date" } }
+    },
+    {
+      "call": "summary",
+      "expect": { "result": { "headline": "Plan up to date" } }
+    }
+  ],
+  "expect": { "record_count": 4 }
+}

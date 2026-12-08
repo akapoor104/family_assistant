@@ -1402,6 +1402,7 @@ dependencies = [
 name = "fa-plugin-retirement-tax-planner"
 version = "0.1.0"
 dependencies = [
+ "fa-contract",
  "fa-plugin-sdk",
  "serde_json",
 ]
