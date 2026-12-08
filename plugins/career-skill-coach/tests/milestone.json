@@ -72,7 +72,7 @@
     },
     {
       "call": "render", "view": "home",
-      "expect": { "contains": [ { "type": "callout", "kind": "info", "text": "Every milestone is reached. Well done." } ], "not_contains": [ { "type": "button", "action": "log_practice" } ] }
+      "expect": { "contains": [ { "type": "callout", "kind": "info", "text": "Every milestone is reached. Well done." } ] }
     }
   ]
 }

@@ -1,0 +1,75 @@
+{
+  "name": "summary and report: status, weeks in a row and a generic next milestone only, never a skill, target or minutes; another member's plans are not counted",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-27T09:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    {
+      "collection": "plans", "id": "p1",
+      "body": {
+        "skill": "leadership", "path": "adult", "level": "some", "target": "Become team lead at Mercy Hospital", "day": 5, "started": "2027-01-04",
+        "streak_weeks": 3, "best_streak": 4,
+        "practice": [ { "title": "Try one idea at work", "minutes": 20 } ],
+        "milestones": [
+          { "id": "m1", "label": "Three weeks of practice in a row", "kind": "streak", "weeks": 3, "custom": false, "reached_on": "2027-01-25" },
+          { "id": "m2", "label": "Reach your target: Become team lead at Mercy Hospital", "kind": "manual", "weeks": 0, "custom": true, "reached_on": null }
+        ]
+      }
+    },
+    {
+      "collection": "plans", "id": "p2",
+      "body": {
+        "skill": "typing", "path": "adult", "level": "new", "target": "x", "day": 5, "started": "2027-01-04", "streak_weeks": 1,
+        "practice": [ { "title": "Typing lesson", "minutes": 15 } ],
+        "milestones": [ { "id": "m1", "label": "Two weeks of practice in a row", "kind": "streak", "weeks": 2, "custom": false, "reached_on": null } ]
+      }
+    },
+    { "collection": "log", "id": "l1", "body": { "plan": "p1", "date": "2027-01-10", "minutes": 20 } },
+    { "collection": "log", "id": "l2", "body": { "plan": "p1", "date": "2027-01-17", "minutes": 25 } },
+    { "collection": "log", "id": "l3", "body": { "plan": "p2", "date": "2027-02-02" } },
+    {
+      "subject": "m_parent2", "collection": "plans", "id": "p1",
+      "body": {
+        "skill": "typing", "path": "adult", "level": "new", "target": "x", "day": 5, "started": "2027-01-01", "streak_weeks": 0,
+        "practice": [ { "title": "Typing lesson", "minutes": 15 } ],
+        "milestones": [ { "id": "m1", "label": "Type a whole page", "kind": "manual", "weeks": 0, "custom": false, "reached_on": null } ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "call": "summary",
+      "expect": { "result": { "status": "ok", "headline": "3 weeks of practice in a row", "metrics": [ { "label": "Weeks in a row", "value": "3" }, { "label": "Next milestone", "value": "Reach the target" } ] } }
+    },
+    {
+      "call": "summary", "ctx": { "viewer": "m_parent2", "subject": "m_parent2" },
+      "expect": { "result": { "status": "attention", "headline": "No practice marked lately", "metrics": [ { "label": "Weeks in a row", "value": "0" }, { "label": "Next milestone", "value": "Type a whole page" } ] } }
+    },
+    {
+      "call": "summary", "ctx": { "viewer": "m_parent2", "subject": "m_parent2", "now": "2027-01-05T09:00:00-08:00" },
+      "expect": { "result": { "status": "ok", "headline": "Skill plan started" } }
+    },
+    {
+      "call": "summary", "ctx": { "viewer": "m_parent3", "subject": "m_parent3" },
+      "expect": { "result": { "status": "none", "headline": "No skill plan yet" } }
+    },
+    {
+      "call": "report", "period": "2027-01",
+      "expect": {
+        "result": {
+          "title": "Career and skills",
+          "highlights": [ "1 milestones were reached", "Practice was marked 2 times" ],
+          "numbers": [ { "label": "Practice marked", "value": "2" }, { "label": "Minutes practised", "value": "45" }, { "label": "Milestones reached", "value": "1" }, { "label": "Best streak (weeks)", "value": "4" } ],
+          "next_steps": [ "Keep one short practice going each week" ]
+        }
+      }
+    },
+    {
+      "call": "report", "period": "2027-Q1",
+      "expect": { "result": { "numbers": [ { "label": "Practice marked", "value": "3" }, { "label": "Minutes practised", "value": "45" }, { "label": "Milestones reached", "value": "1" }, { "label": "Best streak (weeks)", "value": "4" } ] } }
+    },
+    { "call": "report", "period": "soon", "expect": { "error": "invalid" } },
+    {
+      "call": "report", "period": "2027", "ctx": { "viewer": "m_parent3", "subject": "m_parent3" },
+      "expect": { "result": { "highlights": [], "next_steps": [], "numbers": [ { "label": "Practice marked", "value": "0" }, { "label": "Minutes practised", "value": "0" }, { "label": "Milestones reached", "value": "0" }, { "label": "Best streak (weeks)", "value": "0" } ] } }
+    }
+  ]
+}

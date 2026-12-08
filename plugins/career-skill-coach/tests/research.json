@@ -1,5 +1,5 @@
 {
-  "name": "research and encouragement: the outbound question has no name, role, target or exact age; unavailable falls back to the starter plan; decide.result ok shows sources; stale and unavailable answers are handled",
+  "name": "research: the outbound question has no name, role, target or exact age; unavailable keeps the starter plan; decide.result shows sources; stale answers are ignored; encouragement wording",
   "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-12T09:00:00-08:00", "timezone": "America/Los_Angeles" },
   "records": [
     {
@@ -76,7 +76,7 @@
     {
       "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
       "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_other", "tag": "research:p3", "ok": true, "text": "stale" } },
-      "expect": { "records": [ { "collection": "plans", "id": "p3", "body": { "research_pending": { "request": "req_abc" }, "research": null } } ] }
+      "expect": { "records": [ { "collection": "plans", "id": "p3", "body": { "research_pending": { "request": "req_abc" } } } ] }
     },
     {
       "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },

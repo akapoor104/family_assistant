@@ -383,12 +383,18 @@ pub fn starter_milestones(skill: &Skill, target: &str) -> Vec<Mile> {
     out
 }
 
+/// The payload of `goal.milestone.reached`: the plugin and a generic title.
+/// Nothing the member typed (target, role, a label of their own) is in it.
+#[must_use]
+pub fn milestone_payload(plan: &Plan) -> Value {
+    json!({ "plugin": PLUGIN_ID, "title": plan.event_title() })
+}
+
 /// Marks a milestone reached and says so to the bus. The mark is kept only
 /// when the event went out, so a failed publish is tried again by the daily
 /// check. The payload is the plugin and a generic title (DECISIONS 590).
 pub fn reach(plan: &mut Plan, index: usize, today: &str) -> bool {
-    let title = plan.event_title();
-    let payload = json!({ "plugin": PLUGIN_ID, "title": title });
+    let payload = milestone_payload(plan);
     match bus::publish(TOPIC_MILESTONE, &payload, DataClass::Personal) {
         Ok(_) => {
             if let Some(m) = plan.milestones.get_mut(index) {
@@ -547,6 +553,23 @@ mod tests {
         let t = task_input(&p, 1, &p.practice[0], None);
         assert_eq!(t["approver"], "m_parent1");
         assert!(t.get("due").is_none());
+    }
+
+    #[test]
+    fn the_milestone_event_carries_two_fields_and_nothing_the_member_typed() {
+        let target = "Become team lead at Mercy Hospital";
+        let p = Plan {
+            skill: "leadership".into(),
+            path: ADULT.into(),
+            target: target.into(),
+            milestones: starter_milestones(skills::skill("leadership").unwrap(), target),
+            ..Plan::default()
+        };
+        let payload = milestone_payload(&p);
+        assert_eq!(payload.as_object().map(serde_json::Map::len), Some(2));
+        assert_eq!(payload["plugin"], "career-skill-coach");
+        assert_eq!(payload["title"], "Leading and managing a team milestone");
+        assert!(!payload.to_string().contains("Mercy"));
     }
 
     #[test]
