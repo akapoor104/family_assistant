@@ -7,10 +7,12 @@
 mod admin;
 mod archive;
 mod backup;
+mod drive;
 mod fsutil;
 mod keyfile;
 mod owner;
 mod plugin;
+mod remote;
 mod restore;
 mod retention;
 mod sheet;
@@ -30,6 +32,48 @@ struct Cli {
     #[command(subcommand)]
     command: Command,
 }
+
+/// How to reach Google, for the Drive commands. The same `FA_GOOGLE_*`
+/// settings the server reads.
+#[derive(clap::Args)]
+struct GoogleArgs {
+    /// Google OAuth client id (the one used for sign-in).
+    #[arg(long, env = "FA_GOOGLE_CLIENT_ID")]
+    google_client_id: Option<String>,
+    /// Google OAuth client secret.
+    #[arg(long, env = "FA_GOOGLE_CLIENT_SECRET", hide_env_values = true)]
+    google_client_secret: Option<String>,
+    /// Token endpoint, for tests and proxies.
+    #[arg(long, env = "FA_GOOGLE_TOKEN_URL", hide = true)]
+    google_token_url: Option<String>,
+    /// Google API base (Drive), for tests and proxies.
+    #[arg(long, env = "FA_GOOGLE_API_URL", hide = true)]
+    google_api_url: Option<String>,
+}
+
+impl GoogleArgs {
+    fn settings(self) -> remote::Settings {
+        remote::Settings {
+            client_id: self.google_client_id.filter(|v| !v.is_empty()),
+            client_secret: self.google_client_secret.filter(|v| !v.is_empty()),
+            token_url: self.google_token_url.filter(|v| !v.is_empty()),
+            api_url: self.google_api_url.filter(|v| !v.is_empty()),
+        }
+    }
+}
+
+/// The local backup succeeded but the copy to Google Drive did not. Exit
+/// status 2 (1 is for everything else), so a cron mail can tell them apart.
+#[derive(Debug)]
+struct DriveFailed(String);
+
+impl std::fmt::Display for DriveFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for DriveFailed {}
 
 #[derive(Subcommand)]
 enum Command {
@@ -67,16 +111,46 @@ enum Command {
             value_delimiter = ','
         )]
         config: Vec<PathBuf>,
-        /// Keep every backup in the folder.
+        /// Keep every backup in the folder (and on Drive).
         #[arg(long)]
         no_prune: bool,
+        /// Also copy the backup to the Google Drive folder the app created
+        /// (an admin connects Drive in Settings, System). The local backup
+        /// is kept if the copy fails; the exit status is then 2.
+        #[arg(long, env = "FA_BACKUP_DRIVE")]
+        drive: bool,
+        /// Master key file, to read the Drive connection (with --drive).
+        #[arg(long, env = "FA_MASTER_KEY_FILE")]
+        key_file: Option<PathBuf>,
+        #[command(flatten)]
+        google: GoogleArgs,
     },
     /// Rebuilds a data folder from a backup. Asks for the backup secret key
     /// from the recovery sheet unless --identity-file is given.
     Restore {
         /// The backup file.
+        #[arg(long, required_unless_present = "drive", conflicts_with = "drive")]
+        from: Option<PathBuf>,
+        /// Fetch the backup from Google Drive first (the newest, or the one
+        /// named by --drive-name) into --backup-dir, then restore it. Needs
+        /// --grant-data-dir and --key-file to find the Drive connection.
         #[arg(long)]
-        from: PathBuf,
+        drive: bool,
+        /// Name of the Drive backup to fetch, such as
+        /// fa-backup-20261206T020005Z.tar.gz.age. See `fa-cli drive list`.
+        #[arg(long, requires = "drive")]
+        drive_name: Option<String>,
+        /// Where a Drive backup is downloaded to (kept afterwards).
+        #[arg(long, env = "FA_BACKUP_DIR", requires = "drive")]
+        backup_dir: Option<PathBuf>,
+        /// The existing data folder whose database holds the Drive
+        /// connection (the old, damaged or moved-aside one). After a total
+        /// loss there is none: download the file from Drive in a browser and
+        /// use --from.
+        #[arg(long, requires = "drive")]
+        grant_data_dir: Option<PathBuf>,
+        #[command(flatten)]
+        google: GoogleArgs,
         /// Data folder to restore into. Must be empty or missing.
         #[arg(long, env = "FA_DATA_DIR")]
         data_dir: PathBuf,
@@ -95,6 +169,9 @@ enum Command {
         #[arg(long, env = "FA_OWNER")]
         owner: Option<Owner>,
     },
+    /// Backups on Google Drive.
+    #[command(subcommand)]
+    Drive(DriveCommand),
     /// Master key and backup key tasks.
     #[command(subcommand)]
     Key(KeyCommand),
@@ -104,6 +181,21 @@ enum Command {
     /// Family admin tasks, run from the server's console.
     #[command(subcommand)]
     Admin(AdminCommand),
+}
+
+#[derive(Subcommand)]
+enum DriveCommand {
+    /// Lists the backups in the Google Drive folder, oldest first.
+    List {
+        /// The server's data folder (its database holds the Drive connection).
+        #[arg(long, env = "FA_DATA_DIR", default_value = "./data")]
+        data_dir: PathBuf,
+        /// The master key file.
+        #[arg(long, env = "FA_MASTER_KEY_FILE")]
+        key_file: PathBuf,
+        #[command(flatten)]
+        google: GoogleArgs,
+    },
 }
 
 #[derive(Subcommand)]
@@ -189,7 +281,11 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: {e:#}");
-            ExitCode::FAILURE
+            if e.is::<DriveFailed>() {
+                ExitCode::from(2)
+            } else {
+                ExitCode::FAILURE
+            }
         }
     }
 }
@@ -212,6 +308,9 @@ async fn run(command: Command) -> Result<()> {
             recipient,
             config,
             no_prune,
+            drive,
+            key_file,
+            google,
         } => {
             let recipient: age::pq::Recipient = recipient.trim().parse().map_err(|e| {
                 anyhow::anyhow!("FA_BACKUP_RECIPIENT is not a backup public key: {e}")
@@ -236,10 +335,49 @@ async fn run(command: Command) -> Result<()> {
             for path in &report.pruned {
                 println!("pruned: {}", path.display());
             }
+            if drive {
+                let Some(key_file) = key_file else {
+                    return Err(DriveFailed(
+                        "the local backup is written, but --drive needs --key-file (FA_MASTER_KEY_FILE)"
+                            .into(),
+                    )
+                    .into());
+                };
+                match remote::push(
+                    &data_dir,
+                    &key_file,
+                    &google.settings(),
+                    &report.path,
+                    !no_prune,
+                )
+                .await
+                {
+                    Ok(pushed) => {
+                        println!("copied to Google Drive: {}", pushed.uploaded);
+                        for name in &pushed.pruned {
+                            println!("pruned on Drive: {name}");
+                        }
+                        if let Some(warning) = &pushed.warning {
+                            eprintln!("warning: {warning}");
+                        }
+                    }
+                    Err(fail) => {
+                        return Err(DriveFailed(format!(
+                            "the local backup is written, but the copy to Google Drive failed: {fail}"
+                        ))
+                        .into());
+                    }
+                }
+            }
             Ok(())
         }
         Command::Restore {
             from,
+            drive: _,
+            drive_name,
+            backup_dir,
+            grant_data_dir,
+            google,
             data_dir,
             config_dir,
             key_file,
@@ -254,6 +392,29 @@ async fn run(command: Command) -> Result<()> {
                 }
                 None => sheet::read_identity(&mut std::io::stdin().lock(), prompt)?,
             };
+            let from = match from {
+                Some(from) => from,
+                None => {
+                    let (Some(grant_dir), Some(key_file), Some(backup_dir)) =
+                        (&grant_data_dir, &key_file, &backup_dir)
+                    else {
+                        bail!(
+                            "--drive needs --grant-data-dir, --key-file and --backup-dir \
+                             (FA_BACKUP_DIR)"
+                        );
+                    };
+                    let store = remote::open_store(grant_dir, key_file).await?;
+                    let fetched = async {
+                        let drive = remote::Remote::open(&store, &google.settings()).await?;
+                        drive.fetch(drive_name.as_deref(), backup_dir).await
+                    }
+                    .await;
+                    store.close().await;
+                    let path = fetched?;
+                    println!("downloaded from Google Drive: {}", path.display());
+                    path
+                }
+            };
             let report = restore::run(
                 &restore::Request {
                     from: &from,
@@ -266,6 +427,33 @@ async fn run(command: Command) -> Result<()> {
             )
             .await?;
             print_restore(&report, &data_dir);
+            Ok(())
+        }
+        Command::Drive(DriveCommand::List {
+            data_dir,
+            key_file,
+            google,
+        }) => {
+            let store = remote::open_store(&data_dir, &key_file).await?;
+            let listed = async {
+                remote::Remote::open(&store, &google.settings())
+                    .await?
+                    .list()
+                    .await
+            }
+            .await;
+            store.close().await;
+            let backups = listed?;
+            if backups.is_empty() {
+                println!("no backups in the Google Drive folder");
+            }
+            for b in &backups {
+                let size = b
+                    .file
+                    .size
+                    .map_or_else(String::new, |n| format!("  {n} bytes"));
+                println!("{}{size}", b.file.name);
+            }
             Ok(())
         }
         Command::Key(KeyCommand::Restore { key_file, owner }) => {

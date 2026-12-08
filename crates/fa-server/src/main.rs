@@ -119,11 +119,16 @@ async fn main() -> anyhow::Result<()> {
         let notifier = notifier.clone();
         let clock = clock.clone();
         let dir = settings.server.backup_dir.clone();
+        let store = store.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(SWEEP_EVERY);
             let mut last_alert = None;
             loop {
                 tick.tick().await;
+                // A failed copy to Google Drive is recorded in the database by
+                // `fa-cli backup --drive` (DECISIONS 295); its alert time
+                // is stored with it.
+                fa_server::health::alert_if_drive_backup_failed(&store, clock(), &notifier).await;
                 fa_server::health::alert_if_backup_overdue(
                     dir.as_deref(),
                     clock(),

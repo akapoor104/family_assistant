@@ -34,6 +34,7 @@ function summary(suspended: boolean) {
 		],
 		bus: { queued: 2, dead_letters: 1 },
 		backup: { state: 'ok', last_at: '2027-01-03T02:00:00Z', size_bytes: 12_400_000 },
+		drive_backup: { state: 'not_connected', last_ok_at: null, last_failure_at: null, failure: null },
 		disk: { free_bytes: 52_000_000_000, total_bytes: 500_000_000_000 },
 		database: { size_bytes: 3_400_000 },
 		ai_spend: { state: 'not_configured' },

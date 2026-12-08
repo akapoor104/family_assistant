@@ -35,6 +35,8 @@ struct Fake {
     events: Vec<(String, Value)>,
     deleted: Vec<String>,
     revoke_down: bool,
+    /// The scope Google says was granted (default: calendar).
+    scope: Option<String>,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -47,7 +49,7 @@ async fn token(State(f): State<Shared>, Form(form): Form<HashMap<String, String>
             "access_token": "at-code",
             "refresh_token": "rt-1",
             "expires_in": 3599,
-            "scope": "https://www.googleapis.com/auth/calendar.events",
+            "scope": f.scope.clone().unwrap_or_else(|| "https://www.googleapis.com/auth/calendar.events".into()),
         }))
     } else {
         Json(json!({"access_token": "at-refreshed", "expires_in": 3599}))
@@ -425,6 +427,109 @@ async fn a_failed_revoke_keeps_the_token_so_the_member_can_try_again() {
         .await;
     assert_eq!(r.status, StatusCode::OK);
     assert!(env.store.google().get(&w.id).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn an_admin_connects_drive_backup_alone_and_one_admin_at_a_time() {
+    let env = env().await;
+    let admin = env.member("m_admin1", true).await;
+    let admin2 = env.member("m_admin2", true).await;
+    let adult = env.member("m_adult1", true).await;
+    for id in [&admin.id, &admin2.id] {
+        env.store
+            .members()
+            .set_role(id, Role::Admin, now())
+            .await
+            .unwrap();
+    }
+    env.fake.lock().unwrap().scope = Some("https://www.googleapis.com/auth/drive.file".into());
+
+    // Drive is for admins only, and a consent of its own.
+    let r = env
+        .api(
+            &adult,
+            Method::POST,
+            "/api/google/connect",
+            Some(json!({"features": ["drive"]})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let r = env
+        .api(
+            &admin,
+            Method::POST,
+            "/api/google/connect",
+            Some(json!({"features": ["drive", "calendar"]})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let r = env.api(&adult, Method::GET, "/api/google", None).await;
+    assert!(r.body.get("drive").is_none());
+    let r = env.api(&admin, Method::GET, "/api/google", None).await;
+    assert_eq!(r.body["drive"]["connected"], false);
+
+    // Only the narrow scope is asked for.
+    let (state, q) = env.start(&admin, &["drive"]).await;
+    assert_eq!(q["scope"], "https://www.googleapis.com/auth/drive.file");
+    let r = env
+        .send(
+            Method::GET,
+            &format!("/auth/google/callback?code=c&state={state}"),
+            &admin.cookie,
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(
+        r.location.as_deref(),
+        Some("/settings/system?drive=connected")
+    );
+    let grant = env.store.google().get(&admin.id).await.unwrap().unwrap();
+    assert_eq!(grant.scopes, [GoogleScope::Drive].into());
+
+    let r = env.api(&admin, Method::GET, "/api/google", None).await;
+    assert_eq!(r.body["drive"]["connected"], true);
+    assert_eq!(r.body["drive"]["mine"], true);
+    assert_eq!(r.body["drive"]["failure"], Value::Null);
+    let r = env.api(&admin2, Method::GET, "/api/google", None).await;
+    assert_eq!(r.body["drive"]["connected"], true);
+    assert_eq!(r.body["drive"]["mine"], false);
+
+    // A second admin cannot take it over, nor switch it off.
+    let r = env
+        .api(
+            &admin2,
+            Method::POST,
+            "/api/google/connect",
+            Some(json!({"features": ["drive"]})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.body["error"], "drive_connected_by_another_admin");
+    env.store
+        .drive_backup()
+        .record_failure(now(), fa_store::DriveFailure::Unreachable)
+        .await
+        .unwrap();
+    let r = env
+        .api(&admin2, Method::DELETE, "/api/google/drive", None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(env.store.google().get(&admin.id).await.unwrap().is_some());
+    assert!(env.store.drive_backup().state().await.unwrap().failing());
+
+    // How the last copy went shows to the admin, as a code.
+    let r = env.api(&admin, Method::GET, "/api/google", None).await;
+    assert_eq!(r.body["drive"]["failure"], "unreachable");
+
+    // Turning it off revokes the token and forgets the status.
+    let r = env
+        .api(&admin, Method::DELETE, "/api/google/drive", None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(env.store.google().get(&admin.id).await.unwrap().is_none());
+    assert_eq!(env.fake.lock().unwrap().revoked, ["rt-1"]);
+    assert!(!env.store.drive_backup().state().await.unwrap().failing());
 }
 
 #[tokio::test]

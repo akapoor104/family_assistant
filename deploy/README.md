@@ -72,6 +72,8 @@ In the Google Cloud console, create an OAuth client of type **Web application** 
 
 Only `openid email profile` are requested at sign-in. Copy the client id and secret.
 
+Google Calendar, Google Tasks and Drive backup (section 9) are separate, optional steps that each member or admin turns on later in the app. For Drive backup, also enable the **Google Drive API** for the project (APIs and services, Library). The app asks only for the `drive.file` scope: it can see and change only files it created itself, never the rest of your Drive.
+
 ## 5. Settings
 
 Unless you already made it in step 2:
@@ -90,6 +92,7 @@ Fill in `deploy/.env`:
 | `FA_GOOGLE_CLIENT_ID`, `FA_GOOGLE_CLIENT_SECRET` | From step 4. Leave both empty and sign-in is off |
 | `TUNNEL_TOKEN` | From step 3 |
 | `FA_BACKUP_RECIPIENT` | The line `setup` printed in step 2 |
+| `FA_BACKUP_DRIVE` | `true` to also copy each nightly backup to Google Drive (section 9). Leave `false` until an admin has connected Drive |
 | `FA_HOME`, `FA_UID`, `FA_GID`, `FA_BACKUP_DIR` | Only if you changed them in step 2 |
 
 `deploy/.env` holds secrets. It is ignored by git; keep it at mode 600.
@@ -137,13 +140,38 @@ Run it nightly from root's crontab (`sudo crontab -e`), adjusting the path to yo
 30 2 * * * /opt/family-assistant/deploy/fa-cli.sh backup >>/var/log/fa-backup.log 2>&1
 ```
 
-A failed backup exits non-zero and says why in that log. Until the server can notify admins (WP-2.6), check the log, or set `MAILTO` in the crontab if the host can send mail. Upload to Google Drive comes with WP-3.4; until then, copy the backup folder off the host from time to time.
+A failed backup exits non-zero and says why in that log. The server also tells admins if the newest backup in `FA_BACKUP_DIR` is more than 26 hours old.
+
+### Copy to Google Drive
+
+With Drive on, each backup is also uploaded to a folder called **Family Assistant backups** in an admin's Google Drive. The file uploaded is the encrypted `fa-backup-*.tar.gz.age` already on the disk (nothing is uploaded unencrypted, and Google cannot open it). The same retention applies there: 7 daily, 4 weekly and 12 monthly are kept, the rest deleted from the folder. Only files with backup names in that folder are ever touched.
+
+1. Google Cloud console: enable the **Google Drive API** for the project from section 4.
+2. An admin who signed in with Google opens **Settings, System, Backup to Google Drive** and presses **Connect Google Drive**. Google asks for the `drive.file` permission only. One admin holds the connection for the family; use the same page to turn it off (this revokes the token at Google; backups already in Drive stay until you delete them).
+3. Set `FA_BACKUP_DRIVE=true` in `deploy/.env` (or add `--drive` to the cron line). `FA_GOOGLE_CLIENT_ID` and `FA_GOOGLE_CLIENT_SECRET` must be set too. `deploy/fa-cli.sh` then gives that one command network access; every other `fa-cli` command still runs with none.
+4. Run `sudo deploy/fa-cli.sh backup` once and check `sudo deploy/fa-cli.sh drive list`.
+
+The connection is read from the database with the master key, so the nightly job works while the server is stopped. After an upgrade, re-run step 4 to check.
+
+**If the copy fails**, the local backup is still written and kept. `fa-cli backup` then prints why and exits with status **2** (1 is any other failure, such as the local backup itself failing), so a cron `MAILTO` mail tells them apart. The failure is also recorded in the database; within the hour the server raises one "Drive backup failed" notification for admins (at most once a day, no details in it) and the System screen shows it. The next successful copy clears it. When the cause is that Google no longer accepts the connection (revoked, password change, six months unused), the System screen offers **Connect Google Drive again**.
 
 ## 10. Restore
 
 `fa-cli restore` rebuilds a data folder from any backup. It asks for the backup secret key from the recovery sheet (spaces and capitals do not matter), unpacks into an **empty** data folder, checks the database, opens it with the master key and checks every encrypted value. If anything fails it removes what it wrote, so you can retry. A `deploy/.env` that already exists is kept, never replaced.
 
 The backup file must be inside `FA_BACKUP_DIR`; copy it there first if it comes from elsewhere.
+
+**From Google Drive.** `sudo deploy/fa-cli.sh drive list` shows the backups in the Drive folder. `restore --drive` downloads one into `FA_BACKUP_DIR` (the newest, or the one named by `--drive-name`) and then restores it as usual:
+
+```sh
+sudo mv /srv/family-assistant/data /srv/family-assistant/data.old    # the restore target must be empty
+sudo deploy/fa-cli.sh restore --drive --grant-data-dir /srv/family-assistant/data.old
+# or a named one, into a scratch folder:
+sudo deploy/fa-cli.sh restore --drive --drive-name fa-backup-<time>.tar.gz.age \
+    --grant-data-dir /srv/family-assistant/data --data-dir /srv/family-assistant/drill/data
+```
+
+The Drive connection lives in the database, so `--grant-data-dir` must be a data folder that still has one (for example the damaged or moved-aside one; it is used only to read the connection). After a total loss there is no such folder: open drive.google.com signed in as the admin who connected Drive, download the file from **Family Assistant backups**, put it in `FA_BACKUP_DIR` and use `--from` as below. Either way you need the recovery sheet.
 
 **Restore drill** (at setup and before each hosting move). It restores into a scratch folder and does not touch the running server:
 
@@ -168,6 +196,7 @@ It should end with `database opened with the master key: N members, M encrypted 
 
 | Symptom | Likely cause |
 |---|---|
+| `fa-cli backup` exits 2: "the copy to Google Drive failed" | The local backup is fine. Read the reason it printed: Drive not connected or connection refused by Google (connect again in Settings, System), Google Drive API not enabled in the Cloud project, or no network from the host |
 | `master key file is accessible to other users` | `chmod 600` the key file |
 | `cannot read master key file: Permission denied` | The key file is not owned by `FA_UID` |
 | `data folder /data` or database errors at start | `FA_HOME/data` is not owned by `FA_UID` |

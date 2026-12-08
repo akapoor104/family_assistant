@@ -156,6 +156,55 @@ pub async fn alert_if_backup_overdue(
     }
 }
 
+/// Raises one "Drive backup failed" alert for admins when the last copy of a
+/// backup to Google Drive failed (`fa-cli backup --drive` records that in the
+/// database, also while the server is stopped; WP-3.4). At most once per
+/// [`BACKUP_ALERT_EVERY`]: the time of the last alert is stored with the
+/// status, so a restart does not repeat it, and a later successful copy
+/// clears it. The text names no file, account or Google message (rule 6).
+/// Returns whether it alerted.
+pub async fn alert_if_drive_backup_failed(
+    store: &Store,
+    now: Timestamp,
+    alerts: &dyn fa_notify::AdminAlerts,
+) -> bool {
+    let state = match store.drive_backup().state().await {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::warn!(error = %e, "could not read the Drive backup status");
+            return false;
+        }
+    };
+    let Some(failure) = state.failure.filter(|_| state.failing()) else {
+        return false;
+    };
+    if state
+        .notified_at
+        .is_some_and(|at| now - at < BACKUP_ALERT_EVERY)
+    {
+        return false;
+    }
+    let body = if failure.needs_reconnect() {
+        "The last backup was kept on this server but could not be copied to Google Drive. \
+         Open Settings, System and connect Google Drive again."
+    } else {
+        "The last backup was kept on this server but could not be copied to Google Drive. \
+         It will be tried again with the next backup; see the System screen (Settings, System)."
+    };
+    match alerts.action_needed("Drive backup failed", body).await {
+        Ok(()) => {
+            if let Err(e) = store.drive_backup().mark_notified(now).await {
+                tracing::warn!(error = %e, "could not record the Drive backup alert");
+            }
+            true
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "could not raise the Drive backup alert");
+            false
+        }
+    }
+}
+
 /// Failure window and suspension state. Cheap to clone.
 #[derive(Clone)]
 pub struct Health {
@@ -419,5 +468,41 @@ mod tests {
         assert!(!alert_if_backup_overdue(Some(dir.path()), hours(30), &mut last, &spy).await);
         let titles = spy.0.lock().unwrap().clone();
         assert_eq!(titles, ["Backup is overdue"; 3]);
+    }
+
+    #[tokio::test]
+    async fn a_failed_drive_copy_alerts_admins_once_a_day_until_it_succeeds() {
+        use fa_store::{DriveFailure, MasterKey};
+        let store = Store::open_in_memory(&MasterKey::from_bytes([3; 32]))
+            .await
+            .unwrap();
+        let spy = Spy::default();
+        let base = chrono::Utc::now().fixed_offset();
+        let hours = |h| base + chrono::Duration::hours(h);
+        let db = store.drive_backup();
+
+        // Nothing recorded, or only a success: nothing to say.
+        assert!(!alert_if_drive_backup_failed(&store, hours(0), &spy).await);
+        db.record_success(hours(0)).await.unwrap();
+        assert!(!alert_if_drive_backup_failed(&store, hours(1), &spy).await);
+
+        db.record_failure(hours(2), DriveFailure::Unreachable)
+            .await
+            .unwrap();
+        assert!(alert_if_drive_backup_failed(&store, hours(3), &spy).await);
+        // Once per 24 hours, remembered in the database (a restart is no reset).
+        assert!(!alert_if_drive_backup_failed(&store, hours(10), &spy).await);
+        assert!(!alert_if_drive_backup_failed(&store, hours(26), &spy).await);
+        assert!(alert_if_drive_backup_failed(&store, hours(27), &spy).await);
+
+        // A copy that works again ends it.
+        db.record_success(hours(30)).await.unwrap();
+        assert!(!alert_if_drive_backup_failed(&store, hours(60), &spy).await);
+        // A new failure alerts at once, with no content in the text.
+        db.record_failure(hours(61), DriveFailure::GrantBroken)
+            .await
+            .unwrap();
+        assert!(alert_if_drive_backup_failed(&store, hours(62), &spy).await);
+        assert_eq!(spy.0.lock().unwrap().clone(), ["Drive backup failed"; 3]);
     }
 }
