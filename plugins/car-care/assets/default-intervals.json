@@ -1,0 +1,69 @@
+{
+  "format": "family-assistant/data-pack",
+  "pack": "car-care-intervals",
+  "applies_to": "2027",
+  "source": [
+    { "title": "The vehicle owner's manual for each vehicle (maintenance schedule section). Not read for these figures; the manual of the actual vehicle overrides every figure here.", "url": "https://www.nhtsa.gov" }
+  ],
+  "prepared_on": "2026-12-07",
+  "reviewed_by": "m_unreviewed",
+  "reviewed_on": "0001-01-01",
+  "data": {
+    "review": {
+      "status": "unreviewed",
+      "note": "Drafted without reading an official generic schedule. No official figure exists for these services across makes and models; each figure is a conservative starting point. The url above is a site front page, not a source for any figure. reviewed_by and reviewed_on hold placeholders (the data pack schema has no pending value); the plugin treats the sentinel reviewed_by m_unreviewed as unreviewed and says so on screen. An administrator checks each figure against each vehicle's owner's manual, then replaces reviewed_by and reviewed_on with their own member id and the date."
+    },
+    "services": [
+      {
+        "key": "oil_change",
+        "title": "Change the engine oil and filter",
+        "time": { "count": 6, "unit": "months" },
+        "distance": { "km": 8000, "miles": 5000 },
+        "anchor": null,
+        "part": null,
+        "source": [0],
+        "basis": "No official figure read. A conservative generic starting point: whichever comes first of six months or the distance. Many modern engines go much longer; the owner's manual sets the real interval."
+      },
+      {
+        "key": "tire_rotation",
+        "title": "Rotate the tires",
+        "time": { "count": 12, "unit": "months" },
+        "distance": { "km": 8000, "miles": 5000 },
+        "anchor": null,
+        "part": null,
+        "source": [0],
+        "basis": "No official figure read. Rotation is commonly suggested every 5,000 to 8,000 km or miles; the shorter figure is used, with a yearly limit. Follow the owner's manual."
+      },
+      {
+        "key": "brake_check",
+        "title": "Have the brakes and tires inspected",
+        "time": { "count": 12, "unit": "months" },
+        "distance": { "km": 10000, "miles": 6000 },
+        "anchor": null,
+        "part": null,
+        "source": [0],
+        "basis": "No official figure read. A yearly check with a generic distance limit; the owner's manual or a workshop sets the real interval."
+      },
+      {
+        "key": "battery_check",
+        "title": "Check the battery and replace it if it is weak",
+        "time": null,
+        "distance": null,
+        "anchor": { "field": "battery_installed", "months": 48 },
+        "part": { "item": "car battery", "category": "car-part" },
+        "source": [],
+        "basis": "No official figure read. Battery life depends on climate and use; four years is a conservative rule of thumb from the date the battery was installed. The battery's own warranty date is better when known."
+      },
+      {
+        "key": "registration_renewal",
+        "title": "Renew the vehicle registration",
+        "time": null,
+        "distance": null,
+        "anchor": { "field": "registration_expiry", "months": 0 },
+        "part": null,
+        "source": [],
+        "basis": "The due date is the expiry date entered for the vehicle, taken from its registration document. Renewal rules are set by the local registration authority; this plugin does not check them."
+      }
+    ]
+  }
+}

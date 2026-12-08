@@ -14,6 +14,7 @@ members = [
     "crates/fa-cli",
     "plugins/_template",
     "plugins/home-maintenance",
+    "plugins/car-care",
 ]
 
 [workspace.package]

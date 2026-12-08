@@ -1,0 +1,53 @@
+# Car care: vehicles, their odometer and dates, and service rules (docs/PLUGIN_SDK.md section 2).
+id          = "car-care"
+contract    = "0.1"
+name        = "Car Care"
+version     = "0.1.0"
+family      = "vehicles"
+archetypes  = ["scheduler", "tracker"]
+audience    = "adults"
+# One list of vehicles per household, shared by its adults.
+scope       = "household"
+description = "Keeps each vehicle's maintenance on schedule: oil, tires, brakes, battery and registration."
+
+# The minimum this plugin needs:
+#   store  its vehicles, services and history
+#   tasks  one reminder per service, so it shows on Home and drives reminders
+#   bus    vehicle.service.due, vehicle.service.done and purchase.planned
+# It does not use notify (task reminders already notify), decide (no AI is
+# needed), web or files. Everything it stores is personal. No registration
+# plate, VIN or other identifier of the vehicle is collected.
+[permissions]
+services       = ["store", "tasks", "bus"]
+data_class_max = "personal"
+
+[events]
+publishes  = ["vehicle.service.due", "vehicle.service.done", "purchase.planned"]
+subscribes = ["schedule.car-care.daily"]
+
+# Checks once a day, early, for services that have come due.
+[[schedules]]
+name  = "daily"
+every = "1d"
+at    = "07:00"
+
+[[intents]]
+examples = ["rotate the tires", "oil change due", "battery check", "renew the registration"]
+keywords = ["tire", "oil change", "battery", "mileage", "odometer", "car", "vehicle", "registration"]
+
+[[views]]
+id    = "home"
+title = "Vehicles"
+
+[[views]]
+id    = "vehicle"
+title = "Vehicle"
+
+[[views]]
+id    = "history"
+title = "What was done"
+
+# What Summary-level sharing may show: a status, how many services are
+# overdue and the date of the next one. Never vehicle or service names.
+[summary]
+safe_fields = ["status", "overdue_count", "next_due_label"]
