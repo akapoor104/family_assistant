@@ -2,9 +2,9 @@
 //!
 //! | Route | Does |
 //! |---|---|
-//! | `GET /api/google` | Whether sync is available, and for the signed-in member which of `calendar` and `tasks` are on, broken, and when they last synced |
-//! | `POST /api/google/connect` | `{features:["calendar","tasks"]}`: starts the incremental consent and answers `{url}` for the browser to open |
-//! | `DELETE /api/google/{feature}` | Turns one feature off: removes what was mirrored, and revokes and deletes the token when it was the last |
+//! | `GET /api/google` | Whether sync is available, and for the signed-in member which of `calendar` and `tasks` are on, broken, and when they last synced. For admins also `drive`: the Drive backup connection and how the last copy went (WP-3.4) |
+//! | `POST /api/google/connect` | `{features:["calendar","tasks"]}`: starts the incremental consent and answers `{url}` for the browser to open. `["drive"]` (alone, admins only, one admin at a time) connects Drive backup |
+//! | `DELETE /api/google/{feature}` | Turns one feature off: removes what was mirrored, and revokes and deletes the token when it was the last. `drive` (admins) turns Drive backup off |
 //!
 //! Google sends the browser back to the same `/auth/google/callback` as
 //! sign-in (so no second redirect URI is registered); `auth::callback` hands a
@@ -21,7 +21,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use fa_core::{MemberId, Timestamp};
+use fa_core::{MemberId, Role, Timestamp};
 use fa_google::{AccessError, GoogleAccess, OAuthClient, Pkce};
 use fa_notify::google_sync::{GoogleSync, HttpGoogleApi, SyncConfig};
 use fa_notify::{Clock, Notifier};
@@ -37,7 +37,7 @@ use crate::{ApiError, AppState, CurrentSession, ServerConfig};
 const MAX_PENDING: usize = 64;
 
 /// The features a member can turn on from Settings. Drive is the admin's
-/// backup (WP-3.4) and has its own flow.
+/// backup (WP-3.4): [`scope_for`] allows it for admins only.
 const FEATURES: [GoogleScope; 2] = [GoogleScope::Calendar, GoogleScope::Tasks];
 
 /// What `main` attaches: token access, and the sync that uses it.
@@ -155,10 +155,36 @@ fn require_google_session(current: &CurrentSession) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn feature(name: &str) -> Result<GoogleScope, ApiError> {
+/// The scope named `name`. Drive exists only for admins: for anyone else it
+/// is as unknown as any other name.
+fn scope_for(name: &str, current: &CurrentSession) -> Result<GoogleScope, ApiError> {
     GoogleScope::parse(name)
-        .filter(|s| FEATURES.contains(s))
+        .filter(|s| {
+            FEATURES.contains(s) || (*s == GoogleScope::Drive && current.member.role == Role::Admin)
+        })
         .ok_or(ApiError::Status(StatusCode::BAD_REQUEST, "invalid"))
+}
+
+/// What the admin sees of Drive backup: whether Drive is connected (by them
+/// or by another admin), whether the connection works, and how the last copy
+/// went. Failure is a code, never Google's message.
+async fn drive_status(state: &AppState, me: &MemberId) -> Result<Value, ApiError> {
+    let holders = state
+        .store()
+        .google()
+        .with_scope(GoogleScope::Drive)
+        .await?;
+    let mine = holders.iter().find(|g| &g.member == me);
+    let holder = mine.or(holders.first());
+    let copy = state.store().drive_backup().state().await?;
+    Ok(json!({
+        "connected": holder.is_some(),
+        "mine": mine.is_some(),
+        "broken": holder.is_some_and(|g| g.status == GrantStatus::Broken),
+        "last_ok_at": copy.last_ok_at.map(|t| t.to_rfc3339()),
+        "last_failure_at": copy.last_failure_at.map(|t| t.to_rfc3339()),
+        "failure": copy.failure.filter(|_| copy.failing()).map(fa_store::DriveFailure::name),
+    }))
 }
 
 async fn status(
@@ -183,13 +209,17 @@ async fn status(
             })
         })
         .collect();
-    Ok(Json(json!({
+    let mut body = json!({
         "available": available,
         "can_connect": available && current.session.google_auth_at.is_some(),
         "features": features,
         "last_synced_at": sync.last_synced_at.map(|t| t.to_rfc3339()),
         "retrying": sync.failures > 0,
-    })))
+    });
+    if available && current.member.role == Role::Admin {
+        body["drive"] = drive_status(&state, &current.member.id).await?;
+    }
+    Ok(Json(body))
 }
 
 #[derive(Debug, Deserialize)]
@@ -207,10 +237,28 @@ async fn connect(
     let scopes: BTreeSet<GoogleScope> = body
         .features
         .iter()
-        .map(|f| feature(f))
+        .map(|f| scope_for(f, &current))
         .collect::<Result<_, _>>()?;
     if scopes.is_empty() {
         return Err(ApiError::Status(StatusCode::BAD_REQUEST, "invalid"));
+    }
+    if scopes.contains(&GoogleScope::Drive) {
+        // Drive backup is its own consent, with its own wording on Google's page.
+        if scopes.len() > 1 {
+            return Err(ApiError::Status(StatusCode::BAD_REQUEST, "invalid"));
+        }
+        // One Drive connection for the whole family's backup.
+        let holders = state
+            .store()
+            .google()
+            .with_scope(GoogleScope::Drive)
+            .await?;
+        if holders.iter().any(|g| g.member != current.member.id) {
+            return Err(ApiError::Status(
+                StatusCode::CONFLICT,
+                "drive_connected_by_another_admin",
+            ));
+        }
     }
     let pkce = Pkce::generate().map_err(|e| {
         tracing::error!(error = %e, "cannot start Google connection");
@@ -241,8 +289,11 @@ async fn disconnect(
 ) -> Result<Json<Value>, ApiError> {
     let support = support(&state)?;
     require_google_session(&current)?;
-    let scope = feature(&name)?;
+    let scope = scope_for(&name, &current)?;
     let scopes = BTreeSet::from([scope]);
+    if scope == GoogleScope::Drive {
+        return disconnect_drive(&state, support, &current, &scopes).await;
+    }
     match support.sync.disconnect(&current.member.id, &scopes).await {
         Ok(cleaned) => Ok(Json(json!({ "cleaned": cleaned }))),
         Err(AccessError::Transient(e)) => {
@@ -260,8 +311,62 @@ async fn disconnect(
     }
 }
 
+/// Turns Drive backup off for this admin: revokes the token at Google (when
+/// Drive was its last scope) and forgets how the last copy went. Files already
+/// on Drive stay there; the admin can delete the folder in Drive.
+async fn disconnect_drive(
+    state: &AppState,
+    support: &GoogleSupport,
+    current: &CurrentSession,
+    scopes: &BTreeSet<GoogleScope>,
+) -> Result<Json<Value>, ApiError> {
+    let held = state
+        .store()
+        .google()
+        .get(&current.member.id)
+        .await?
+        .is_some_and(|g| g.scopes.contains(&GoogleScope::Drive));
+    match support
+        .access
+        .disconnect(&current.member.id, scopes, state.now())
+        .await
+    {
+        Ok(()) => {
+            // Another admin's connection is not this admin's to reset.
+            if held {
+                state.store().drive_backup().clear().await?;
+            }
+            Ok(Json(json!({ "cleaned": true })))
+        }
+        Err(AccessError::Transient(e)) => {
+            tracing::warn!(reason = %e, "Drive disconnect could not revoke; try again");
+            Err(ApiError::Status(
+                StatusCode::BAD_GATEWAY,
+                "google_unavailable",
+            ))
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "Drive disconnect failed");
+            Err(ApiError::Internal)
+        }
+    }
+}
+
 fn settings_redirect(outcome: &str) -> Response {
     Redirect::to(&format!("/settings?{outcome}")).into_response()
+}
+
+/// Where the browser lands: Settings, or for the Drive backup consent the
+/// System screen, where its control is (`?drive=connected` or `?drive_error=...`).
+fn back(drive: bool, outcome: &str) -> Response {
+    if drive {
+        let outcome = outcome
+            .replace("google_error=", "drive_error=")
+            .replace("google=", "drive=");
+        Redirect::to(&format!("/settings/system?{outcome}")).into_response()
+    } else {
+        settings_redirect(outcome)
+    }
 }
 
 /// Google's callback for a consent started by [`connect`]. Always redirects
@@ -274,11 +379,12 @@ pub(crate) async fn finish_connect(
     headers: &HeaderMap,
 ) -> Response {
     let now = state.now();
+    let drive = pending.scopes.contains(&GoogleScope::Drive);
     if cancelled {
-        return settings_redirect("google_error=cancelled");
+        return back(drive, "google_error=cancelled");
     }
     let (Some(support), Some(code)) = (state.google(), code) else {
-        return settings_redirect("google_error=failed");
+        return back(drive, "google_error=failed");
     };
     // The browser must still be signed in as the member who asked.
     let signed_in = match token_from(headers, state.inner.secure_cookies) {
@@ -293,7 +399,7 @@ pub(crate) async fn finish_connect(
     };
     if signed_in.is_none_or(|s| s.member_id != pending.member) {
         tracing::warn!("Google connection refused: session does not match");
-        return settings_redirect("google_error=expired");
+        return back(drive, "google_error=expired");
     }
     let redirect = state.config().callback_url();
     let grant = match support
@@ -305,7 +411,7 @@ pub(crate) async fn finish_connect(
         Ok(g) => g,
         Err(e) => {
             tracing::warn!(error = %e, "Google connection failed");
-            return settings_redirect("google_error=failed");
+            return back(drive, "google_error=failed");
         }
     };
     // The member can untick scopes on Google's page: keep what was allowed.
@@ -315,7 +421,7 @@ pub(crate) async fn finish_connect(
         .copied()
         .collect();
     if allowed.is_empty() {
-        return settings_redirect("google_error=cancelled");
+        return back(drive, "google_error=cancelled");
     }
     if let Err(e) = state
         .store()
@@ -329,9 +435,17 @@ pub(crate) async fn finish_connect(
         .await
     {
         tracing::error!(error = %e, "could not store the Google grant");
-        return settings_redirect("google_error=failed");
+        return back(drive, "google_error=failed");
     }
     tracing::info!(member = %pending.member, "Google connected");
+    if allowed.contains(&GoogleScope::Drive)
+        && let Err(e) = state.store().drive_backup().clear().await
+    {
+        tracing::warn!(error = %e, "could not reset the Drive backup status");
+    }
+    if !allowed.iter().any(|s| FEATURES.contains(s)) {
+        return back(drive, "google=connected");
+    }
     let sync = support.sync.clone();
     let member = pending.member;
     tokio::spawn(async move {
@@ -339,7 +453,7 @@ pub(crate) async fn finish_connect(
             tracing::error!(error = %e, "first Google sync failed");
         }
     });
-    settings_redirect("google=connected")
+    back(drive, "google=connected")
 }
 
 #[cfg(test)]

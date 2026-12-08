@@ -130,6 +130,7 @@ async fn system(
             "dead_letters": count(DeliveryState::Dead),
         },
         "backup": backup,
+        "drive_backup": drive_backup(&store).await?,
         "disk": disk,
         "database": database,
         // Filled in by M4 (the gateway and the speech server); the screen
@@ -138,6 +139,33 @@ async fn system(
         "local_model": { "state": "not_configured" },
         "speech": { "state": "not_configured" },
     })))
+}
+
+/// Drive backup (WP-3.4): `not_connected` until an admin connects Drive,
+/// `waiting` until the first copy, then `ok` or `failed` (a code, never
+/// Google's message).
+async fn drive_backup(store: &fa_store::Store) -> Result<Value, ApiError> {
+    let connected = !store
+        .google()
+        .with_scope(fa_store::GoogleScope::Drive)
+        .await?
+        .is_empty();
+    let copy = store.drive_backup().state().await?;
+    let state = if !connected {
+        "not_connected"
+    } else if copy.failing() {
+        "failed"
+    } else if copy.last_ok_at.is_some() {
+        "ok"
+    } else {
+        "waiting"
+    };
+    Ok(json!({
+        "state": state,
+        "last_ok_at": copy.last_ok_at.map(|t| t.to_rfc3339()),
+        "last_failure_at": copy.last_failure_at.map(|t| t.to_rfc3339()),
+        "failure": copy.failure.filter(|_| copy.failing()).map(fa_store::DriveFailure::name),
+    }))
 }
 
 /// The newest backup in `dir` by modification time, and its size. Names
