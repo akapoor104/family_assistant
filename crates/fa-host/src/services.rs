@@ -2,8 +2,9 @@
 //!
 //! Every function first checks the manifest grants the service (else
 //! `denied`). `store`, `log`, `bus`, `files`, and (when attached) `tasks` and
-//! `notify` work, and `peer` asks the observer (the server decides consent);
-//! `decide` and `web` answer `unavailable` until
+//! `notify` work, `decide` goes to the gateway when the observer has one, and
+//! `peer` asks the observer (the server decides consent);
+//! `web` and `decide.rules` answer `unavailable` until
 //! the packages that build them land (CLAUDE.md rule 7: plugins must cope).
 
 use fa_contract::{DecideKind, Service};
@@ -349,45 +350,168 @@ impl State {
             Err(denied(&format!("decide.{name}")))
         }
     }
+
+    /// A `decide` call's data class must not be stricter than the manifest
+    /// says the plugin may handle.
+    fn require_decide_class(&self, class: DataClass) -> Result<(), WitError> {
+        if class > self.env.manifest.permissions.data_class_max {
+            return Err(WitError::Denied(
+                "data class is stricter than the manifest's data_class_max".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The gateway and the request for a `generate` or `research` call from
+    /// this plugin and subject. Sync, so no borrow of the state is held across
+    /// the await that queues it.
+    fn decide_request(
+        &self,
+        kind: fa_store::JobKind,
+        prompt: String,
+        class: DataClass,
+        opts: &str,
+    ) -> Result<(fa_gateway::Gateway, fa_gateway::NewRequest), WitError> {
+        let options = fa_gateway::DecideOptions::parse(opts)
+            .map_err(|reason| WitError::Invalid(reason.to_owned()))?;
+        if prompt.trim().is_empty() || prompt.chars().count() > fa_gateway::MAX_TEXT_CHARS {
+            return Err(WitError::Invalid(
+                "the text must be 1 to 20000 characters".into(),
+            ));
+        }
+        let gateway = self
+            .env
+            .observer
+            .gateway()
+            .ok_or_else(|| unavailable("decide"))?;
+        let viewer = match &self.env.viewer {
+            crate::Viewer::Member { id, .. } => Some(id.clone()),
+            crate::Viewer::System => None,
+        };
+        Ok((
+            gateway,
+            fa_gateway::NewRequest {
+                plugin: self.plugin().clone(),
+                subject: self.env.scope.subject.clone(),
+                viewer,
+                kind,
+                data_class: class,
+                options,
+                prompt,
+            },
+        ))
+    }
+}
+
+/// Queues the request and returns its id.
+async fn enqueue(
+    gateway: fa_gateway::Gateway,
+    request: fa_gateway::NewRequest,
+) -> Result<String, WitError> {
+    gateway
+        .enqueue(request)
+        .await
+        .map(|id| id.to_string())
+        .map_err(|e| match e {
+            fa_gateway::GatewayError::Invalid(reason) => WitError::Invalid(reason.to_owned()),
+            other => {
+                tracing::error!(error = %other, "could not queue a decide request");
+                WitError::Failed("could not queue the request".into())
+            }
+        })
+}
+
+/// Checks a `classify` call's question, options and state.
+fn check_classify(question: &str, options: &[String], state: &str) -> Result<(), WitError> {
+    use fa_gateway::{MAX_OPTION_CHARS, MAX_OPTIONS, MAX_TEXT_CHARS};
+    if question.trim().is_empty() || question.chars().count() > MAX_TEXT_CHARS {
+        return Err(WitError::Invalid(
+            "question must be 1 to 20000 characters".into(),
+        ));
+    }
+    if options.is_empty() || options.len() > MAX_OPTIONS {
+        return Err(WitError::Invalid(
+            "options must list 1 to 50 choices".into(),
+        ));
+    }
+    for (i, option) in options.iter().enumerate() {
+        if option.trim().is_empty() || option.chars().count() > MAX_OPTION_CHARS {
+            return Err(WitError::Invalid(
+                "each option must be 1 to 200 characters".into(),
+            ));
+        }
+        if options[..i].contains(option) {
+            return Err(WitError::Invalid("options must be different".into()));
+        }
+    }
+    if state.chars().count() > MAX_TEXT_CHARS {
+        return Err(WitError::Invalid(
+            "state is longer than 20000 characters".into(),
+        ));
+    }
+    if serde_json::from_str::<Value>(state).is_err() {
+        return Err(WitError::Invalid("state is not valid JSON".into()));
+    }
+    Ok(())
 }
 
 impl decide::Host for State {
     async fn rules(&mut self, _table: String, _input: String) -> Result<String, WitError> {
         self.require_decide(DecideKind::Rules, "rules")?;
+        // Decision tables arrive with WP-4.4.
         Err(unavailable("decide.rules"))
     }
     async fn classify(
         &mut self,
-        _question: String,
-        _options: Vec<String>,
-        _state: String,
-        _data_class: WitDataClass,
+        question: String,
+        options: Vec<String>,
+        state: String,
+        label: WitDataClass,
     ) -> Result<String, WitError> {
         self.require_decide(DecideKind::Classify, "classify")?;
-        Err(unavailable("decide.classify"))
+        let class = data_class(label);
+        self.require_decide_class(class)?;
+        check_classify(&question, &options, &state)?;
+        let gateway = self
+            .env
+            .observer
+            .gateway()
+            .ok_or_else(|| unavailable("decide.classify"))?;
+        gateway
+            .classify(self.plugin(), &question, &options, &state, class)
+            .await
+            .map_err(|_| unavailable("decide.classify"))
     }
     async fn generate(
         &mut self,
-        _prompt: String,
-        _data_class: WitDataClass,
-        _opts: String,
+        prompt: String,
+        label: WitDataClass,
+        opts: String,
     ) -> Result<String, WitError> {
         self.require_decide(DecideKind::Generate, "generate")?;
-        Err(unavailable("decide.generate"))
+        let class = data_class(label);
+        self.require_decide_class(class)?;
+        let (gateway, request) =
+            self.decide_request(fa_store::JobKind::Generate, prompt, class, &opts)?;
+        enqueue(gateway, request).await
     }
     async fn research(
         &mut self,
-        _question: String,
-        data_class: WitDataClass,
-        _opts: String,
+        question: String,
+        label: WitDataClass,
+        opts: String,
     ) -> Result<String, WitError> {
         self.require_decide(DecideKind::Research, "research")?;
-        if data_class == WitDataClass::Sensitive {
+        if label == WitDataClass::Sensitive {
             return Err(WitError::Denied(
                 "sensitive questions never leave the server".into(),
             ));
         }
-        Err(unavailable("decide.research"))
+        let class = data_class(label);
+        self.require_decide_class(class)?;
+        let (gateway, request) =
+            self.decide_request(fa_store::JobKind::Research, question, class, &opts)?;
+        enqueue(gateway, request).await
     }
 }
 

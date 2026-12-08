@@ -22,6 +22,13 @@
 //! | `FA_SMTP_USERNAME`, `FA_SMTP_PASSWORD` | Mail login, both or neither | — |
 //! | `FA_SMTP_TLS` | `starttls`, `tls` or `none` | `starttls` |
 //! | `FA_TIMEZONE` | The family's IANA time zone, e.g. `Europe/London`; plugins get the time in it | `UTC` |
+//! | `FA_LOCAL_MODEL_URL`, `FA_LOCAL_MODEL` | The local language model (step 2 of the decision ladder): the base URL of any OpenAI-compatible server including the version path (Ollama: `http://localhost:11434/v1`) and the model name; both or neither | off |
+//! | `FA_JEV_API_KEY` | Jev (step 3, public text only) API key; Jev is off without it | — |
+//! | `FA_JEV_URL`, `FA_JEV_MODEL` | Jev API root and model; only tests and proxies change the URL | `https://api.typesafe.ai`, `jev-latest` |
+//! | `FA_CLOUD_API_KEY` | Cloud language model (step 4, public text only) API key; step 4 is off without it | — |
+//! | `FA_CLOUD_PROVIDER` | `anthropic`, `openai` (any hosted OpenAI-compatible service) or `gemini` | `anthropic` |
+//! | `FA_CLOUD_MODEL` | Cloud model name; required for `openai` and `gemini` | `claude-haiku-5-5` for `anthropic` |
+//! | `FA_CLOUD_URL` | Cloud API root: tests, proxies and other OpenAI-compatible hosts | the provider's own |
 //!
 //! Installed plugins live in `<FA_DATA_DIR>/plugins/` (DECISIONS 94).
 
@@ -217,6 +224,8 @@ pub struct Settings {
     pub server: ServerConfig,
     /// The email channel; `None` turns email off.
     pub smtp: Option<fa_notify::smtp::SmtpConfig>,
+    /// The decision ladder's steps; a step without settings is off.
+    pub gateway: fa_gateway::GatewayConfig,
 }
 
 impl Settings {
@@ -275,6 +284,7 @@ impl Settings {
         };
 
         let smtp = smtp_from(&get)?;
+        let gateway = gateway_from(&get)?;
         let mut google_endpoints = fa_google::GoogleEndpoints::default();
         for (name, slot) in [
             ("FA_GOOGLE_AUTH_URL", &mut google_endpoints.auth_url),
@@ -304,8 +314,116 @@ impl Settings {
             first_admin,
             server,
             smtp,
+            gateway,
         })
     }
+}
+
+/// The decision ladder's steps from the environment (WP-4.1). A step is off
+/// unless its settings are there; half a step is an error.
+fn gateway_from(
+    get: &impl Fn(&str) -> Option<String>,
+) -> Result<fa_gateway::GatewayConfig, ConfigError> {
+    use fa_gateway::{CloudConfig, CloudKind, Endpoint, Secret};
+    let url = |name: &'static str, value: String| -> Result<Url, ConfigError> {
+        Url::parse(value.trim()).map_err(|e| ConfigError::Invalid(name, e.to_string()))
+    };
+
+    // Step 2. Often a plain-http server on the home network, so only the
+    // scheme is checked.
+    let local = match (get("FA_LOCAL_MODEL_URL"), get("FA_LOCAL_MODEL")) {
+        (Some(u), Some(model)) => {
+            let parsed = url("FA_LOCAL_MODEL_URL", u)?;
+            if !matches!(parsed.scheme(), "http" | "https") {
+                return Err(ConfigError::Invalid(
+                    "FA_LOCAL_MODEL_URL",
+                    "must be http or https".into(),
+                ));
+            }
+            Some(Endpoint {
+                url: parsed.to_string(),
+                api_key: None,
+                model: model.trim().to_owned(),
+            })
+        }
+        (None, None) => None,
+        (Some(_), None) => return Err(ConfigError::Missing("FA_LOCAL_MODEL")),
+        (None, Some(_)) => return Err(ConfigError::Missing("FA_LOCAL_MODEL_URL")),
+    };
+
+    // Step 3.
+    let jev = match get("FA_JEV_API_KEY") {
+        Some(key) => {
+            let u = url(
+                "FA_JEV_URL",
+                get("FA_JEV_URL").unwrap_or_else(|| fa_gateway::JEV_URL.into()),
+            )?;
+            check_http_url("FA_JEV_URL", &u)?;
+            Some(Endpoint {
+                url: u.to_string(),
+                api_key: Some(Secret::new(key.trim())),
+                model: get("FA_JEV_MODEL")
+                    .unwrap_or_else(|| fa_gateway::JEV_MODEL.into())
+                    .trim()
+                    .to_owned(),
+            })
+        }
+        None => None,
+    };
+
+    // Step 4.
+    let cloud = match get("FA_CLOUD_API_KEY") {
+        Some(key) => {
+            let kind = match get("FA_CLOUD_PROVIDER")
+                .map(|v| v.trim().to_ascii_lowercase())
+                .as_deref()
+            {
+                None | Some("anthropic") => CloudKind::Anthropic,
+                Some("openai") => CloudKind::OpenAi,
+                Some("gemini") => CloudKind::Gemini,
+                Some(other) => {
+                    return Err(ConfigError::Invalid(
+                        "FA_CLOUD_PROVIDER",
+                        format!("{other:?} is not anthropic, openai or gemini"),
+                    ));
+                }
+            };
+            let (default_url, default_model) = match kind {
+                CloudKind::Anthropic => {
+                    (fa_gateway::ANTHROPIC_URL, Some(fa_gateway::ANTHROPIC_MODEL))
+                }
+                CloudKind::OpenAi => (fa_gateway::OPENAI_URL, None),
+                CloudKind::Gemini => (fa_gateway::GEMINI_URL, None),
+            };
+            let model = get("FA_CLOUD_MODEL")
+                .map(|m| m.trim().to_owned())
+                .or_else(|| default_model.map(str::to_owned))
+                .ok_or(ConfigError::Missing("FA_CLOUD_MODEL"))?;
+            let u = url(
+                "FA_CLOUD_URL",
+                get("FA_CLOUD_URL").unwrap_or_else(|| default_url.into()),
+            )?;
+            check_http_url("FA_CLOUD_URL", &u)?;
+            Some(CloudConfig {
+                kind,
+                endpoint: Endpoint {
+                    url: u.to_string(),
+                    api_key: Some(Secret::new(key.trim())),
+                    model,
+                },
+            })
+        }
+        None => {
+            for name in ["FA_CLOUD_PROVIDER", "FA_CLOUD_MODEL", "FA_CLOUD_URL"] {
+                if get(name).is_some() {
+                    return Err(ConfigError::Missing("FA_CLOUD_API_KEY"));
+                }
+            }
+            None
+        }
+    };
+
+    Ok(fa_gateway::GatewayConfig { local, jev, cloud })
 }
 
 fn smtp_from(
@@ -418,6 +536,83 @@ mod tests {
         let mut bad = v.clone();
         bad.push(("FA_SMTP_TLS", "maybe"));
         assert!(Settings::from_lookup(lookup(&bad)).is_err());
+    }
+
+    #[test]
+    fn decision_steps_are_off_unless_configured() {
+        let with = |extra: &[(&'static str, &'static str)]| {
+            let mut v = BASE.to_vec();
+            v.extend_from_slice(extra);
+            Settings::from_lookup(lookup(&v))
+        };
+        let s = with(&[]).unwrap();
+        assert!(s.gateway.local.is_none() && s.gateway.jev.is_none() && s.gateway.cloud.is_none());
+
+        // The local model needs both settings and an http(s) address.
+        let ollama = [
+            ("FA_LOCAL_MODEL_URL", "http://ollama:11434/v1"),
+            ("FA_LOCAL_MODEL", "llama3.2"),
+        ];
+        let local = with(&ollama).unwrap().gateway.local.unwrap();
+        assert_eq!(local.model, "llama3.2");
+        assert!(with(&ollama[..1]).is_err() && with(&ollama[1..]).is_err());
+        assert!(
+            with(&[
+                ("FA_LOCAL_MODEL_URL", "ftp://x/v1"),
+                ("FA_LOCAL_MODEL", "m")
+            ])
+            .is_err()
+        );
+
+        // Jev defaults.
+        let jev = with(&[("FA_JEV_API_KEY", "jk")])
+            .unwrap()
+            .gateway
+            .jev
+            .unwrap();
+        assert_eq!(jev.model, "jev-latest");
+        assert!(jev.url.starts_with("https://api.typesafe.ai"));
+        assert!(
+            with(&[
+                ("FA_JEV_API_KEY", "jk"),
+                ("FA_JEV_URL", "http://example.org")
+            ])
+            .is_err()
+        );
+
+        // The cloud defaults to Anthropic's cheapest model.
+        let cloud = with(&[("FA_CLOUD_API_KEY", "ck")])
+            .unwrap()
+            .gateway
+            .cloud
+            .unwrap();
+        assert_eq!(cloud.kind, fa_gateway::CloudKind::Anthropic);
+        assert_eq!(cloud.endpoint.model, "claude-haiku-5-5");
+        // Other providers need a model; settings without a key are an error.
+        assert!(matches!(
+            with(&[("FA_CLOUD_API_KEY", "ck"), ("FA_CLOUD_PROVIDER", "gemini")]),
+            Err(ConfigError::Missing("FA_CLOUD_MODEL"))
+        ));
+        let gemini = with(&[
+            ("FA_CLOUD_API_KEY", "ck"),
+            ("FA_CLOUD_PROVIDER", "Gemini"),
+            ("FA_CLOUD_MODEL", "gemini-x"),
+        ])
+        .unwrap();
+        assert_eq!(
+            gemini.gateway.cloud.unwrap().kind,
+            fa_gateway::CloudKind::Gemini
+        );
+        assert!(matches!(
+            with(&[("FA_CLOUD_MODEL", "m")]),
+            Err(ConfigError::Missing("FA_CLOUD_API_KEY"))
+        ));
+        assert!(with(&[("FA_CLOUD_API_KEY", "ck"), ("FA_CLOUD_PROVIDER", "grok")]).is_err());
+        // Keys never print.
+        assert!(
+            !format!("{:?}", with(&[("FA_JEV_API_KEY", "jk-secret")]).unwrap())
+                .contains("jk-secret")
+        );
     }
 
     #[test]

@@ -70,6 +70,8 @@ struct LiveObserver {
     notifier: Arc<OnceLock<fa_notify::Notifier>>,
     /// The tasks service behind `tasks.*`, attached by the server.
     tasks: Arc<OnceLock<fa_bus::Tasks>>,
+    /// The decision gateway behind `decide.*`, attached by the server.
+    gateway: Arc<OnceLock<fa_gateway::Gateway>>,
     /// The store and the registry, for `peer.summary` (the registry is
     /// built over this observer, so it is set once it exists).
     store: Store,
@@ -77,6 +79,10 @@ struct LiveObserver {
 }
 
 impl Observer for LiveObserver {
+    fn gateway(&self) -> Option<fa_gateway::Gateway> {
+        self.gateway.get().cloned()
+    }
+
     fn tasks(&self) -> Option<fa_bus::Tasks> {
         self.tasks.get().cloned()
     }
@@ -154,6 +160,7 @@ pub struct Plugins {
     health: Health,
     notifier: Arc<OnceLock<fa_notify::Notifier>>,
     tasks: Arc<OnceLock<fa_bus::Tasks>>,
+    gateway: Arc<OnceLock<fa_gateway::Gateway>>,
 }
 
 impl std::fmt::Debug for Plugins {
@@ -186,6 +193,7 @@ impl Plugins {
             .map_err(|e| PluginsError::Runtime(e.to_string()))?;
         let notifier = Arc::new(OnceLock::new());
         let tasks = Arc::new(OnceLock::new());
+        let gateway = Arc::new(OnceLock::new());
         let registry_slot = Arc::new(OnceLock::new());
         let observer = Arc::new(LiveObserver {
             tx: tx.clone(),
@@ -193,6 +201,7 @@ impl Plugins {
             health: health.clone(),
             notifier: Arc::clone(&notifier),
             tasks: Arc::clone(&tasks),
+            gateway: Arc::clone(&gateway),
             store: store.clone(),
             registry: Arc::clone(&registry_slot),
         });
@@ -209,6 +218,7 @@ impl Plugins {
             health,
             notifier,
             tasks,
+            gateway,
         })
     }
 
@@ -222,6 +232,12 @@ impl Plugins {
     #[must_use]
     pub fn bus(&self) -> Option<&fa_bus::Bus> {
         self.bus.get()
+    }
+
+    /// The decision gateway, once attached.
+    #[must_use]
+    pub fn gateway(&self) -> Option<&fa_gateway::Gateway> {
+        self.gateway.get()
     }
 
     /// Failure window and suspensions (WP-2.8).
@@ -239,6 +255,13 @@ impl Plugins {
     /// `unavailable`. Only the first call has an effect.
     pub fn attach_tasks(&self, tasks: fa_bus::Tasks) {
         let _ = self.tasks.set(tasks);
+    }
+
+    /// Gives plugins the decision gateway. Until then `decide.classify`,
+    /// `generate` and `research` answer `unavailable`. Only the first call
+    /// has an effect.
+    pub fn attach_gateway(&self, gateway: fa_gateway::Gateway) {
+        let _ = self.gateway.set(gateway);
     }
 
     /// Routes events plugins publish into `bus`. Only the first call has an

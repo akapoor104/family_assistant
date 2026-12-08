@@ -1,0 +1,21 @@
+# A test plugin for fa-server's decide tests (WP-4.1): it calls decide.* and
+# stores every `decide.result` event it is handed. Built by tests/decide.rs
+# for wasm32-wasip2; not part of the main workspace.
+[package]
+name = "fa-server-decide-fixture"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "=0.64.0"
+
+[profile.release]
+opt-level = "s"
+debug = false
+strip = true
+
+[workspace]

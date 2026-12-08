@@ -34,6 +34,7 @@ pub mod config;
 mod consent;
 mod cookies;
 mod csrf;
+pub mod decide;
 mod delegates_api;
 mod devices_api;
 mod enablement;

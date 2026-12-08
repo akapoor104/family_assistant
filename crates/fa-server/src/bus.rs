@@ -51,6 +51,9 @@ impl PluginDirectory for HostDirectory {
 pub struct HostDeliver {
     registry: Registry,
     timezone: chrono_tz::Tz,
+    /// Adds the text to `decide.result` payloads just before the plugin sees
+    /// them (see [`crate::decide`]).
+    gateway: Option<fa_gateway::Gateway>,
 }
 
 impl Deliver for HostDeliver {
@@ -65,6 +68,14 @@ impl Deliver for HostDeliver {
                 return Err(DeliveryError::retry("plugin has no live version"));
             };
             let ctx = CallContext::system(event.owner().clone(), now, self.timezone.name());
+            let full;
+            let event = match &self.gateway {
+                Some(gateway) if event.topic().as_str() == crate::decide::RESULT_TOPIC => {
+                    full = crate::decide::with_text(gateway, event).await?;
+                    &full
+                }
+                _ => event,
+            };
             self.registry
                 .runtime()
                 .handle_event(&active, &ctx, event)
@@ -183,6 +194,19 @@ impl<S: ScheduleSubjects> ScheduleSubjects for NoneWhileSuspended<S> {
 /// plugins (`Plugins::attach_bus`) and starts it (`Bus::spawn`).
 #[must_use]
 pub fn build(store: Store, registry: Registry, timezone: chrono_tz::Tz, clock: Clock) -> Bus {
+    build_with_gateway(store, registry, timezone, clock, None)
+}
+
+/// As [`build`], with the decision gateway whose results `HostDeliver` adds
+/// to `decide.result` events (WP-4.1).
+#[must_use]
+pub fn build_with_gateway(
+    store: Store,
+    registry: Registry,
+    timezone: chrono_tz::Tz,
+    clock: Clock,
+    gateway: Option<fa_gateway::Gateway>,
+) -> Bus {
     let wiring = Wiring {
         directory: Arc::new(HostDirectory {
             registry: registry.clone(),
@@ -190,6 +214,7 @@ pub fn build(store: Store, registry: Registry, timezone: chrono_tz::Tz, clock: C
         deliver: Arc::new(HostDeliver {
             registry: registry.clone(),
             timezone,
+            gateway,
         }),
         filter: Arc::new(HoldWhileSuspended {
             inner: ConsentFilter {
