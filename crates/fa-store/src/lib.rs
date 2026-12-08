@@ -18,6 +18,7 @@ mod consent;
 mod crypto;
 mod delegations;
 mod devices;
+mod drive_backup;
 mod enablement;
 mod error;
 mod files;
@@ -52,6 +53,7 @@ pub use consent::{
 pub use crypto::{MASTER_KEY_LEN, MasterKey};
 pub use delegations::{Delegation, Delegations, NewDelegation};
 pub use devices::{Device, DeviceKind, DeviceToken, Devices, NewDevice};
+pub use drive_backup::{DriveBackup, DriveBackupState, DriveFailure};
 pub use enablement::{Enablement, Erased};
 pub use error::StoreError;
 pub use files::{
@@ -182,6 +184,12 @@ impl Store {
     #[must_use]
     pub fn google(&self) -> GoogleGrants<'_> {
         GoogleGrants::new(&self.pool, self.secrets())
+    }
+
+    /// Status of the copy of backups to Google Drive.
+    #[must_use]
+    pub fn drive_backup(&self) -> DriveBackup<'_> {
+        DriveBackup::new(&self.pool)
     }
 
     /// Plugin records.
@@ -326,6 +334,7 @@ mod tests {
                 "delegations",
                 "delivery_failures",
                 "devices",
+                "drive_backup_state",
                 "event_deliveries",
                 "events",
                 "file_links",
