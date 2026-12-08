@@ -301,6 +301,7 @@ impl Ladder {
         declared: DataClass,
         opts: GenerateOptions,
     ) -> Result<Generated, NoAnswer> {
+        self.guard.refresh().await;
         let class = self.guard.assess(prompt, declared);
         let request = ChatRequest {
             system: Some(system_for(opts.max_words)),
@@ -381,6 +382,10 @@ impl Ladder {
                     .await;
                 self.note(Which::Cloud, true);
                 answer.text = restore.apply(&answer.text);
+                for source in &mut answer.sources {
+                    // Titles only; a URL is never rewritten.
+                    source.title = restore.apply(&source.title);
+                }
                 Ok(answer)
             }
             Err(e) => {
@@ -402,6 +407,7 @@ impl Ladder {
         text: &str,
         declared: DataClass,
     ) -> Result<(String, crate::privacy::Restore), Skipped> {
+        self.guard.refresh().await;
         let class = self.guard.assess(text, declared);
         if class.is_sensitive() || !self.guard.allows_hosted(class) {
             return Err(Skipped::Privacy);
@@ -410,7 +416,10 @@ impl Ladder {
             .check(step, plugin, kind)
             .await
             .map_err(|r| Skipped::Budget(r.reason))?;
-        Ok(self.guard.redact(text))
+        // Redact, then check the redacted text again: fail closed.
+        self.guard
+            .redact_checked(text)
+            .map_err(|_| Skipped::Privacy)
     }
 }
 

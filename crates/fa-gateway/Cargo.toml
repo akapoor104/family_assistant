@@ -16,12 +16,14 @@ chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 fa-core = { version = "0.1.0", path = "../fa-core" }
 fa-store = { version = "0.1.0", path = "../fa-store" }
 getrandom = "0.4.3"
+regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.155"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["rt", "sync", "time", "macros"] }
 tracing = "0.1.44"
+unicode-normalization = "0.1.26"
 
 [dev-dependencies]
 axum = "0.8.9"

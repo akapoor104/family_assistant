@@ -41,7 +41,7 @@ pub use ladder::{
     GenerateOptions, Generated, Ladder, LastCall, NoAnswer, Providers, Skipped, Status, StepStatus,
 };
 pub use options::{DecideOptions, MAX_TAG, MAX_WORDS, Quality};
-pub use privacy::{Guard, Restore};
+pub use privacy::{Guard, Known, KnownSource, Refused, Restore, Sensitive, StoreKnown};
 pub use provider::{
     BoxFuture, ChatRequest, ChatResponse, ChoiceRequest, ChoiceResponse, Provider, ProviderError,
     Source, Usage,
@@ -195,8 +195,8 @@ impl std::fmt::Debug for Gateway {
 }
 
 impl Gateway {
-    /// Builds the adapters for the configured steps, with the stub privacy
-    /// guard and budget.
+    /// Builds the adapters for the configured steps, with the privacy guard
+    /// reading the family's names from the store, and the stub budget.
     pub fn new(
         store: Store,
         clock: Clock,
@@ -255,11 +255,12 @@ impl Gateway {
                     )),
                 })
             });
+        let store_for_guard = store.clone();
         Ok(Self::with_providers(
             store,
             clock,
             Providers { local, jev, cloud },
-            Guard::new(),
+            Guard::with_store(store_for_guard),
             Budget::new(),
             tuning,
         ))
