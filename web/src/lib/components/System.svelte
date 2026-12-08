@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { ApiError, explain, getJson, postJson } from '#lib/api.ts';
 	import { bytes } from '#lib/format.ts';
+	import DriveBackup from './DriveBackup.svelte';
 
 	interface SystemPlugin {
 		id: string;
@@ -24,6 +25,12 @@
 		plugins: SystemPlugin[];
 		bus: { queued: number; dead_letters: number };
 		backup: { state: 'unknown' | 'none_found' | 'ok'; last_at?: string; size_bytes?: number };
+		drive_backup: {
+			state: 'not_connected' | 'waiting' | 'ok' | 'failed';
+			last_ok_at: string | null;
+			last_failure_at: string | null;
+			failure: string | null;
+		};
 		disk: { free_bytes: number | null; total_bytes: number | null };
 		database: { size_bytes: number | null };
 		ai_spend: { state: string };
@@ -176,7 +183,14 @@
 				{:else}
 					<p class="muted">Unknown: the server does not know where backups are kept.</p>
 				{/if}
+				{#if summary.drive_backup.state === 'ok' && summary.drive_backup.last_ok_at}
+					<p>Last copy to Google Drive {when(summary.drive_backup.last_ok_at)}</p>
+				{:else if summary.drive_backup.state === 'failed'}
+					<p role="alert">The last copy to Google Drive failed.</p>
+				{/if}
 			</section>
+
+			<DriveBackup />
 
 			<section class="card" aria-labelledby="sys-storage">
 				<h2 id="sys-storage">Storage</h2>

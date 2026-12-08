@@ -624,6 +624,7 @@ async fn system_summary_has_every_part_and_is_admin_only() {
     );
     assert_eq!(s["bus"]["dead_letters"], 0);
     assert_eq!(s["backup"]["state"], "unknown");
+    assert_eq!(s["drive_backup"]["state"], "not_connected");
     assert!(s["disk"]["free_bytes"].as_u64().unwrap() > 0);
     assert_eq!(s["ai_spend"]["state"], "not_configured");
     assert_eq!(s["local_model"]["state"], "not_configured");

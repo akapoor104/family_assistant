@@ -138,6 +138,22 @@ async fn callback(
     if let Err(e) = rate_limited(&state, &request) {
         return e.into_response();
     }
+    // A consent for Calendar or Tasks (WP-3.3) comes back to the same address;
+    // its `state` was remembered by `POST /api/google/connect`.
+    if let Some(pending) = params
+        .state
+        .as_deref()
+        .and_then(|s| state.inner.connects.take(s, state.now()))
+    {
+        return crate::google::finish_connect(
+            &state,
+            pending,
+            params.code,
+            params.error.is_some(),
+            request.headers(),
+        )
+        .await;
+    }
     let secure = state.inner.secure_cookies;
     let clear_login = (header::SET_COOKIE, cookies::clear_login(secure));
     match complete(&state, params, request.headers()).await {

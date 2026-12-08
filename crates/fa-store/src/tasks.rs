@@ -424,6 +424,24 @@ impl<'a> Tasks<'a> {
         self.fetch(&sql, &binds).await
     }
 
+    /// Tasks assigned to `member` that Google sync may mirror: open or
+    /// awaiting approval with a due, or done since `done_since` (so a
+    /// mirrored copy can be marked finished). Tasks of a disabled plugin are
+    /// left out (DECISIONS 226).
+    pub async fn for_google_sync(
+        &self,
+        member: &MemberId,
+        done_since: Timestamp,
+    ) -> Result<Vec<Task>, StoreError> {
+        let sql = format!(
+            "SELECT {COLUMNS} FROM tasks WHERE assignee = ? AND due IS NOT NULL AND {SOURCE_ON} \
+             AND (state IN ('open', 'awaiting_approval') \
+                  OR (state = 'done' AND completed_at >= ?)) ORDER BY due, id"
+        );
+        self.fetch(&sql, &[member.as_str(), &time::to_db(&done_since)])
+            .await
+    }
+
     /// Open tasks with a due time that have not been reminded yet.
     pub async fn unreminded(&self) -> Result<Vec<Task>, StoreError> {
         let sql = format!(

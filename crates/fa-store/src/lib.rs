@@ -18,10 +18,12 @@ mod consent;
 mod crypto;
 mod delegations;
 mod devices;
+mod drive_backup;
 mod enablement;
 mod error;
 mod files;
 mod filter;
+mod google;
 mod health;
 mod households;
 mod members;
@@ -51,12 +53,14 @@ pub use consent::{
 pub use crypto::{MASTER_KEY_LEN, MasterKey};
 pub use delegations::{Delegation, Delegations, NewDelegation};
 pub use devices::{Device, DeviceKind, DeviceToken, Devices, NewDevice};
+pub use drive_backup::{DriveBackup, DriveBackupState, DriveFailure};
 pub use enablement::{Enablement, Erased};
 pub use error::StoreError;
 pub use files::{
     Files, MAX_FILE_BYTES, MAX_NAME_CHARS, NewFile, PENDING_HOURS, StoredFile, clean_name, sniff,
 };
 pub use filter::{Condition, DEFAULT_LIMIT, Dir, Filter, MAX_LIMIT, Op, OrderBy};
+pub use google::{GoogleGrant, GoogleGrants, GoogleScope, GrantStatus, SyncItem, SyncState};
 pub use health::{Health, Suspension};
 pub use households::{Household, Households};
 pub use members::{Member, Members, NewMember};
@@ -174,6 +178,18 @@ impl Store {
     #[must_use]
     pub fn secrets(&self) -> Secrets<'_> {
         Secrets::new(&self.pool, &self.secrets)
+    }
+
+    /// Google grants (Calendar, Tasks, Drive) and their sync state.
+    #[must_use]
+    pub fn google(&self) -> GoogleGrants<'_> {
+        GoogleGrants::new(&self.pool, self.secrets())
+    }
+
+    /// Status of the copy of backups to Google Drive.
+    #[must_use]
+    pub fn drive_backup(&self) -> DriveBackup<'_> {
+        DriveBackup::new(&self.pool)
     }
 
     /// Plugin records.
@@ -318,10 +334,14 @@ mod tests {
                 "delegations",
                 "delivery_failures",
                 "devices",
+                "drive_backup_state",
                 "event_deliveries",
                 "events",
                 "file_links",
                 "files",
+                "google_grants",
+                "google_sync_items",
+                "google_sync_state",
                 "guardianships",
                 "household_members",
                 "households",

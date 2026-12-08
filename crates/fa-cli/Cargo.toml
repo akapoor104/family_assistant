@@ -19,9 +19,11 @@ chrono = { version = "0.4.45", default-features = false, features = ["std", "clo
 clap = { version = "4.6.10", features = ["derive", "env"] }
 fa-contract = { version = "0.1.0", path = "../fa-contract" }
 fa-core = { version = "0.1.0", path = "../fa-core" }
+fa-google = { version = "0.1.0", path = "../fa-google" }
 fa-host = { version = "0.1.0", path = "../fa-host" }
 fa-store = { version = "0.1.0", path = "../fa-store" }
 getrandom = "0.4.3"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
 flate2 = "1.1.11"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.155"
@@ -31,11 +33,10 @@ tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "macros"] }
 toml = "1.2.3"
+url = "2.5.9"
 zeroize = "1.9.2"
 
 [dev-dependencies]
 axum = "0.8.9"
 fa-server = { version = "0.1.0", path = "../fa-server" }
-reqwest = { version = "0.13.5", default-features = false }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "net"] }
-url = "2.5.9"

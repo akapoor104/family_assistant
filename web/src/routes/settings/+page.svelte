@@ -3,6 +3,7 @@
 	import Delegates from '#lib/components/Delegates.svelte';
 	import Devices from '#lib/components/Devices.svelte';
 	import Enablement from '#lib/components/Enablement.svelte';
+	import GoogleSync from '#lib/components/GoogleSync.svelte';
 	import Households from '#lib/components/Households.svelte';
 	import Members from '#lib/components/Members.svelte';
 	import NotificationSettings from '#lib/components/NotificationSettings.svelte';
@@ -57,6 +58,10 @@
 	{/if}
 
 	<NotificationSettings />
+
+	{#if !isChild}
+		<GoogleSync />
+	{/if}
 
 	<Members />
 

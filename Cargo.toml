@@ -7,12 +7,15 @@ members = [
     "crates/fa-host",
     "crates/fa-bus",
     "crates/fa-gateway",
+    "crates/fa-google",
     "crates/fa-notify",
     "crates/fa-intake",
     "crates/fa-server",
     "crates/fa-plugin-sdk",
     "crates/fa-cli",
     "plugins/_template",
+    "plugins/home-maintenance",
+    "plugins/car-care",
 ]
 
 [workspace.package]
