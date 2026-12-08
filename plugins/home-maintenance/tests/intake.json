@@ -1,0 +1,55 @@
+{
+  "name": "intake: house text becomes a confirm card, nothing is saved until the action runs, other text is not claimed",
+  "ctx": { "viewer": "m_parent1", "subject": "h_home1", "role": "adult", "now": "2027-01-12T09:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "intake", "text": "clean the dryer vent in March",
+      "expect": {
+        "result": {
+          "type": "confirm",
+          "title": "Add \"Clean the dryer vent\", 1 March?",
+          "lines": [ { "label": "Reminder", "value": "Clean the dryer vent" }, { "label": "Due", "value": "1 March" } ],
+          "action": "add_reminder",
+          "payload": { "title": "Clean the dryer vent", "due": "2027-03-01" }
+        },
+        "records": [],
+        "tasks": []
+      }
+    },
+    {
+      "call": "intake", "text": "Remind me to replace the filters tomorrow",
+      "expect": { "result": { "type": "confirm", "title": "Add \"Replace the filters\", 13 January?", "action": "add_reminder", "payload": { "title": "Replace the filters", "due": "2027-01-13" } } }
+    },
+    {
+      "call": "intake", "text": "flush the water heater",
+      "expect": { "result": { "type": "confirm", "title": "Add \"Flush the water heater\", no date?", "payload": { "title": "Flush the water heater" } } }
+    },
+    {
+      "call": "intake", "text": "replace the furnace filter on 5 January",
+      "expect": { "result": { "type": "confirm", "title": "Add \"Replace the furnace filter\", 5 January 2028?" } }
+    },
+    {
+      "call": "intake", "text": "rotate the tires in March",
+      "expect": { "result": { "claim": false } }
+    },
+    {
+      "call": "intake", "text": "buy milk",
+      "expect": { "result": { "claim": false } }
+    },
+    {
+      "call": "action", "name": "add_reminder", "payload": { "title": "Clean the dryer vent", "due": "2027-03-01" },
+      "expect": {
+        "result": { "ok": true, "message": "Reminder added" },
+        "tasks": [ { "source_ref": "note:n1", "title": "Clean the dryer vent", "due": "2027-03-01", "data_class": "personal", "assignee": "m_parent1" } ]
+      }
+    },
+    {
+      "call": "action", "name": "add_reminder", "payload": { "title": "Too late", "due": "2027-01-01" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_reminder", "payload": { "title": "" },
+      "expect": { "error": "invalid" }
+    }
+  ]
+}

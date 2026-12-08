@@ -1,0 +1,65 @@
+{
+  "name": "intake: one car gives a confirm card, several cars ask which, no car or unrelated text is not claimed",
+  "ctx": { "viewer": "m_parent1", "subject": "h_home1", "role": "adult", "now": "2027-01-12T09:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "intake", "text": "rotate the tires in March",
+      "expect": { "result": { "claim": false } }
+    },
+    {
+      "call": "action", "name": "add_vehicle", "payload": { "name": "Civic", "unit": "miles", "odometer": 12000 },
+      "expect": { "result": { "view": "vehicle" } }
+    },
+    {
+      "call": "intake", "text": "rotate the tires in March",
+      "expect": {
+        "result": {
+          "type": "confirm",
+          "title": "Add \"Rotate the tires\" for Civic, 1 March?",
+          "lines": [ { "label": "Reminder", "value": "Rotate the tires" }, { "label": "Car", "value": "Civic" }, { "label": "Due", "value": "1 March" } ],
+          "action": "add_reminder",
+          "payload": { "vehicle": "v1", "title": "Rotate the tires", "due": "2027-03-01" }
+        }
+      }
+    },
+    {
+      "call": "intake", "text": "buy milk",
+      "expect": { "result": { "claim": false } }
+    },
+    {
+      "call": "intake", "text": "clean the dryer vent in March",
+      "expect": { "result": { "claim": false } }
+    },
+    {
+      "call": "action", "name": "add_vehicle", "payload": { "name": "Pickup", "unit": "miles", "odometer": 80000 },
+      "expect": { "result": { "view": "vehicle" } }
+    },
+    {
+      "call": "intake", "text": "oil change on 3 March",
+      "expect": { "result": { "ask": "Which car?", "options": [ "Civic", "Pickup" ] } }
+    },
+    {
+      "call": "intake", "text": "oil change on 3 March\nPickup",
+      "expect": { "result": { "type": "confirm", "title": "Add \"Oil change\" for Pickup, 3 March?", "payload": { "title": "Oil change", "due": "2027-03-03" } } }
+    },
+    {
+      "call": "intake", "text": "book an oil change for the Civic tomorrow",
+      "expect": { "result": { "type": "confirm", "payload": { "vehicle": "v1", "title": "Book an oil change for the Civic", "due": "2027-01-13" } } }
+    },
+    {
+      "call": "action", "name": "add_reminder", "payload": { "vehicle": "v1", "title": "Rotate the tires", "due": "2027-03-01" },
+      "expect": {
+        "result": { "ok": true, "message": "Reminder added" },
+        "tasks": [ { "source_ref": "note:n13", "title": "Rotate the tires (Civic)", "due": "2027-03-01", "data_class": "personal", "assignee": "m_parent1" } ]
+      }
+    },
+    {
+      "call": "action", "name": "add_reminder", "payload": { "vehicle": "v99", "title": "x" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_reminder", "payload": { "vehicle": "v1", "title": "x", "due": "2027-01-01" },
+      "expect": { "error": "invalid" }
+    }
+  ]
+}

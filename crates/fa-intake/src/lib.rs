@@ -112,7 +112,7 @@ pub fn rank(text: &str, candidates: &[Candidate]) -> (Vec<PluginId>, bool) {
         .map(|c| (score(text, &c.intents), c))
         .filter(|(s, _)| *s > 0)
         .collect();
-    scored.sort_by(|a, b| b.0.cmp(&a.0));
+    scored.sort_by_key(|a| std::cmp::Reverse(a.0));
     let clear = match scored.as_slice() {
         [] => false,
         [_] => true,
