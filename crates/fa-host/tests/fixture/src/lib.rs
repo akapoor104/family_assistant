@@ -122,6 +122,10 @@ impl Guest for Fixture {
                 bus::publish("note.added", "{}", DataClass::Sensitive)?;
                 Ok(ok("published"))
             }
+            n if n.starts_with("rules:") => Ok(ok(&match decide::rules(&n["rules:".len()..], &payload) {
+                Ok(answer) => answer,
+                Err(e) => format!("error={}", err_kind(&e)),
+            })),
             "services" => {
                 // tasks is granted but not built yet; decide is not granted.
                 let t = tasks::upsert("{}").err().map(|e| err_kind(&e)).unwrap_or("ok");
