@@ -22,6 +22,17 @@
 //! | `FA_SMTP_USERNAME`, `FA_SMTP_PASSWORD` | Mail login, both or neither | — |
 //! | `FA_SMTP_TLS` | `starttls`, `tls` or `none` | `starttls` |
 //! | `FA_TIMEZONE` | The family's IANA time zone, e.g. `Europe/London`; plugins get the time in it | `UTC` |
+//! | `FA_LOCAL_MODEL_URL`, `FA_LOCAL_MODEL` | The local language model (step 2 of the decision ladder): the base URL of any OpenAI-compatible server including the version path (Ollama: `http://localhost:11434/v1`) and the model name; both or neither | off |
+//! | `FA_SPEECH_URL`, `FA_SPEECH_MODEL` | The speech server (WP-4.6): the base URL of any OpenAI-compatible transcription server including the version path (`http://speech:8000/v1`); the server posts to `<URL>/audio/transcriptions`. The model name is optional and ignored without the URL. The voice button is hidden without the URL | off |
+//! | `FA_JEV_API_KEY` | Jev (step 3, public text only) API key; Jev is off without it | — |
+//! | `FA_JEV_URL`, `FA_JEV_MODEL` | Jev API root and model; only tests and proxies change the URL | `https://api.typesafe.ai`, `jev-latest` |
+//! | `FA_CLOUD_API_KEY` | Cloud language model (step 4, public text only) API key; step 4 is off without it | — |
+//! | `FA_CLOUD_PROVIDER` | `anthropic`, `openai` (any hosted OpenAI-compatible service) or `gemini` | `anthropic` |
+//! | `FA_CLOUD_MODEL` | Cloud model name; required for `openai` and `gemini` | `claude-haiku-5-5` for `anthropic` |
+//! | `FA_CLOUD_URL` | Cloud API root: tests, proxies and other OpenAI-compatible hosts | the provider's own |
+//! | `FA_AI_BUDGET_USD` | Default monthly cap for hosted AI, in dollars; an admin can change it on the AI budget screen | `20` |
+//! | `FA_AI_RESEARCH_USD` | Default research share of that cap, in dollars (not more than the cap) | `8` |
+//! | `FA_AI_PRICING_FILE` | A copy of the pricing pack (`crates/fa-gateway/data/pricing.json`) whose `reviewer` names the person who checked the prices; hosted steps stay off until the pack in use is reviewed | the built-in, unreviewed pack |
 //!
 //! Installed plugins live in `<FA_DATA_DIR>/plugins/` (DECISIONS 94).
 
@@ -91,6 +102,50 @@ impl Default for LoginLimits {
     }
 }
 
+/// The speech server (WP-4.6).
+#[derive(Debug, Clone)]
+pub struct SpeechConfig {
+    /// Base URL including the version path; transcription is `<url>/audio/transcriptions`.
+    pub url: Url,
+    /// The `model` form field, if the server needs one.
+    pub model: Option<String>,
+    /// How long one transcription may take.
+    pub timeout: Duration,
+    /// How long a health outcome is trusted before the server is asked again.
+    pub health_ttl: Duration,
+}
+
+impl SpeechConfig {
+    /// Settings with the default timeouts.
+    #[must_use]
+    pub fn new(url: Url, model: Option<String>) -> Self {
+        Self {
+            url,
+            model,
+            timeout: Duration::from_secs(60),
+            health_ttl: Duration::from_secs(30),
+        }
+    }
+}
+
+/// Per-member limits on the intake routes, per minute (DECISIONS 410).
+#[derive(Debug, Clone, Copy)]
+pub struct IntakeLimits {
+    /// `POST /api/intake` calls a member may make per minute.
+    pub text_per_minute: u32,
+    /// `POST /api/intake/audio` calls a member may make per minute.
+    pub audio_per_minute: u32,
+}
+
+impl Default for IntakeLimits {
+    fn default() -> Self {
+        Self {
+            text_per_minute: 30,
+            audio_per_minute: 10,
+        }
+    }
+}
+
 /// What the router needs.
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
@@ -118,6 +173,10 @@ pub struct ServerConfig {
     pub data_dir: PathBuf,
     /// The backup folder, if the server knows of one (`FA_BACKUP_DIR`).
     pub backup_dir: Option<PathBuf>,
+    /// The speech server; `None` turns voice off.
+    pub speech: Option<SpeechConfig>,
+    /// Per-member limits on the intake routes.
+    pub intake_limits: IntakeLimits,
 }
 
 impl ServerConfig {
@@ -136,6 +195,8 @@ impl ServerConfig {
             timezone: chrono_tz::Tz::UTC,
             data_dir: PathBuf::from("./data"),
             backup_dir: None,
+            speech: None,
+            intake_limits: IntakeLimits::default(),
         }
     }
 
@@ -217,6 +278,8 @@ pub struct Settings {
     pub server: ServerConfig,
     /// The email channel; `None` turns email off.
     pub smtp: Option<fa_notify::smtp::SmtpConfig>,
+    /// The decision ladder's steps; a step without settings is off.
+    pub gateway: fa_gateway::GatewayConfig,
 }
 
 impl Settings {
@@ -275,6 +338,7 @@ impl Settings {
         };
 
         let smtp = smtp_from(&get)?;
+        let gateway = gateway_from(&get, timezone)?;
         let mut google_endpoints = fa_google::GoogleEndpoints::default();
         for (name, slot) in [
             ("FA_GOOGLE_AUTH_URL", &mut google_endpoints.auth_url),
@@ -295,6 +359,24 @@ impl Settings {
         server.client_ip_header = client_ip_header;
         server.data_dir = data_dir.clone();
         server.backup_dir = get("FA_BACKUP_DIR").map(PathBuf::from);
+        // A plain-http server on the home network is expected, so only the
+        // scheme is checked. A model name without a URL is ignored.
+        server.speech = get("FA_SPEECH_URL")
+            .map(|u| {
+                let parsed = Url::parse(u.trim())
+                    .map_err(|e| ConfigError::Invalid("FA_SPEECH_URL", e.to_string()))?;
+                if !matches!(parsed.scheme(), "http" | "https") || parsed.host().is_none() {
+                    return Err(ConfigError::Invalid(
+                        "FA_SPEECH_URL",
+                        "must be http or https".into(),
+                    ));
+                }
+                Ok(SpeechConfig::new(
+                    parsed,
+                    get("FA_SPEECH_MODEL").map(|m| m.trim().to_owned()),
+                ))
+            })
+            .transpose()?;
         server.validate()?;
 
         Ok(Self {
@@ -304,8 +386,177 @@ impl Settings {
             first_admin,
             server,
             smtp,
+            gateway,
         })
     }
+}
+
+/// The decision ladder's steps from the environment (WP-4.1). A step is off
+/// unless its settings are there; half a step is an error.
+fn gateway_from(
+    get: &impl Fn(&str) -> Option<String>,
+    timezone: chrono_tz::Tz,
+) -> Result<fa_gateway::GatewayConfig, ConfigError> {
+    use fa_gateway::{CloudConfig, CloudKind, Endpoint, Secret};
+    let url = |name: &'static str, value: String| -> Result<Url, ConfigError> {
+        Url::parse(value.trim()).map_err(|e| ConfigError::Invalid(name, e.to_string()))
+    };
+
+    // Step 2. Often a plain-http server on the home network, so only the
+    // scheme is checked.
+    let local = match (get("FA_LOCAL_MODEL_URL"), get("FA_LOCAL_MODEL")) {
+        (Some(u), Some(model)) => {
+            let parsed = url("FA_LOCAL_MODEL_URL", u)?;
+            if !matches!(parsed.scheme(), "http" | "https") {
+                return Err(ConfigError::Invalid(
+                    "FA_LOCAL_MODEL_URL",
+                    "must be http or https".into(),
+                ));
+            }
+            Some(Endpoint {
+                url: parsed.to_string(),
+                api_key: None,
+                model: model.trim().to_owned(),
+            })
+        }
+        (None, None) => None,
+        (Some(_), None) => return Err(ConfigError::Missing("FA_LOCAL_MODEL")),
+        (None, Some(_)) => return Err(ConfigError::Missing("FA_LOCAL_MODEL_URL")),
+    };
+
+    // Step 3.
+    let jev = match get("FA_JEV_API_KEY") {
+        Some(key) => {
+            let u = url(
+                "FA_JEV_URL",
+                get("FA_JEV_URL").unwrap_or_else(|| fa_gateway::JEV_URL.into()),
+            )?;
+            check_http_url("FA_JEV_URL", &u)?;
+            Some(Endpoint {
+                url: u.to_string(),
+                api_key: Some(Secret::new(key.trim())),
+                model: get("FA_JEV_MODEL")
+                    .unwrap_or_else(|| fa_gateway::JEV_MODEL.into())
+                    .trim()
+                    .to_owned(),
+            })
+        }
+        None => None,
+    };
+
+    // Step 4.
+    let cloud = match get("FA_CLOUD_API_KEY") {
+        Some(key) => {
+            let kind = match get("FA_CLOUD_PROVIDER")
+                .map(|v| v.trim().to_ascii_lowercase())
+                .as_deref()
+            {
+                None | Some("anthropic") => CloudKind::Anthropic,
+                Some("openai") => CloudKind::OpenAi,
+                Some("gemini") => CloudKind::Gemini,
+                Some(other) => {
+                    return Err(ConfigError::Invalid(
+                        "FA_CLOUD_PROVIDER",
+                        format!("{other:?} is not anthropic, openai or gemini"),
+                    ));
+                }
+            };
+            let (default_url, default_model) = match kind {
+                CloudKind::Anthropic => {
+                    (fa_gateway::ANTHROPIC_URL, Some(fa_gateway::ANTHROPIC_MODEL))
+                }
+                CloudKind::OpenAi => (fa_gateway::OPENAI_URL, None),
+                CloudKind::Gemini => (fa_gateway::GEMINI_URL, None),
+            };
+            let model = get("FA_CLOUD_MODEL")
+                .map(|m| m.trim().to_owned())
+                .or_else(|| default_model.map(str::to_owned))
+                .ok_or(ConfigError::Missing("FA_CLOUD_MODEL"))?;
+            let u = url(
+                "FA_CLOUD_URL",
+                get("FA_CLOUD_URL").unwrap_or_else(|| default_url.into()),
+            )?;
+            check_http_url("FA_CLOUD_URL", &u)?;
+            Some(CloudConfig {
+                kind,
+                endpoint: Endpoint {
+                    url: u.to_string(),
+                    api_key: Some(Secret::new(key.trim())),
+                    model,
+                },
+            })
+        }
+        None => {
+            for name in ["FA_CLOUD_PROVIDER", "FA_CLOUD_MODEL", "FA_CLOUD_URL"] {
+                if get(name).is_some() {
+                    return Err(ConfigError::Missing("FA_CLOUD_API_KEY"));
+                }
+            }
+            None
+        }
+    };
+
+    let budget = budget_from(get, timezone)?;
+    Ok(fa_gateway::GatewayConfig {
+        local,
+        jev,
+        cloud,
+        budget,
+    })
+}
+
+/// The budget's defaults and prices (WP-4.3).
+fn budget_from(
+    get: &impl Fn(&str) -> Option<String>,
+    timezone: chrono_tz::Tz,
+) -> Result<fa_gateway::BudgetConfig, ConfigError> {
+    use fa_gateway::budget::{DEFAULT_FAMILY_CAP_MICRO, DEFAULT_RESEARCH_CAP_MICRO, MAX_CAP_MICRO};
+    let dollars = |name: &'static str, default: u64| -> Result<u64, ConfigError> {
+        let Some(text) = get(name) else {
+            return Ok(default);
+        };
+        let usd: f64 = text
+            .trim()
+            .parse()
+            .map_err(|_| ConfigError::Invalid(name, "must be a number of dollars".into()))?;
+        let micro = (usd * 1_000_000.0).round();
+        if !usd.is_finite() || micro < 0.0 || micro > MAX_CAP_MICRO as f64 {
+            return Err(ConfigError::Invalid(
+                name,
+                "must be between 0 and 10000".into(),
+            ));
+        }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        Ok(micro as u64)
+    };
+    let family = dollars("FA_AI_BUDGET_USD", DEFAULT_FAMILY_CAP_MICRO)?;
+    let research = dollars("FA_AI_RESEARCH_USD", DEFAULT_RESEARCH_CAP_MICRO.min(family))?;
+    if research > family {
+        return Err(ConfigError::Invalid(
+            "FA_AI_RESEARCH_USD",
+            "must not be more than FA_AI_BUDGET_USD".into(),
+        ));
+    }
+    let pricing = match get("FA_AI_PRICING_FILE") {
+        None => fa_gateway::Pricing::embedded(),
+        Some(path) => {
+            let text = std::fs::read_to_string(path.trim()).map_err(|e| {
+                ConfigError::Invalid(
+                    "FA_AI_PRICING_FILE",
+                    format!("cannot read it: {}", e.kind()),
+                )
+            })?;
+            fa_gateway::Pricing::parse(&text)
+                .map_err(|e| ConfigError::Invalid("FA_AI_PRICING_FILE", e.to_string()))?
+        }
+    };
+    Ok(fa_gateway::BudgetConfig {
+        timezone,
+        family_cap_micro: family,
+        research_cap_micro: research,
+        pricing,
+        ..fa_gateway::BudgetConfig::default()
+    })
 }
 
 fn smtp_from(
@@ -418,6 +669,148 @@ mod tests {
         let mut bad = v.clone();
         bad.push(("FA_SMTP_TLS", "maybe"));
         assert!(Settings::from_lookup(lookup(&bad)).is_err());
+    }
+
+    #[test]
+    fn the_ai_budget_has_defaults_and_checks_its_settings() {
+        let with = |extra: &[(&'static str, &'static str)]| {
+            let mut v = BASE.to_vec();
+            v.extend_from_slice(extra);
+            Settings::from_lookup(lookup(&v))
+        };
+        let b = with(&[("FA_TIMEZONE", "America/New_York")])
+            .unwrap()
+            .gateway
+            .budget;
+        assert_eq!(b.family_cap_micro, 20_000_000);
+        assert_eq!(b.research_cap_micro, 8_000_000);
+        assert_eq!(b.timezone, chrono_tz::America::New_York);
+        assert!(
+            !b.pricing.is_reviewed(),
+            "the built-in pack has no reviewer"
+        );
+
+        let b = with(&[("FA_AI_BUDGET_USD", "12.5"), ("FA_AI_RESEARCH_USD", "3")])
+            .unwrap()
+            .gateway
+            .budget;
+        assert_eq!(
+            (b.family_cap_micro, b.research_cap_micro),
+            (12_500_000, 3_000_000)
+        );
+        // A small budget lowers the research default with it.
+        let b = with(&[("FA_AI_BUDGET_USD", "5")]).unwrap().gateway.budget;
+        assert_eq!(b.research_cap_micro, 5_000_000);
+
+        assert!(with(&[("FA_AI_BUDGET_USD", "lots")]).is_err());
+        assert!(with(&[("FA_AI_BUDGET_USD", "-1")]).is_err());
+        assert!(with(&[("FA_AI_BUDGET_USD", "1000000")]).is_err());
+        assert!(with(&[("FA_AI_BUDGET_USD", "5"), ("FA_AI_RESEARCH_USD", "6")]).is_err());
+        assert!(with(&[("FA_AI_PRICING_FILE", "/nonexistent/pricing.json")]).is_err());
+    }
+
+    #[test]
+    fn speech_is_off_without_a_url_and_takes_plain_http() {
+        let with = |extra: &[(&'static str, &'static str)]| {
+            let mut v = BASE.to_vec();
+            v.extend_from_slice(extra);
+            Settings::from_lookup(lookup(&v))
+        };
+        assert!(with(&[]).unwrap().server.speech.is_none());
+        // A model name alone changes nothing (the compose file always passes it).
+        let only_model = [("FA_SPEECH_MODEL", "small")];
+        assert!(with(&only_model).unwrap().server.speech.is_none());
+        let both = [
+            ("FA_SPEECH_URL", "http://speech:8000/v1"),
+            ("FA_SPEECH_MODEL", " Systran/faster-whisper-small "),
+        ];
+        let speech = with(&both).unwrap().server.speech.unwrap();
+        assert_eq!(speech.url.as_str(), "http://speech:8000/v1");
+        assert_eq!(
+            speech.model.as_deref(),
+            Some("Systran/faster-whisper-small")
+        );
+        let url_only = with(&both[..1]).unwrap().server.speech.unwrap();
+        assert!(url_only.model.is_none());
+        assert!(with(&[("FA_SPEECH_URL", "ftp://x/v1")]).is_err());
+        assert!(with(&[("FA_SPEECH_URL", "not a url")]).is_err());
+    }
+
+    #[test]
+    fn decision_steps_are_off_unless_configured() {
+        let with = |extra: &[(&'static str, &'static str)]| {
+            let mut v = BASE.to_vec();
+            v.extend_from_slice(extra);
+            Settings::from_lookup(lookup(&v))
+        };
+        let s = with(&[]).unwrap();
+        assert!(s.gateway.local.is_none() && s.gateway.jev.is_none() && s.gateway.cloud.is_none());
+
+        // The local model needs both settings and an http(s) address.
+        let ollama = [
+            ("FA_LOCAL_MODEL_URL", "http://ollama:11434/v1"),
+            ("FA_LOCAL_MODEL", "llama3.2"),
+        ];
+        let local = with(&ollama).unwrap().gateway.local.unwrap();
+        assert_eq!(local.model, "llama3.2");
+        assert!(with(&ollama[..1]).is_err() && with(&ollama[1..]).is_err());
+        assert!(
+            with(&[
+                ("FA_LOCAL_MODEL_URL", "ftp://x/v1"),
+                ("FA_LOCAL_MODEL", "m")
+            ])
+            .is_err()
+        );
+
+        // Jev defaults.
+        let jev = with(&[("FA_JEV_API_KEY", "jk")])
+            .unwrap()
+            .gateway
+            .jev
+            .unwrap();
+        assert_eq!(jev.model, "jev-latest");
+        assert!(jev.url.starts_with("https://api.typesafe.ai"));
+        assert!(
+            with(&[
+                ("FA_JEV_API_KEY", "jk"),
+                ("FA_JEV_URL", "http://example.org")
+            ])
+            .is_err()
+        );
+
+        // The cloud defaults to Anthropic's cheapest model.
+        let cloud = with(&[("FA_CLOUD_API_KEY", "ck")])
+            .unwrap()
+            .gateway
+            .cloud
+            .unwrap();
+        assert_eq!(cloud.kind, fa_gateway::CloudKind::Anthropic);
+        assert_eq!(cloud.endpoint.model, "claude-haiku-5-5");
+        // Other providers need a model; settings without a key are an error.
+        assert!(matches!(
+            with(&[("FA_CLOUD_API_KEY", "ck"), ("FA_CLOUD_PROVIDER", "gemini")]),
+            Err(ConfigError::Missing("FA_CLOUD_MODEL"))
+        ));
+        let gemini = with(&[
+            ("FA_CLOUD_API_KEY", "ck"),
+            ("FA_CLOUD_PROVIDER", "Gemini"),
+            ("FA_CLOUD_MODEL", "gemini-x"),
+        ])
+        .unwrap();
+        assert_eq!(
+            gemini.gateway.cloud.unwrap().kind,
+            fa_gateway::CloudKind::Gemini
+        );
+        assert!(matches!(
+            with(&[("FA_CLOUD_MODEL", "m")]),
+            Err(ConfigError::Missing("FA_CLOUD_API_KEY"))
+        ));
+        assert!(with(&[("FA_CLOUD_API_KEY", "ck"), ("FA_CLOUD_PROVIDER", "grok")]).is_err());
+        // Keys never print.
+        assert!(
+            !format!("{:?}", with(&[("FA_JEV_API_KEY", "jk-secret")]).unwrap())
+                .contains("jk-secret")
+        );
     }
 
     #[test]

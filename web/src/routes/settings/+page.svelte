@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getMe, postJson } from '#lib/api.ts';
+	import BudgetLink from '#lib/components/BudgetLink.svelte';
 	import Delegates from '#lib/components/Delegates.svelte';
 	import Devices from '#lib/components/Devices.svelte';
 	import Enablement from '#lib/components/Enablement.svelte';
@@ -16,7 +17,7 @@
 	import type { Mode } from '#lib/modes.ts';
 
 	// Sections from ARCHITECTURE section 12; each arrives with its own work package.
-	const upcoming = ['Budget', 'Backup'];
+	const upcoming = ['Backup'];
 
 	/** A child's mode is set by a guardian, so they get no picker. */
 	let isChild = $state(false);
@@ -86,6 +87,8 @@
 	</section>
 
 	<PluginAdmin />
+
+	<BudgetLink />
 
 	<SystemLink />
 

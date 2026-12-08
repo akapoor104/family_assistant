@@ -195,6 +195,12 @@ impl<'a> Enablement<'a> {
             .bind(subject.as_str())
             .execute(&mut *tx)
             .await?;
+        // So do its queued and finished decide jobs (prompts and results).
+        sqlx::query("DELETE FROM decide_jobs WHERE plugin = ? AND subject = ?")
+            .bind(plugin.as_str())
+            .bind(subject.as_str())
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         // Bytes after the rows: a crash leaves bytes with no row, which the
         // files sweep removes.

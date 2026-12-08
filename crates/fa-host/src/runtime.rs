@@ -20,6 +20,7 @@ use wasmtime::{Config, Engine, Trap};
 use crate::bindings::{Plugin, PluginPre, WitCtx, WitError, WitEvent};
 use crate::call::{CallContext, CallError, PluginErrorKind, Viewer};
 use crate::state::{CallEnv, State};
+use crate::tables::TableSet;
 
 /// How often the epoch advances; the time-limit granularity.
 const EPOCH_TICK: Duration = Duration::from_millis(10);
@@ -98,6 +99,12 @@ pub trait Observer: Send + Sync {
         _notice: &'a PluginNotice,
     ) -> Pin<Box<dyn Future<Output = Result<(), NoticeError>> + Send + 'a>> {
         Box::pin(std::future::ready(Err(NoticeError::Unavailable)))
+    }
+    /// The decision gateway behind `decide.classify`, `decide.generate` and
+    /// `decide.research` (WP-4.1). `None` makes them answer `unavailable`,
+    /// as in a host without AI (tests, `fa-cli`).
+    fn gateway(&self) -> Option<fa_gateway::Gateway> {
+        None
     }
     /// The tasks service behind `tasks.*` (WP-2.5). `None` makes the
     /// service answer `unavailable`, as in a host without tasks.
@@ -219,6 +226,8 @@ struct LoadedInner {
     manifest: Arc<Manifest>,
     hash: String,
     dir: Option<PathBuf>,
+    /// Decision tables read from `assets/`, compiled once.
+    tables: Arc<TableSet>,
     pre: PluginPre<State>,
     timeout: Duration,
 }
@@ -433,6 +442,7 @@ impl Runtime {
             inner: Arc::new(LoadedInner {
                 manifest: Arc::new(manifest),
                 hash,
+                tables: Arc::new(TableSet::new(dir.clone())),
                 dir,
                 pre,
                 timeout,
@@ -638,6 +648,7 @@ impl Runtime {
             viewer: ctx.viewer.clone(),
             timezone: ctx.timezone.clone(),
             in_peer: matches!(call, Call::PeerSummary),
+            tables: Arc::clone(&inner.tables),
         };
         let mut store = wasmtime::Store::new(
             &self.inner.engine,

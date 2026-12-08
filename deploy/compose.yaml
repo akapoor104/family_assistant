@@ -3,7 +3,11 @@
 #
 #   docker compose -f deploy/compose.yaml up -d --build
 #
-# The local model and speech servers join this file in WP-4.7.
+# Optional local AI servers (language model, speech) are behind the "ai" profile:
+#
+#   docker compose -f deploy/compose.yaml --profile ai up -d
+#
+# See deploy/README.md section 11, "Local AI".
 
 name: family-assistant
 
@@ -30,10 +34,28 @@ services:
       FA_SMTP_USERNAME: ${FA_SMTP_USERNAME:-}
       FA_SMTP_PASSWORD: ${FA_SMTP_PASSWORD:-}
       FA_SMTP_TLS: ${FA_SMTP_TLS:-starttls}
+      # Decision ladder (WP-4.1); each step is off when its settings are empty.
+      FA_LOCAL_MODEL_URL: ${FA_LOCAL_MODEL_URL:-}
+      FA_LOCAL_MODEL: ${FA_LOCAL_MODEL:-}
+      FA_JEV_API_KEY: ${FA_JEV_API_KEY:-}
+      FA_JEV_URL: ${FA_JEV_URL:-}
+      FA_JEV_MODEL: ${FA_JEV_MODEL:-}
+      FA_CLOUD_PROVIDER: ${FA_CLOUD_PROVIDER:-}
+      FA_CLOUD_MODEL: ${FA_CLOUD_MODEL:-}
+      FA_CLOUD_API_KEY: ${FA_CLOUD_API_KEY:-}
+      FA_CLOUD_URL: ${FA_CLOUD_URL:-}
+      # Budget for steps 3 and 4 (WP-4.3).
+      FA_AI_BUDGET_USD: ${FA_AI_BUDGET_USD:-}
+      FA_AI_RESEARCH_USD: ${FA_AI_RESEARCH_USD:-}
+      FA_AI_PRICING_FILE: ${FA_AI_PRICING_FILE:-}
       # The System screen reads the last backup from here (read-only mount).
       FA_BACKUP_DIR: /backups
       # Set by Cloudflare on every request through the tunnel.
       FA_CLIENT_IP_HEADER: CF-Connecting-IP
+      # Speech server (WP-4.6, WP-4.7); empty means "not set up". The local
+      # language model's settings are with the decision ladder above.
+      FA_SPEECH_URL: ${FA_SPEECH_URL:-}
+      FA_SPEECH_MODEL: ${FA_SPEECH_MODEL:-}
       RUST_LOG: ${RUST_LOG:-info}
     volumes:
       - ${FA_HOME:-/srv/family-assistant}/data:/data
@@ -43,6 +65,12 @@ services:
     # Loopback only, for checks from the host. Members come in through the tunnel.
     ports:
       - "127.0.0.1:${FA_LOCAL_PORT:-8080}:8080"
+    # `default` is shared with cloudflared; `ai` with the AI servers only.
+    networks: [default, ai]
+    # Lets FA_LOCAL_MODEL_URL / FA_SPEECH_URL name a server installed on the host
+    # (http://host.docker.internal:11434/v1); unused otherwise.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     read_only: true
     tmpfs:
       - /tmp
@@ -55,6 +83,7 @@ services:
     # A remotely managed tunnel: its public hostname is set in the Cloudflare
     # dashboard to point at http://fa-server:8080.
     command: tunnel --no-autoupdate run
+    networks: [default] # not on `ai`: the tunnel cannot reach the model servers
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in deploy/.env}
     depends_on:
@@ -63,6 +92,77 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+
+  # --- Local AI (profile "ai"; opt in) ------------------------------------------
+  # No `ports:` on either service: only containers on the `ai` network (fa-server)
+  # can reach them. UNVERIFIED on the real hardware: GPU use from containers on the
+  # Framework Desktop (AMD Ryzen AI Max+ 395); see deploy/README.md for the check
+  # and the host fallback.
+
+  ollama:
+    profiles: ["ai"]
+    # Ollama's ROCm build. The tag is the admin's choice: pin a version tag ending in
+    # "-rocm" from https://hub.docker.com/r/ollama/ollama/tags (check before use;
+    # the default here was not confirmed to exist).
+    image: ${FA_OLLAMA_IMAGE:-ollama/ollama:0.13.0-rocm}
+    restart: unless-stopped
+    networks: [ai]
+    devices:
+      - /dev/kfd
+      - /dev/dri
+    # Numeric group ids of `video` and `render` on the HOST (getent group render);
+    # names may not exist inside the image.
+    group_add:
+      - "${FA_VIDEO_GID:-44}"
+      - "${FA_RENDER_GID:-991}"
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
+      # Experimental Vulkan path (try if ROCm does not list the iGPU); check before use.
+      OLLAMA_VULKAN: ${OLLAMA_VULKAN:-0}
+      # Set only if ROCm rejects the iGPU, for example 11.5.1 (check before use).
+      HSA_OVERRIDE_GFX_VERSION: ${HSA_OVERRIDE_GFX_VERSION:-}
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      # The image has no curl; `ollama list` calls the server's API.
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    security_opt: [no-new-privileges:true]
+
+  speech:
+    profiles: ["ai"]
+    # speaches: faster-whisper behind an OpenAI-compatible API
+    # (POST /v1/audio/transcriptions). CPU image: no GPU needed for short clips with
+    # a small Whisper model. The tag is the admin's choice (check before use:
+    # https://github.com/speaches-ai/speaches/pkgs/container/speaches).
+    image: ${FA_SPEECH_IMAGE:-ghcr.io/speaches-ai/speaches:0.8.3-cpu}
+    restart: unless-stopped
+    networks: [ai]
+    volumes:
+      # Downloaded Whisper models (Hugging Face cache; path per the speaches docs).
+      - speech-models:/home/ubuntu/.cache/huggingface/hub
+    healthcheck:
+      # GET /health is documented by speaches; python is used because curl may be absent.
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  # Shared by fa-server and the AI servers only. Not `internal`, because Ollama and
+  # speaches download models; nothing is published to the host.
+  ai: {}
+
+volumes:
+  ollama-models: {}
+  speech-models: {}
 
 secrets:
   master_key:

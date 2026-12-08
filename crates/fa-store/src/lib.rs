@@ -11,8 +11,9 @@
 //! guardian links, delegate grants, enrolled devices and PIN state
 //! ([`Households`], [`Relations`], [`Delegations`], [`Devices`], [`Pins`]).
 //! WP-2.3 adds explicit consent levels and the audit log ([`Consent`],
-//! [`Audit`]).
+//! [`Audit`]). WP-4.1 adds the decision gateway's job queue ([`Jobs`]).
 
+mod ai_budget;
 mod bus;
 mod consent;
 mod crypto;
@@ -23,6 +24,7 @@ mod enablement;
 mod error;
 mod files;
 mod filter;
+mod gateway;
 mod google;
 mod health;
 mod households;
@@ -45,6 +47,7 @@ use std::time::Duration;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 
+pub use ai_budget::{AiBudget, BudgetSettings, LedgerEntry, PluginSpend, Sums};
 pub use bus::{Bus, DeadLetter, Delivery, DeliveryState, ScheduleRow};
 pub use consent::{
     AUDIT_KEEP_DAYS, Audit, AuditAction, AuditEntry, AuditVia, Consent, Grant, MAX_AUDIT_DETAIL,
@@ -60,6 +63,7 @@ pub use files::{
     Files, MAX_FILE_BYTES, MAX_NAME_CHARS, NewFile, PENDING_HOURS, StoredFile, clean_name, sniff,
 };
 pub use filter::{Condition, DEFAULT_LIMIT, Dir, Filter, MAX_LIMIT, Op, OrderBy};
+pub use gateway::{DecideJob, JobKind, JobResult, JobSource, JobState, Jobs, NewJob};
 pub use google::{GoogleGrant, GoogleGrants, GoogleScope, GrantStatus, SyncItem, SyncState};
 pub use health::{Health, Suspension};
 pub use households::{Household, Households};
@@ -92,6 +96,7 @@ pub struct Store {
     records: std::sync::Arc<FieldCipher>,
     notify: std::sync::Arc<FieldCipher>,
     tasks: std::sync::Arc<FieldCipher>,
+    gateway: std::sync::Arc<FieldCipher>,
     files: std::sync::Arc<files::Vault>,
 }
 
@@ -152,6 +157,7 @@ impl Store {
             records: std::sync::Arc::new(master_key.cipher("records")),
             notify: std::sync::Arc::new(master_key.cipher("notifications")),
             tasks: std::sync::Arc::new(master_key.cipher("tasks")),
+            gateway: std::sync::Arc::new(master_key.cipher("gateway")),
             files: std::sync::Arc::new(vault),
         })
     }
@@ -178,6 +184,18 @@ impl Store {
     #[must_use]
     pub fn secrets(&self) -> Secrets<'_> {
         Secrets::new(&self.pool, &self.secrets)
+    }
+
+    /// The decision gateway's job queue (`fa-gateway` owns the logic).
+    #[must_use]
+    pub fn decide_jobs(&self) -> Jobs<'_> {
+        Jobs::new(&self.pool, &self.gateway)
+    }
+
+    /// The AI budget's ledger, caps, notices and cache (`fa-gateway` owns the logic).
+    #[must_use]
+    pub fn ai_budget(&self) -> AiBudget<'_> {
+        AiBudget::new(&self.pool, &self.gateway)
     }
 
     /// Google grants (Calendar, Tasks, Drive) and their sync state.
@@ -328,9 +346,15 @@ mod tests {
         assert_eq!(
             names,
             [
+                "ai_budget_notices",
+                "ai_budget_settings",
+                "ai_cache",
+                "ai_ledger",
+                "ai_plugin_caps",
                 "audit",
                 "consent",
                 "dead_letters",
+                "decide_jobs",
                 "delegations",
                 "delivery_failures",
                 "devices",

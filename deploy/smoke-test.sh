@@ -34,6 +34,9 @@ sed 's/^TUNNEL_TOKEN=.*/TUNNEL_TOKEN=dummy/' deploy/.env.example >"$WORK/compose
 docker compose -f deploy/compose.yaml --env-file "$WORK/compose.env" config -q \
     || fail "compose.yaml does not validate"
 echo "ok  compose.yaml validates"
+docker compose -f deploy/compose.yaml --env-file "$WORK/compose.env" --profile ai config -q \
+    || fail "compose.yaml does not validate with the ai profile"
+echo "ok  compose.yaml validates with the ai profile (no images pulled)"
 
 if [[ -z ${SKIP_BUILD:-} ]]; then
     docker build -f deploy/Dockerfile -t "$IMAGE" .

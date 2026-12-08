@@ -37,6 +37,7 @@ pub fn run(cx: &Ctx, name: &str, payload: &Value) -> Result<Value> {
         "add_service" => add_service(cx, payload),
         "remove_service" => remove_service(payload),
         "remove_vehicle" => remove_vehicle(payload),
+        "add_reminder" => add_reminder(cx, payload),
         _ => Err(Error::invalid("unknown action")),
     }
 }
@@ -312,6 +313,38 @@ fn add_service(cx: &Ctx, payload: &Value) -> Result<Value> {
         "vehicle",
         json!({ "id": vehicle.id }),
     ))
+}
+
+/// A one-off reminder from the intake box: a task on Home for one vehicle,
+/// with no service rule.
+fn add_reminder(cx: &Ctx, payload: &Value) -> Result<Value> {
+    let who = assignee(cx)?;
+    let vehicle = vehicle_field(payload)?;
+    let title = text(payload, "title", MAX_TITLE_CHARS)?;
+    if title.is_empty() {
+        return Err(Error::invalid("title is required"));
+    }
+    let due = date_field(payload, "due")?;
+    let full: String = format!("{title} ({})", vehicle.name)
+        .chars()
+        .take(200)
+        .collect();
+    let mut task = json!({
+        "source_ref": format!("note:{}", model::next_id("n")?),
+        "title": full,
+        "severity": "info",
+        "data_class": "personal",
+        "assignee": who,
+        "link": { "plugin": "car-care", "view": "vehicle", "params": { "id": vehicle.id } },
+    });
+    if let Some(due) = due {
+        if due.as_str() < cx.today() {
+            return Err(Error::invalid("due is in the past"));
+        }
+        task["due"] = json!(due);
+    }
+    tasks::upsert(&task)?;
+    Ok(ui::done("Reminder added"))
 }
 
 fn remove_service(payload: &Value) -> Result<Value> {

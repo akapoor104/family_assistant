@@ -7,6 +7,8 @@ web/.svelte-kit/
 
 # Runtime data: never commit
 data/
+# Data packs and word lists shipped inside crates are source, not runtime data.
+!crates/*/data/
 backups/
 plugins/installed/
 *.sqlite

@@ -32,6 +32,7 @@ pub fn run(cx: &Ctx, name: &str, payload: &Value) -> Result<Value> {
         "mark_done" => mark_done(cx, payload),
         "remove_job" => remove_job(payload),
         "remove_item" => remove_item(payload),
+        "add_reminder" => add_reminder(cx, payload),
         _ => Err(Error::invalid("unknown action")),
     }
 }
@@ -189,6 +190,39 @@ fn mark_done(cx: &Ctx, payload: &Value) -> Result<Value> {
         "Done. Next due {}",
         model::due_label(&job.next_due)
     )))
+}
+
+/// A one-off reminder from the intake box: a task on Home, no item or job.
+fn add_reminder(cx: &Ctx, payload: &Value) -> Result<Value> {
+    let who = assignee(cx)?;
+    let title = text(payload, "title", MAX_TITLE_CHARS)?;
+    if title.is_empty() {
+        return Err(Error::invalid("title is required"));
+    }
+    let due = match text(payload, "due", 10)? {
+        "" => None,
+        d => Some(
+            Date::parse(d)
+                .ok_or_else(|| Error::invalid("due is not a date"))?
+                .text(),
+        ),
+    };
+    let mut task = json!({
+        "source_ref": format!("note:{}", model::next_id("n")?),
+        "title": title,
+        "severity": "info",
+        "data_class": "personal",
+        "assignee": who,
+        "link": { "plugin": "home-maintenance", "view": "home", "params": {} },
+    });
+    if let Some(due) = due {
+        if due.as_str() < cx.today() {
+            return Err(Error::invalid("due is in the past"));
+        }
+        task["due"] = json!(due);
+    }
+    tasks::upsert(&task)?;
+    Ok(ui::done("Reminder added"))
 }
 
 fn remove_job(payload: &Value) -> Result<Value> {

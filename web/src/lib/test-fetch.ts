@@ -23,7 +23,9 @@ export function fakeFetch(routes: Record<string, Answer>) {
 			body:
 				init.body instanceof FormData
 					? Object.fromEntries(init.body.entries())
-					: init.body
+					: init.body instanceof Blob
+						? { blob: true, type: init.body.type, size: init.body.size }
+						: init.body
 						? JSON.parse(String(init.body))
 						: undefined,
 			headers: (init.headers as Record<string, string>) ?? {}

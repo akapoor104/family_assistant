@@ -12,6 +12,7 @@
 //! | `views.rs` | `render`: screens built from records |
 //! | `actions.rs` | `action`: input checks, then writes |
 //! | `daily.rs` | `handle_event`: the daily schedule |
+//! | `intake.rs` | `intake`: text from the intake box, as a confirm card |
 //! | `summary.rs` | `summary` and `report` |
 //! | `pack.rs`, `dates.rs` | The data pack and calendar arithmetic |
 //!
@@ -24,6 +25,7 @@ mod actions;
 mod daily;
 mod dates;
 mod due;
+mod intake;
 mod model;
 mod pack;
 mod summary;
@@ -54,9 +56,12 @@ impl Plugin for CarCare {
         summary::report(cx, period)
     }
 
-    // `intake` keeps the SDK default (does not claim): the manifest's
-    // `[[intents]]` are for routing only. `migrate` keeps the no-op default
-    // until a second version changes how records are stored.
+    fn intake(cx: &Ctx, text: &str) -> Result<Value> {
+        intake::intake(cx, text)
+    }
+
+    // `migrate` keeps the no-op default until a second version changes how
+    // records are stored.
 }
 
 fa_plugin_sdk::plugin!(CarCare);
