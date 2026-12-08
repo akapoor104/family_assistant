@@ -13,6 +13,7 @@
 //! WP-2.3 adds explicit consent levels and the audit log ([`Consent`],
 //! [`Audit`]). WP-4.1 adds the decision gateway's job queue ([`Jobs`]).
 
+mod ai_budget;
 mod bus;
 mod consent;
 mod crypto;
@@ -46,6 +47,7 @@ use std::time::Duration;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 
+pub use ai_budget::{AiBudget, BudgetSettings, LedgerEntry, PluginSpend, Sums};
 pub use bus::{Bus, DeadLetter, Delivery, DeliveryState, ScheduleRow};
 pub use consent::{
     AUDIT_KEEP_DAYS, Audit, AuditAction, AuditEntry, AuditVia, Consent, Grant, MAX_AUDIT_DETAIL,
@@ -188,6 +190,12 @@ impl Store {
     #[must_use]
     pub fn decide_jobs(&self) -> Jobs<'_> {
         Jobs::new(&self.pool, &self.gateway)
+    }
+
+    /// The AI budget's ledger, caps, notices and cache (`fa-gateway` owns the logic).
+    #[must_use]
+    pub fn ai_budget(&self) -> AiBudget<'_> {
+        AiBudget::new(&self.pool, &self.gateway)
     }
 
     /// Google grants (Calendar, Tasks, Drive) and their sync state.
@@ -338,6 +346,11 @@ mod tests {
         assert_eq!(
             names,
             [
+                "ai_budget_notices",
+                "ai_budget_settings",
+                "ai_cache",
+                "ai_ledger",
+                "ai_plugin_caps",
                 "audit",
                 "consent",
                 "dead_letters",

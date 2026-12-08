@@ -7,6 +7,7 @@ mod jev;
 mod openai;
 
 pub use anthropic::Anthropic;
+pub(crate) use anthropic::{MAX_CONTINUATIONS, MAX_SEARCHES};
 pub use gemini::Gemini;
 pub use jev::Jev;
 pub use openai::OpenAiCompatible;
