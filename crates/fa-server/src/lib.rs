@@ -29,6 +29,7 @@ mod api;
 mod auth;
 pub mod bootstrap;
 pub mod bus;
+pub mod decide;
 mod clock;
 pub mod config;
 mod consent;

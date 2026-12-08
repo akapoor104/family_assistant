@@ -17,6 +17,7 @@ chrono-tz = "0.10.4"
 fa-bus = { version = "0.1.0", path = "../fa-bus" }
 fa-contract = { version = "0.1.0", path = "../fa-contract" }
 fa-core = { version = "0.1.0", path = "../fa-core" }
+fa-gateway = { version = "0.1.0", path = "../fa-gateway" }
 fa-store = { version = "0.1.0", path = "../fa-store" }
 getrandom = "0.4.3"
 serde = { version = "1.0.229", features = ["derive"] }

@@ -30,6 +30,15 @@ services:
       FA_SMTP_USERNAME: ${FA_SMTP_USERNAME:-}
       FA_SMTP_PASSWORD: ${FA_SMTP_PASSWORD:-}
       FA_SMTP_TLS: ${FA_SMTP_TLS:-starttls}
+      # Decision ladder (WP-4.1); each step is off when its settings are empty.
+      FA_LOCAL_MODEL_URL: ${FA_LOCAL_MODEL_URL:-}
+      FA_LOCAL_MODEL: ${FA_LOCAL_MODEL:-}
+      FA_JEV_API_KEY: ${FA_JEV_API_KEY:-}
+      FA_JEV_MODEL: ${FA_JEV_MODEL:-}
+      FA_CLOUD_PROVIDER: ${FA_CLOUD_PROVIDER:-}
+      FA_CLOUD_MODEL: ${FA_CLOUD_MODEL:-}
+      FA_CLOUD_API_KEY: ${FA_CLOUD_API_KEY:-}
+      FA_CLOUD_URL: ${FA_CLOUD_URL:-}
       # The System screen reads the last backup from here (read-only mount).
       FA_BACKUP_DIR: /backups
       # Set by Cloudflare on every request through the tunnel.

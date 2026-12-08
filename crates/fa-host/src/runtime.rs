@@ -99,6 +99,12 @@ pub trait Observer: Send + Sync {
     ) -> Pin<Box<dyn Future<Output = Result<(), NoticeError>> + Send + 'a>> {
         Box::pin(std::future::ready(Err(NoticeError::Unavailable)))
     }
+    /// The decision gateway behind `decide.classify`, `decide.generate` and
+    /// `decide.research` (WP-4.1). `None` makes them answer `unavailable`,
+    /// as in a host without AI (tests, `fa-cli`).
+    fn gateway(&self) -> Option<fa_gateway::Gateway> {
+        None
+    }
     /// The tasks service behind `tasks.*` (WP-2.5). `None` makes the
     /// service answer `unavailable`, as in a host without tasks.
     fn tasks(&self) -> Option<fa_bus::Tasks> {

@@ -89,14 +89,26 @@ async fn main() -> anyhow::Result<()> {
     // Events and schedules. Started after the first scan so the live
     // manifests are known; the worker also resumes deliveries that were
     // pending when the server last stopped.
-    let bus = fa_server::bus::build(
+    // The decision gateway: the local model, Jev and a cloud model, each
+    // off unless configured. It is built before the bus because the bus adds
+    // its results to `decide.result` events; its worker publishes them.
+    let gateway = fa_server::decide::build(store.clone(), &settings.gateway, clock.clone())
+        .context("starting the decision gateway")?;
+    if settings.gateway.local.is_none() {
+        tracing::info!("FA_LOCAL_MODEL_URL is not set: the local model is off");
+    }
+    plugins.attach_gateway(gateway.clone());
+
+    let bus = fa_server::bus::build_with_gateway(
         store.clone(),
         plugins.registry().clone(),
         settings.server.timezone,
         clock.clone(),
+        Some(gateway.clone()),
     );
     plugins.attach_bus(bus.clone());
     let bus_worker = bus.spawn();
+    let gateway_worker = gateway.spawn_worker(fa_server::decide::BusSink::new(bus.clone(), clock.clone()));
 
     // Notifications: the inbox, email and web push. The worker sends what
     // preferences ask for; sensitive items go out under a generic title.
@@ -201,6 +213,7 @@ async fn main() -> anyhow::Result<()> {
     backup_watch.abort();
     watcher.abort();
     bus_worker.abort();
+    gateway_worker.abort();
     notify_worker.abort();
     reminder_ticker.abort();
     if let Some(worker) = google_worker {

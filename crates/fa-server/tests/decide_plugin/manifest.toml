@@ -1,0 +1,21 @@
+id          = "decider"
+contract    = "0.1"
+name        = "Decider"
+version     = "0.1.0"
+family      = "test"
+archetypes  = ["tracker"]
+audience    = "everyone"
+scope       = "member"
+description = "Calls decide.* in fa-server's tests."
+
+[permissions]
+services       = ["store", "decide"]
+data_class_max = "personal"
+decide         = ["classify", "generate", "research"]
+
+[events]
+subscribes = ["decide.result"]
+
+[[views]]
+id    = "home"
+title = "Decider"
