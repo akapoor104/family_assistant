@@ -1422,6 +1422,7 @@ dependencies = [
  "fa-gateway",
  "fa-google",
  "fa-host",
+ "fa-intake",
  "fa-notify",
  "fa-store",
  "getrandom 0.4.4",

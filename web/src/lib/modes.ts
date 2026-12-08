@@ -49,6 +49,8 @@ export interface ModeTokens {
 	voiceAlwaysVisible: boolean;
 	/** List items offer their one main action only; the others sit behind "More" (Senior). */
 	oneActionPerItem: boolean;
+	/** Words of the intake box; Hub has no input, so no words. */
+	intake: { placeholder: string; send: string; ask: string; keep: string; skip: string };
 }
 
 export const TOKENS: Record<Mode, ModeTokens> = {
@@ -76,7 +78,14 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 		readOnly: false,
 		showMoney: true,
 		voiceAlwaysVisible: false,
-		oneActionPerItem: false
+		oneActionPerItem: false,
+		intake: {
+			placeholder: 'Add something, like: rotate the tires in March',
+			send: 'Send',
+			ask: 'A question first',
+			keep: 'Save as a task',
+			skip: 'Cancel'
+		}
 	},
 	kid: {
 		label: 'Kid',
@@ -102,7 +111,14 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 		readOnly: false,
 		showMoney: false,
 		voiceAlwaysVisible: false,
-		oneActionPerItem: false
+		oneActionPerItem: false,
+		intake: {
+			placeholder: 'Tell me what to remember',
+			send: 'Go',
+			ask: 'Quick question',
+			keep: 'Yes, save it',
+			skip: 'Never mind'
+		}
 	},
 	senior: {
 		label: 'Senior',
@@ -128,7 +144,14 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 		readOnly: false,
 		showMoney: true,
 		voiceAlwaysVisible: true,
-		oneActionPerItem: true
+		oneActionPerItem: true,
+		intake: {
+			placeholder: 'Type what you need to remember',
+			send: 'Send',
+			ask: 'One question',
+			keep: 'Yes, save it',
+			skip: 'No, thank you'
+		}
 	},
 	hub: {
 		label: 'Hub',
@@ -154,7 +177,8 @@ export const TOKENS: Record<Mode, ModeTokens> = {
 		readOnly: true,
 		showMoney: true,
 		voiceAlwaysVisible: false,
-		oneActionPerItem: false
+		oneActionPerItem: false,
+		intake: { placeholder: '', send: '', ask: '', keep: '', skip: '' }
 	}
 };
 
