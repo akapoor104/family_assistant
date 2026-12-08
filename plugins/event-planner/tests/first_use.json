@@ -1,0 +1,111 @@
+{
+  "name": "first use: empty plans, a birthday plan and a trip plan, ticking a dated item, bad input",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-12T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "empty", "title": "No plans yet" },
+          { "type": "form", "action": "add_plan", "payload": { "kind": "birthday" } },
+          { "type": "form", "action": "add_plan", "payload": { "kind": "trip" } },
+          { "type": "callout", "kind": "tip" },
+          { "name": "budget", "kind": "money", "hide_in": ["kid", "senior"] }
+        ],
+        "not_contains": [ { "type": "stat" } ]
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "ctx": { "subject": "h_home1" },
+      "expect": { "contains": [ { "type": "callout", "kind": "info", "text": "Gift ideas follow plans you keep for yourself, not household plans. To get gift ideas for this birthday, add the plan under your own name." } ] }
+    },
+    {
+      "call": "action", "name": "add_plan",
+      "payload": { "kind": "birthday", "who": "Maya", "date": "2027-03-03", "budget": 200, "birth_year": 2016, "interests": "robotics" },
+      "expect": {
+        "result": { "ok": true, "message": "Plan added", "view": "plan", "params": { "id": "pl1" } },
+        "records": [
+          { "collection": "plans", "id": "pl1", "data_class": "personal", "private": false,
+            "body": { "kind": "birthday", "title": "Maya's birthday", "who": "Maya", "date": "2027-03-03", "lead_days": 21, "person_ref": "p_1", "budget": 200.0, "assignee": "" } }
+        ],
+        "tasks": [],
+        "events": []
+      }
+    },
+    {
+      "call": "action", "name": "add_plan",
+      "payload": { "kind": "trip", "destination": "Yosemite", "date": "2027-06-10", "end_date": "2027-06-14", "travel_mode": "car" },
+      "expect": {
+        "result": { "ok": true, "view": "plan", "params": { "id": "pl2" } },
+        "records": [ { "collection": "plans", "id": "pl2", "body": { "kind": "trip", "title": "Trip to Yosemite", "end_date": "2027-06-14", "travel_mode": "car", "person_ref": "" } } ],
+        "events": [ { "topic": "event.trip.planned", "data_class": "personal", "payload": { "plan": "pl2", "destination": "Yosemite", "start": "2027-06-10", "end": "2027-06-14", "travel_mode": "car" } } ]
+      }
+    },
+    {
+      "call": "action", "name": "update_plan", "payload": { "plan": "pl2", "budget": 900 },
+      "expect": { "records": [ { "collection": "plans", "id": "pl2", "body": { "budget": 900.0 } } ], "events": [] }
+    },
+    {
+      "call": "action", "name": "update_plan", "payload": { "plan": "pl2", "travel_mode": "plane" },
+      "expect": { "events": [ { "topic": "event.trip.planned", "payload": { "travel_mode": "plane" } } ] }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "stat", "label": "Coming up", "value": 2 },
+          { "id": "pl1", "title": "Maya's birthday", "subtitle": "Birthday · 3 March · in 50 days", "note": "0 of 8 done", "view": "plan" },
+          { "id": "pl2", "subtitle": "Trip · 10 June to 14 June · in 149 days" }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "add_item", "payload": { "plan": "pl1", "text": "Order the cake", "due": "2027-02-20" },
+      "expect": {
+        "tasks": [ { "source_ref": "plan:pl1:c9", "title": "Order the cake (Maya's birthday)", "due": "2027-02-20", "data_class": "personal" } ]
+      }
+    },
+    {
+      "call": "action", "name": "tick", "payload": { "plan": "pl1", "item": "c9", "checked": true },
+      "expect": { "result": { "message": "Ticked off" } }
+    },
+    {
+      "call": "action", "name": "tick", "payload": { "plan": "pl1", "item": "c1", "checked": true },
+      "expect": { "result": { "message": "Ticked off" } }
+    },
+    {
+      "call": "render", "view": "plan", "params": { "id": "pl1" },
+      "expect": {
+        "contains": [
+          { "type": "checklist", "action": "tick", "payload": { "plan": "pl1" } },
+          { "id": "c1", "checked": true },
+          { "id": "c9", "label": "Order the cake", "checked": true, "note": "Due 20 February" },
+          { "type": "progress", "label": "Done", "value": 2.0, "max": 9.0 },
+          { "type": "stat", "label": "Budget", "value": 200.0, "hide_in": ["kid"] },
+          { "type": "button", "action": "ask_ideas", "label": "Find ideas" },
+          { "type": "form", "action": "update_plan" }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "plan", "params": { "id": "pl1" },
+      "ctx": { "mode": "kid" },
+      "expect": { "contains": [ { "type": "checklist", "action": "tick" }, { "type": "stat", "label": "Budget", "hide_in": ["kid"] }, { "type": "section", "title": "Ideas", "hide_in": ["kid"] } ] }
+    },
+    { "call": "render", "view": "plan", "params": { "id": "pl99" }, "expect": { "contains": [ { "type": "empty", "title": "That is gone" } ] } },
+    { "call": "action", "name": "remove_item", "payload": { "plan": "pl1", "item": "c9" }, "expect": { "tasks": [] } },
+    { "call": "action", "name": "add_plan", "payload": { "kind": "birthday", "who": "Sam" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_plan", "payload": { "kind": "birthday", "who": "Sam", "date": "2026-12-01" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_plan", "payload": { "kind": "trip", "date": "2027-06-10" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_plan", "payload": { "kind": "trip", "destination": "Rome", "date": "2027-06-10", "end_date": "2027-06-01" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_plan", "payload": { "kind": "trip", "destination": "Rome", "date": "2027-06-10", "travel_mode": "rocket" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_plan", "payload": { "kind": "party", "date": "2027-06-10" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_plan", "payload": { "kind": "birthday", "who": "Sam", "date": "2027-06-10", "lead_days": 500 }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "tick", "payload": { "plan": "pl1", "item": "nope" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "no_such_action", "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_plan", "payload": { "kind": "birthday", "who": "Sam", "date": "2027-06-10" }, "ctx": { "viewer": "system", "role": "system" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "remove_plan", "payload": { "plan": "pl2" }, "expect": { "result": { "message": "Plan removed" } } }
+  ],
+  "expect": { "absent_records": [ { "collection": "plans", "id": "pl2" } ] }
+}

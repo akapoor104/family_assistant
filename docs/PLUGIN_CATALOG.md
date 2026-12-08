@@ -59,8 +59,8 @@ Wave 1 is the agreed first set: one plugin per family. Waves 2 and 3 are suggest
 
 ### `event-planner` (Lifestyle)
 - **For:** everyone; child via guardian. **Scope:** member or household, chosen per plan. **Data class:** personal.
-- **Does:** birthdays and trips as plans with a date, people, budget and checklist. Publishes `event.birthday.upcoming` (lead time configurable) and `event.trip.planned`. Syncs to calendar via tasks.
-- **AI use:** public research for ideas and itineraries (no names sent).
+- **Does:** birthdays and trips as plans with a date, people, budget and checklist; a checklist item with a date becomes a task (so it reaches Home and calendar sync). Publishes `event.birthday.upcoming` (lead time set per plan, default 21 days, once per birthday per year) and `event.trip.planned` (when a trip is saved or changed). A birthday plan kept by a member reaches that member's `shopper`; a household plan's birthday reaches no member-scope subscriber (DECISIONS 463).
+- **AI use:** public research for ideas and itineraries through `decide.research` (age, interests, place, month and a rounded budget; never a name). Works with `decide` unavailable: the starter checklist is always there.
 
 ### `shopper` (Shopping)
 - **For:** adults; child may keep a wish list. **Scope:** member. **Data class:** personal.
@@ -101,8 +101,8 @@ Plugins interoperate by publishing and subscribing to these topics. Payloads car
 
 | Topic | Published by | Typical subscribers | Payload (personal class unless noted) |
 |---|---|---|---|
-| `event.birthday.upcoming` | event-planner | shopper | person ref, date, age turning, days ahead |
-| `event.trip.planned` | event-planner | shopper, savings-goals, car-care | dates, destination, travel mode |
+| `event.birthday.upcoming` | event-planner | shopper | `person` (the plan's own `p_` reference, never a name), `date`, `age_turning` (only when a birth year is known), `days_ahead`, `plan` |
+| `event.trip.planned` | event-planner | shopper, savings-goals, car-care | `plan`, `destination`, `start`, `end` (when set), `travel_mode` (`car`, `plane`, `train`, `bus`, `boat`, `other` or `unknown`) |
 | `purchase.planned` | shopper, car-care, home-maintenance | spend-bills, savings-goals | item, category, estimate band, needed by |
 | `purchase.made` | shopper | spend-bills, warranty | item, category, date |
 | `home.task.due` / `home.task.done` | home-maintenance | reviewer | item, task |

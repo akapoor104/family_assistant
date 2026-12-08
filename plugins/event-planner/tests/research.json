@@ -1,0 +1,79 @@
+{
+  "name": "research: unavailable shows a plain fallback; a decide.result with sources finishes a pending request; stale and failed results",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-12T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "plans", "id": "pl1", "body": { "kind": "birthday", "title": "Maya's birthday", "who": "Maya", "date": "2027-03-03", "lead_days": 21, "birth_year": 2016, "interests": "robotics", "budget": 200, "person_ref": "p_1", "items": [ { "id": "c1", "text": "Order the cake", "done": false } ], "next_item": 2 } },
+    { "collection": "plans", "id": "pl2", "body": { "kind": "trip", "title": "Trip to Yosemite", "destination": "Yosemite", "date": "2027-06-10", "end_date": "2027-06-12", "with_child": true, "items": [], "next_item": 1 } },
+    { "collection": "plans", "id": "pl3", "body": { "kind": "birthday", "title": "Maya's birthday", "who": "Maya", "date": "2027-03-03", "interests": "Maya's friends", "items": [], "next_item": 1, "person_ref": "p_3" } },
+    { "collection": "ideas", "id": "pl2", "body": { "state": "pending", "request": "req_abc", "asked_on": "2027-01-12", "text": "", "sources": [] } }
+  ],
+  "steps": [
+    {
+      "call": "action", "name": "ask_ideas", "payload": { "plan": "pl1" },
+      "expect": {
+        "result": { "ok": true, "message": "Ideas from the web are not available right now. The checklist still works." },
+        "records": [ { "collection": "ideas", "id": "pl1", "data_class": "personal", "body": { "state": "unavailable" } } ]
+      }
+    },
+    {
+      "call": "render", "view": "plan", "params": { "id": "pl1" },
+      "expect": {
+        "contains": [
+          { "type": "callout", "text": "Ideas from the web are not available right now. The checklist above still works." },
+          { "type": "button", "action": "ask_ideas", "label": "Try again" },
+          { "type": "checklist", "action": "tick" }
+        ]
+      }
+    },
+    { "call": "action", "name": "ask_ideas", "payload": { "plan": "pl3" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "ask_ideas", "payload": { "plan": "pl9" }, "expect": { "error": "invalid" } },
+    {
+      "call": "render", "view": "plan", "params": { "id": "pl2" },
+      "expect": { "contains": [ { "type": "pending", "text": "Looking for ideas. This can take a minute." } ], "not_contains": [ { "type": "button", "action": "ask_ideas" } ] }
+    },
+    {
+      "call": "action", "name": "ask_ideas", "payload": { "plan": "pl2" },
+      "expect": { "result": { "ok": true, "message": "Still looking. Check back in a minute." } }
+    },
+    {
+      "call": "handle_event",
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_other", "tag": "ideas:pl2", "ok": true, "text": "stale", "sources": [] } },
+      "expect": { "records": [ { "collection": "ideas", "id": "pl2", "body": { "state": "pending" } } ] }
+    },
+    {
+      "call": "handle_event",
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_abc", "tag": "ideas:pl2", "ok": true, "text": "Day 1: valley floor walks.\n\nDay 2: Mist Trail.", "sources": [ { "title": "Park guide", "url": "https://example.org/yosemite" }, { "title": "Not secure", "url": "http://example.org/x" } ] } },
+      "expect": { "records": [ { "collection": "ideas", "id": "pl2", "body": { "state": "ok", "text": "Day 1: valley floor walks.\n\nDay 2: Mist Trail.", "sources": [ { "title": "Park guide", "url": "https://example.org/yosemite" } ] } } ] }
+    },
+    {
+      "call": "handle_event",
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_abc", "tag": "ideas:pl2", "ok": false, "reason": "unavailable" } },
+      "expect": { "records": [ { "collection": "ideas", "id": "pl2", "body": { "state": "ok" } } ] }
+    },
+    {
+      "call": "render", "view": "plan", "params": { "id": "pl2" },
+      "expect": {
+        "contains": [
+          { "type": "callout", "kind": "info", "text": "Day 1: valley floor walks.\n\nDay 2: Mist Trail." },
+          { "type": "sources", "items": [ { "title": "Park guide", "url": "https://example.org/yosemite" } ] },
+          { "type": "callout", "kind": "disclaimer" }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "plan", "params": { "id": "pl2" },
+      "ctx": { "mode": "kid" },
+      "expect": { "contains": [ { "type": "section", "title": "Ideas", "hide_in": ["kid"] } ] }
+    },
+    {
+      "call": "handle_event",
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_zzz", "tag": "ideas:pl1", "ok": true, "text": "x", "sources": [] } },
+      "expect": { "records": [ { "collection": "ideas", "id": "pl1", "body": { "state": "unavailable" } } ] }
+    },
+    {
+      "call": "handle_event",
+      "event": { "topic": "decide.result", "source": "core", "payload": { "request": "req_q", "tag": "other:thing", "ok": false, "reason": "failed" } },
+      "expect": { "events": [] }
+    }
+  ]
+}

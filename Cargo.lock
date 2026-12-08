@@ -1385,6 +1385,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fa-plugin-event-planner"
+version = "0.1.0"
+dependencies = [
+ "fa-plugin-sdk",
+]
+
+[[package]]
 name = "fa-plugin-home-maintenance"
 version = "0.1.0"
 dependencies = [
