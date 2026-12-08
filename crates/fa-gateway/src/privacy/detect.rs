@@ -333,7 +333,11 @@ fn known_spans(t: &str, known: &Known, spans: &mut Vec<Span>) {
             let start = from + i;
             let end = start + name.len();
             from = start + name.len().max(1);
-            if !t[..start].chars().next_back().is_none_or(|c| !c.is_alphanumeric()) {
+            if !t[..start]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !c.is_alphanumeric())
+            {
                 continue;
             }
             if suffix_ok(&t[end..]) {

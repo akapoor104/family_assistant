@@ -149,7 +149,12 @@ impl KnownSource for StoreKnown {
     fn load(&self) -> BoxFuture<'_, Result<Known, String>> {
         Box::pin(async move {
             let members = self.0.members().list().await.map_err(|e| e.to_string())?;
-            let households = self.0.households().list().await.map_err(|e| e.to_string())?;
+            let households = self
+                .0
+                .households()
+                .list()
+                .await
+                .map_err(|e| e.to_string())?;
             let mut known = Known::new();
             for m in &members {
                 known.add_member(&m.name, m.email.as_deref());
@@ -492,9 +497,15 @@ mod tests {
     fn the_stricter_class_wins() {
         let g = family();
         assert_eq!(g.assess("plain text", DataClass::Public), DataClass::Public);
-        assert_eq!(g.assess("plain text", DataClass::Sensitive), DataClass::Sensitive);
+        assert_eq!(
+            g.assess("plain text", DataClass::Sensitive),
+            DataClass::Sensitive
+        );
         assert_eq!(g.assess("ask Anna", DataClass::Public), DataClass::Personal);
-        assert_eq!(g.assess("my diabetes", DataClass::Public), DataClass::Sensitive);
+        assert_eq!(
+            g.assess("my diabetes", DataClass::Public),
+            DataClass::Sensitive
+        );
     }
 
     #[test]
@@ -519,8 +530,14 @@ mod tests {
     #[test]
     fn everyday_household_names_are_not_known() {
         let g = family();
-        assert_eq!(g.assess("we are at home", DataClass::Public), DataClass::Public);
-        assert_eq!(g.assess("the lee home is cold", DataClass::Public), DataClass::Personal);
+        assert_eq!(
+            g.assess("we are at home", DataClass::Public),
+            DataClass::Public
+        );
+        assert_eq!(
+            g.assess("the lee home is cold", DataClass::Public),
+            DataClass::Personal
+        );
     }
 
     #[test]
@@ -559,6 +576,9 @@ mod tests {
         assert!(!good.allows_hosted(DataClass::Public));
         good.refresh().await;
         assert!(good.allows_hosted(DataClass::Public));
-        assert_eq!(good.assess("hi bob", DataClass::Public), DataClass::Personal);
+        assert_eq!(
+            good.assess("hi bob", DataClass::Public),
+            DataClass::Personal
+        );
     }
 }
