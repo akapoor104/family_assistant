@@ -3,7 +3,7 @@
 //!
 //! The daily check runs for the subject with viewer `system`, so it adds no
 //! plans. It keeps the practice tasks in step (a missing one comes back),
-//! counts the streak from the tasks that were done (DECISIONS 243, 587),
+//! counts the streak from the tasks that were done (DECISIONS 243, 588),
 //! reaches streak milestones, and asks the local model for one line of
 //! encouragement when an adult's streak has changed.
 
@@ -36,12 +36,10 @@ fn daily(cx: &Ctx) -> Result<()> {
         }
     };
     for mut plan in model::plans()?.into_iter().filter(Plan::is_active) {
-        if (1..=plan.practice.len())
-            .any(|n| !streak::has_task(&tasks, &streak::source_ref(&plan.id, n)))
-        {
-            if let Err(e) = model::sync_tasks(&plan, today, &tasks) {
-                log::warn(&format!("could not restore a task: {e}"));
-            }
+        let missing = (1..=plan.practice.len())
+            .any(|n| !streak::has_task(&tasks, &streak::source_ref(&plan.id, n)));
+        if missing && let Err(e) = model::sync_tasks(&plan, today, &tasks) {
+            log::warn(&format!("could not restore a task: {e}"));
         }
         let before = (plan.streak_weeks, plan.best_streak, plan.milestones.clone());
         let reached = refresh(&mut plan, &tasks, today);
