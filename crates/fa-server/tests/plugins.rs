@@ -624,6 +624,20 @@ async fn attachments_through_the_template() {
             .0,
         StatusCode::UNSUPPORTED_MEDIA_TYPE
     );
+    // A browser declares a `.json` file as `application/json`: accepted when
+    // the content is text and stored as text/plain; not for other content.
+    let json_file: &[u8] = br#"{"format":"family-assistant/summary"}"#;
+    let (status, file) = env
+        .upload(&adult, &plugin, ("s.json", "application/json", json_file))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{file}");
+    assert_eq!(file["type"], "text/plain");
+    assert_eq!(
+        env.upload(&adult, &plugin, ("a.json", "application/json", exe))
+            .await
+            .0,
+        StatusCode::UNSUPPORTED_MEDIA_TYPE
+    );
     assert_eq!(
         env.upload(
             &adult,

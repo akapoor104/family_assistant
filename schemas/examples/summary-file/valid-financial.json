@@ -1,0 +1,42 @@
+{
+  "format": "family-assistant/summary",
+  "kind": "financial",
+  "version": 1,
+  "as_of": "2026-12-01",
+  "scope": "household",
+  "owner": "h_home1",
+  "source": "interview",
+  "members": ["m_parent1", "m_parent2"],
+  "data": {
+    "household": { "filing_status": "married_joint", "state": "CA", "dependents": 1 },
+    "people": [
+      { "member": "m_parent1", "birth_year": 1971, "target_retirement_age": 65, "employment": "employed",
+        "expected_social_security_monthly": 3200, "claim_age": 67 },
+      { "member": "m_parent2", "birth_year": 1973, "employment": "self_employed" }
+    ],
+    "income": {
+      "gross_annual": 210000,
+      "by_type": { "wages": 200000, "interest_dividends": 6000, "other": 4000 }
+    },
+    "spending": { "annual_essential": 85000, "annual_discretionary": 30000, "expected_retirement_annual": 95000 },
+    "accounts": [
+      { "type": "traditional_401k", "owner": "m_parent1", "balance": 620000, "annual_contribution": 23000,
+        "employer_match_annual": 8000, "allocation": { "stocks": 70, "bonds": 25, "cash": 5 } },
+      { "type": "roth_ira", "owner": "m_parent2", "balance": 140000, "annual_contribution": 7000,
+        "allocation": { "stocks": 85, "bonds": 15, "cash": 0 } },
+      { "type": "cash", "owner": "h_home1", "balance": 30000 }
+    ],
+    "debts": [ { "type": "mortgage", "balance": 310000, "rate_percent": 3.4, "years_left": 17 } ],
+    "property": [ { "type": "primary_home", "estimated_value": 900000 } ],
+    "tax": {
+      "last_year": { "tax_year": 2025, "agi": 195000, "federal_tax": 28000, "state_tax": 9000, "deduction": "standard" },
+      "withholding_ytd": 24000,
+      "estimated_payments_ytd": 0
+    },
+    "goals": [
+      { "label": "Retire at 65", "target_year": 2036 },
+      { "label": "College fund", "target_year": 2034, "target_amount": 150000 }
+    ],
+    "assumptions": { "inflation_percent": 2.5, "return_stocks_percent": 6.5, "return_bonds_percent": 3.5 }
+  }
+}

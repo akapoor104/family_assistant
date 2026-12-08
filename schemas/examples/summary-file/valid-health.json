@@ -1,0 +1,22 @@
+{
+  "format": "family-assistant/summary",
+  "kind": "health",
+  "version": 1,
+  "as_of": "2026-12-01",
+  "scope": "member",
+  "owner": "m_grandparent1",
+  "source": "interview",
+  "members": ["m_grandparent1"],
+  "data": {
+    "member": "m_grandparent1",
+    "birth_year": 1944,
+    "activity": { "active_minutes_per_week": 90, "strength_sessions_per_week": 0, "mobility": "walks_unaided" },
+    "sleep": { "typical_hours": 6.5, "quality": "fair" },
+    "nutrition": { "self_rating": "good", "water_cups_per_day": 5 },
+    "measures": { "weight_trend": "stable", "blood_pressure_band": "elevated", "resting_heart_rate_band": "normal" },
+    "limitations": ["knee pain on stairs"],
+    "routine_care": { "last_physical": "2026-05", "last_dental": "2026-09", "last_eye": "2025-11" },
+    "goals": [ { "label": "Walk 20 minutes daily", "priority": 1 } ],
+    "preferences": { "checkin_time": "09:00", "tone": "gentle" }
+  }
+}
