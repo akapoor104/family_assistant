@@ -7,11 +7,13 @@
 	mode's tokens.
 -->
 <script lang="ts">
+	import { onDestroy, onMount } from 'svelte';
 	import { explain, postJson } from '#lib/api.ts';
 	import { sendIntake, type IntakeResult, type TaskOffer } from '#lib/intake.ts';
 	import { mode } from '#lib/mode.svelte.ts';
 	import { TOKENS } from '#lib/modes.ts';
 	import { createTask } from '#lib/tasks.ts';
+	import { MAX_SECONDS, canRecord, pickMimeType, transcribe, voiceAvailable, voiceProblem } from '#lib/voice.ts';
 	import View from '#lib/view/View.svelte';
 	import type { Component, Payload, ViewHandlers } from '#lib/view/types.ts';
 
@@ -25,6 +27,86 @@
 	let busy = $state(false);
 	let error = $state('');
 	let done = $state('');
+
+	// Voice: the recording is sent to the home server, and the transcript is put
+	// in the box for the member to read and send (nothing is sent by itself).
+	let voiceOn = $state(false);
+	let phase: 'idle' | 'recording' | 'working' = $state('idle');
+	let seconds = $state(0);
+	let recorder: MediaRecorder | null = null;
+	let stream: MediaStream | null = null;
+	let timer: ReturnType<typeof setInterval> | undefined;
+	let textInput: HTMLInputElement | undefined = $state();
+
+	onMount(async () => {
+		if (canRecord()) voiceOn = await voiceAvailable();
+	});
+	onDestroy(() => release());
+
+	function release() {
+		clearInterval(timer);
+		timer = undefined;
+		stream?.getTracks().forEach((t) => t.stop());
+		stream = null;
+		recorder = null;
+	}
+
+	async function startRecording() {
+		if (phase !== 'idle' || busy) return;
+		error = '';
+		done = '';
+		const type = pickMimeType();
+		if (!type) return;
+		try {
+			stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+		} catch {
+			error = 'The microphone could not be used. Please allow it for this site, or type instead.';
+			return;
+		}
+		const chunks: Blob[] = [];
+		const r = new MediaRecorder(stream, { mimeType: type });
+		recorder = r;
+		r.ondataavailable = (e: BlobEvent) => {
+			if (e.data && e.data.size > 0) chunks.push(e.data);
+		};
+		r.onstop = () => {
+			const kind = r.mimeType || type;
+			release();
+			void upload(new Blob(chunks, { type: kind }));
+		};
+		seconds = 0;
+		phase = 'recording';
+		r.start();
+		timer = setInterval(() => {
+			seconds += 1;
+			if (seconds >= MAX_SECONDS) stopRecording();
+		}, 1000);
+	}
+
+	function stopRecording() {
+		clearInterval(timer);
+		timer = undefined;
+		if (recorder && recorder.state !== 'inactive') recorder.stop();
+	}
+
+	async function upload(audio: Blob) {
+		phase = 'working';
+		try {
+			if (audio.size === 0) throw new Error('empty');
+			const { text: heard } = await transcribe(audio);
+			if (heard.trim()) {
+				text = heard.trim().slice(0, 500);
+				if (result) reset();
+				textInput?.focus();
+			} else {
+				error = 'I did not catch that. Please try again, or type it.';
+			}
+		} catch (e) {
+			error = voiceProblem(e, tokens.voice.failed);
+		} finally {
+			phase = 'idle';
+		}
+	}
 
 	function reset() {
 		result = null;
@@ -114,14 +196,29 @@
 				autocomplete="off"
 				maxlength="500"
 				placeholder={tokens.intake.placeholder}
+				bind:this={textInput}
 				bind:value={text}
 				oninput={() => {
 					done = '';
 					if (result) reset();
 				}}
 			/>
+			{#if voiceOn && tokens.voice.start}
+				{#if phase === 'recording'}
+					<button type="button" class="record" onclick={stopRecording}>{tokens.voice.stop}</button>
+				{:else}
+					<button type="button" class="mic" disabled={busy || phase === 'working'} onclick={startRecording}>
+						{tokens.voice.start}
+					</button>
+				{/if}
+			{/if}
 			<button type="submit" class="primary" disabled={busy || !text.trim()}>{tokens.intake.send}</button>
 		</form>
+		{#if phase === 'recording'}
+			<p class="status" role="status">{tokens.voice.recording} ({seconds} of {MAX_SECONDS} seconds)</p>
+		{:else if phase === 'working'}
+			<p class="status" role="status">{tokens.voice.working}</p>
+		{/if}
 
 		{#if error}<p class="problem" role="alert">{error}</p>{/if}
 		{#if done}<p class="done" role="status">{done}</p>{/if}
@@ -203,6 +300,14 @@
 		background: var(--fa-accent);
 		border-color: var(--fa-accent);
 		color: var(--fa-on-accent);
+	}
+	button.record {
+		background: var(--fa-urgent);
+		border-color: var(--fa-urgent);
+		color: var(--fa-on-accent);
+	}
+	.status {
+		margin: var(--fa-space) 0 0;
 	}
 	button:disabled {
 		opacity: 0.6;

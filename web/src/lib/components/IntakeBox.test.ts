@@ -108,4 +108,139 @@ describe('IntakeBox', () => {
 		render(IntakeBox);
 		await waitFor(() => expect(screen.queryByLabelText('Add something')).toBeNull());
 	});
+
+	describe('voice', () => {
+		class FakeRecorder {
+			static isTypeSupported = (t: string) => t === 'audio/webm;codecs=opus';
+			static last: FakeRecorder | null = null;
+			state = 'inactive';
+			mimeType: string;
+			ondataavailable: ((e: { data: Blob }) => void) | null = null;
+			onstop: (() => void) | null = null;
+			constructor(
+				public stream: unknown,
+				opts: { mimeType: string }
+			) {
+				this.mimeType = opts.mimeType;
+				FakeRecorder.last = this;
+			}
+			start() {
+				this.state = 'recording';
+			}
+			stop() {
+				this.state = 'inactive';
+				this.ondataavailable?.({ data: new Blob(['abc'], { type: this.mimeType }) });
+				this.onstop?.();
+			}
+		}
+		const track = { stop: vi.fn() };
+		function stubBrowser(getUserMedia = vi.fn(async () => ({ getTracks: () => [track] }))) {
+			vi.stubGlobal('MediaRecorder', FakeRecorder);
+			Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
+			return getUserMedia;
+		}
+		afterEach(() => {
+			Object.defineProperty(navigator, 'mediaDevices', { value: undefined, configurable: true });
+			track.stop.mockClear();
+		});
+
+		it('hides the button when voice is not available on the server', async () => {
+			stubBrowser();
+			fakeFetch({ 'GET /api/me': ME, 'GET /api/intake/voice': { body: { available: false } } });
+			render(IntakeBox);
+			await screen.findByLabelText('Add something');
+			await new Promise((r) => setTimeout(r, 10));
+			expect(screen.queryByRole('button', { name: 'Speak' })).toBeNull();
+		});
+
+		it('hides the button when the server has no voice route or the browser cannot record', async () => {
+			stubBrowser();
+			fakeFetch({ 'GET /api/me': ME });
+			const { unmount } = render(IntakeBox);
+			await new Promise((r) => setTimeout(r, 10));
+			expect(screen.queryByRole('button', { name: 'Speak' })).toBeNull();
+			unmount();
+			vi.unstubAllGlobals();
+			fakeFetch({ 'GET /api/me': ME, 'GET /api/intake/voice': { body: { available: true } } });
+			render(IntakeBox);
+			await new Promise((r) => setTimeout(r, 10));
+			expect(screen.queryByRole('button', { name: 'Speak' })).toBeNull();
+		});
+
+		it('records, uploads the clip and puts the transcript in the box without sending it', async () => {
+			const getUserMedia = stubBrowser();
+			const calls = fakeFetch({
+				'GET /api/me': ME,
+				'GET /api/intake/voice': { body: { available: true } },
+				'POST /api/intake/audio': { body: { text: 'rotate the tires in March' } }
+			});
+			render(IntakeBox);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Speak' }));
+			expect(getUserMedia).toHaveBeenCalledWith({ audio: true });
+			expect(await screen.findByRole('status')).toHaveTextContent(/Listening/);
+			await fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+			await waitFor(() =>
+				expect((screen.getByLabelText('Add something') as HTMLInputElement).value).toBe('rotate the tires in March')
+			);
+			const upload = calls.find((c) => c.path === '/api/intake/audio')!;
+			expect(upload.body).toEqual({ blob: true, type: 'audio/webm;codecs=opus', size: 3 });
+			expect(calls.find((c) => c.path === '/api/intake')).toBeUndefined();
+			expect(track.stop).toHaveBeenCalled();
+		});
+
+		it('says so when the speech server fails, and keeps the box usable', async () => {
+			stubBrowser();
+			fakeFetch({
+				'GET /api/me': ME,
+				'GET /api/intake/voice': { body: { available: true } },
+				'POST /api/intake/audio': { status: 503, body: { error: 'voice_unavailable' } }
+			});
+			render(IntakeBox);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Speak' }));
+			await fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+			expect(await screen.findByRole('alert')).toHaveTextContent('Voice is not working right now');
+			expect(screen.getByRole('button', { name: 'Speak' })).toBeEnabled();
+		});
+
+		it('says so when the microphone is refused', async () => {
+			stubBrowser(vi.fn(async () => Promise.reject(new Error('denied'))));
+			fakeFetch({ 'GET /api/me': ME, 'GET /api/intake/voice': { body: { available: true } } });
+			render(IntakeBox);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Speak' }));
+			expect(await screen.findByRole('alert')).toHaveTextContent('microphone');
+		});
+
+		it('stops by itself after 60 seconds', async () => {
+			stubBrowser();
+			fakeFetch({
+				'GET /api/me': ME,
+				'GET /api/intake/voice': { body: { available: true } },
+				'POST /api/intake/audio': { body: { text: 'hello' } }
+			});
+			render(IntakeBox);
+			const button = await screen.findByRole('button', { name: 'Speak' });
+			vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+			try {
+				await fireEvent.click(button);
+				await vi.waitFor(() => expect(FakeRecorder.last?.state).toBe('recording'));
+				await vi.advanceTimersByTimeAsync(60_000);
+				expect(FakeRecorder.last?.state).toBe('inactive');
+			} finally {
+				vi.useRealTimers();
+			}
+			await waitFor(() => expect((screen.getByLabelText('Add something') as HTMLInputElement).value).toBe('hello'));
+		});
+
+		it('uses the wording of Kid and Senior', async () => {
+			stubBrowser();
+			fakeFetch({ 'GET /api/me': ME, 'GET /api/intake/voice': { body: { available: true } } });
+			mode.set('kid');
+			const { unmount } = render(IntakeBox);
+			await screen.findByRole('button', { name: 'Talk' });
+			unmount();
+			mode.set('senior');
+			render(IntakeBox);
+			expect(await screen.findByRole('button', { name: 'Speak' })).toBeInTheDocument();
+		});
+	});
 });

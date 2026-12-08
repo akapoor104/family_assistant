@@ -136,14 +136,14 @@ async fn system(
         "drive_backup": drive_backup(store).await?,
         "disk": disk,
         "database": database,
-        // `speech` is filled in by WP-4.7. The local model is the gateway's
+        // `speech` is the speech server (WP-4.6). The local model is the gateway's
         // step 2 (WP-4.1); Jev and the cloud model are its steps 3 and 4 (an
         // addition, see DECISIONS). `ai_spend` is the budget (WP-4.3).
         "ai_spend": crate::budget_api::ai_spend(host.gateway()).await?,
         "local_model": gateway.as_ref().map_or(json!({ "state": "not_configured" }), |s| crate::decide::step_json(&s.local)),
         "jev": gateway.as_ref().map_or(json!({ "state": "not_configured" }), |s| crate::decide::step_json(&s.jev)),
         "cloud_model": gateway.as_ref().map_or(json!({ "state": "not_configured" }), |s| crate::decide::step_json(&s.cloud)),
-        "speech": { "state": "not_configured" },
+        "speech": crate::speech::status_json(&state).await,
     })))
 }
 
