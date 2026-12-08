@@ -296,7 +296,7 @@ pub fn project(
     let mut depleted_year = None;
 
     for y in first..=end_year {
-        let k = i32::try_from(y - as_of_year).unwrap_or(0);
+        let k = y - as_of_year;
         let infl = (1.0 + a.inflation / 100.0).powi(k);
         if y == household_retires {
             at_retirement = balance_at_retirement_start(&accts);
@@ -442,7 +442,7 @@ mod tests {
         //  2035: 48,512.8952 - 20,000                               =  28,512.8952
         //  2036: 31,364.18472 - 20,000                              =  11,364.18472
         //  2037: 12,500.603192 < 20,000: runs out, 9 years after 2028.
-        close(base.rows[9].balance, 11_364.18472);
+        close(base.rows[9].balance, 11364.18472);
         assert_eq!(base.depleted_year, Some(2037));
         assert_eq!(base.years_covered(), Some(9));
     }

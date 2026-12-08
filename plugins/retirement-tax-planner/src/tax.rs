@@ -111,12 +111,11 @@ impl Estimate {
     /// Tax as a share of gross income, in tenths of a percent.
     #[must_use]
     pub fn effective_tenths(&self) -> u64 {
-        if self.gross == 0 {
-            0
-        } else {
-            // cents / (dollars * 100) = fraction; times 1000 for tenths of a percent
-            (self.tax_cents * 10 + self.gross / 2) / self.gross
-        }
+        // cents / (dollars * 100) = fraction; times 1000 for tenths of a
+        // percent, rounded to nearest.
+        (self.tax_cents * 10 + self.gross / 2)
+            .checked_div(self.gross)
+            .unwrap_or(0)
     }
 }
 
