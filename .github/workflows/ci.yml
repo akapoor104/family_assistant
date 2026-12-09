@@ -56,3 +56,74 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Smoke test the image and Compose file
         run: SKIP_BUILD=1 deploy/smoke-test.sh
+      - name: Make a home-server (H1) backup for the Pi restore test
+        run: deploy/restore-test.sh export "$RUNNER_TEMP/h1"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: h1-backup # throwaway test keys only
+          path: ${{ runner.temp }}/h1
+          retention-days: 1
+
+  # Raspberry Pi (H2, M7): the ARM64 image is cross-built here the way the admin
+  # builds it on the home server, then tested on a real ARM64 machine below.
+  image-arm64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - name: Cross-build the fa-server image for linux/arm64
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/arm64
+          tags: family-assistant/fa-server:arm64
+          outputs: type=docker,dest=${{ runner.temp }}/fa-server-arm64.tar
+          cache-from: type=gha,scope=arm64
+          cache-to: type=gha,mode=max,scope=arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fa-server-arm64
+          path: ${{ runner.temp }}/fa-server-arm64.tar
+          retention-days: 1
+
+  pi:
+    needs: [image, image-arm64]
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: fa-server-arm64
+          path: ${{ runner.temp }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: h1-backup
+          path: ${{ runner.temp }}/h1
+      - run: docker load -i "$RUNNER_TEMP/fa-server-arm64.tar"
+      - name: Smoke test the arm64 image on arm64
+        run: SKIP_BUILD=1 IMAGE=family-assistant/fa-server:arm64 deploy/smoke-test.sh
+      - name: Restore the H1 backup with the arm64 image and serve it
+        run: >-
+          REQUIRE_OTHER_PLATFORM=1 IMAGE=family-assistant/fa-server:arm64
+          deploy/restore-test.sh import "$RUNNER_TEMP/h1"
+
+  check-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install rustup if the runner image has none
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+          fi
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      # Includes the plugin runtime tests, which compile and run wasm plugins.
+      - run: cargo test --workspace

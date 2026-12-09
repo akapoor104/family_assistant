@@ -1,0 +1,36 @@
+# The Framework Desktop as an AI server for a Family Assistant server elsewhere on
+# the home network (a Raspberry Pi, hosting phase H2). Runs only the language model
+# and the speech server from compose.ai.yaml, and publishes them on one LAN
+# address of this machine. It has no fa-server and no tunnel, and needs none of
+# their settings, so this machine cannot answer the family by mistake.
+#
+#   docker compose -f deploy/compose.ai-host.yaml --env-file deploy/.env.ai-host up -d
+#
+# deploy/.env.ai-host (ignored by git) holds FA_AI_LAN_ADDR (this machine's LAN address) and any of
+# the image, group-id and model settings from the "Local AI" part of
+# .env.example. The servers have no login of their own: allow only the Pi's
+# address to these ports (deploy/README.md section 12).
+
+name: family-assistant-ai
+
+services:
+  ollama:
+    extends: { file: compose.ai.yaml, service: ollama }
+    profiles: !reset []
+    ports:
+      - "${FA_AI_LAN_ADDR:?set FA_AI_LAN_ADDR to this machine's LAN address}:11434:11434"
+
+  speech:
+    extends: { file: compose.ai.yaml, service: speech }
+    profiles: !reset []
+    ports:
+      - "${FA_AI_LAN_ADDR:?set FA_AI_LAN_ADDR to this machine's LAN address}:8000:8000"
+
+networks:
+  ai: {}
+
+volumes:
+  ollama-models:
+    name: family-assistant_ollama-models
+  speech-models:
+    name: family-assistant_speech-models

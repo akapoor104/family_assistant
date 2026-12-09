@@ -37,6 +37,11 @@ echo "ok  compose.yaml validates"
 docker compose -f deploy/compose.yaml --env-file "$WORK/compose.env" --profile ai config -q \
     || fail "compose.yaml does not validate with the ai profile"
 echo "ok  compose.yaml validates with the ai profile (no images pulled)"
+# The AI-only file for a home server that serves a Pi (README section 12): it
+# must not need the server's or the tunnel's settings.
+FA_AI_LAN_ADDR=127.0.0.1 docker compose -f deploy/compose.ai-host.yaml --env-file /dev/null config -q \
+    || fail "compose.ai-host.yaml does not validate"
+echo "ok  compose.ai-host.yaml validates on its own"
 
 if [[ -z ${SKIP_BUILD:-} ]]; then
     docker build -f deploy/Dockerfile -t "$IMAGE" .

@@ -1,6 +1,6 @@
-# Deploying Family Assistant (hosting phase H1)
+# Deploying Family Assistant (hosting phases H1 and H2)
 
-One Ubuntu machine runs two containers with Docker Compose:
+This covers the home server (H1, the Framework Desktop) and the optional Raspberry Pi (H2, section 12). One machine runs two containers with Docker Compose:
 
 | Service | What it does |
 |---|---|
@@ -15,12 +15,15 @@ Two optional containers, a local language model and a speech server, are describ
 |---|---|
 | `Dockerfile` | Builds the `fa-server` image (web app, then server and `fa-cli`, then a slim runtime). Build context is the repository root |
 | `Dockerfile.dockerignore` | Keeps the build context to `Cargo.*`, `crates/` and `web/` |
-| `compose.yaml` | The two services, plus the optional `ai` profile (section 11) |
+| `compose.yaml` | The two services; includes `compose.ai.yaml` |
+| `compose.ai.yaml` | The optional local AI servers, profile `ai` (section 11) |
+| `compose.ai-host.yaml` | The AI servers alone, published on the LAN, for a Pi that uses this machine's models (section 12) |
 | `.env.example` | All settings and secrets, in one file. Copy to `.env` |
 | `fa-cli.sh` | Runs `fa-cli` (setup, backup, restore) from the image with the settings in `.env`. Run with `sudo` |
 | `upgrade.sh` | Upgrade with a backup first, a bounded health check, and rollback (section 8). Run with `sudo` |
 | `ai-setup.sh` | Local AI helper: `pull` models, `check` health, `gpu` check (section 11) |
-| `smoke-test.sh` | Builds the image, starts it with a throwaway key, checks it answers and takes a backup. CI runs it on every pull request |
+| `smoke-test.sh` | Builds the image, starts it with a throwaway key, checks it answers and takes a backup. CI runs it on every pull request, for amd64 and arm64 |
+| `restore-test.sh` | A backup made by one image is restored and served by another (CI: home-server amd64 to Pi arm64; section 12) |
 
 ## 1. Before you start
 
@@ -253,7 +256,7 @@ It should end with `database opened with the master key: N members, M encrypted 
 
 Optional. Without it the assistant works with rules and, if configured, outside services; the voice button is hidden. Nothing here has been run on the Framework Desktop: GPU use, image tags and speeds are unverified, and the steps below say how to check.
 
-What the profile adds (both are reachable only by `fa-server`: no published ports, a private `ai` network the tunnel is not on, models in the named volumes `ollama-models` and `speech-models`):
+The services are in `compose.ai.yaml`, which `compose.yaml` includes. What the profile adds (both are reachable only by `fa-server`: no published ports, a private `ai` network the tunnel is not on, models in the named volumes `ollama-models` and `speech-models`):
 
 | Service | Software | Notes |
 |---|---|---|
@@ -304,6 +307,105 @@ Only through `FA_LOCAL_MODEL_URL`, `FA_LOCAL_MODEL`, `FA_SPEECH_URL` and `FA_SPE
 - The browser's own speech recognition (which sends audio to its vendor) is never used.
 - The AI containers have no published ports and the tunnel cannot reach them. They do have outbound internet, for model downloads.
 
+## 12. Raspberry Pi (hosting phase H2, optional)
+
+The same image, built for ARM64, with the same Compose file, settings, backups and restore. Everything works except step 2 of the decision ladder (the local language model) and voice: they are either off, or served by the Framework Desktop over the home network.
+
+What has been tested: CI cross-builds the ARM64 image as described below and runs it on an ARM64 machine (GitHub's arm64 runner): the smoke test, a restore of a backup made by the amd64 image followed by the arm64 server serving it, and the whole Rust test suite, including the plugin runtime running real WebAssembly plugins. It has **not** been run on a physical Raspberry Pi; the steps marked *check* below are unverified.
+
+### What you need
+
+- A Raspberry Pi 4 or 5 with 4 GB of memory or more (8 GB if you build the image on the Pi).
+- A **64-bit** OS: Raspberry Pi OS Lite (64-bit) or Ubuntu Server for Raspberry Pi. `uname -m` must print `aarch64`; a 32-bit OS (`armv7l`) cannot run the image.
+- An SSD (USB 3, or NVMe on a Pi 5) for `FA_HOME`, not the SD card: the database writes all the time and SD cards wear out. Backups on another disk, as in section 9.
+- Docker Engine with the Compose plugin, from Docker's own apt repository for Debian or Ubuntu (it has arm64 packages); `docker compose version` should print v2 or later.
+- A correct clock: a Pi 4 has no battery clock and sets its time from the network at boot. Google sign-in fails until it has; `timedatectl` should say `System clock synchronized: yes`.
+- *Check* on a Pi 5: `getconf PAGESIZE`. Raspberry Pi OS may boot a Pi 5 kernel with 16 KB memory pages; the server has not been tried on one. If it fails at start, add `kernel=kernel8.img` (4 KB pages) to `/boot/firmware/config.txt` and reboot.
+
+### Get the image onto the Pi
+
+**Either cross-build it on the home server** (recommended: the Rust build runs at the desktop's speed; only a two-package install runs under emulation). Once, on the Framework Desktop:
+
+```sh
+sudo apt install qemu-user-static        # registers ARM64 emulation for containers (check: docker buildx ls lists linux/arm64)
+docker buildx create --name fa-cross --driver docker-container
+```
+
+Then, for each version, from the repository root (pick the tag: `local` for the first install, a new one for an upgrade):
+
+```sh
+docker buildx build --builder fa-cross --platform linux/arm64 -f deploy/Dockerfile \
+    -t family-assistant/fa-server:local --output type=docker,dest=fa-server-arm64.tar .
+scp fa-server-arm64.tar <pi>:
+```
+
+and on the Pi: `docker load -i fa-server-arm64.tar`, then `docker image inspect -f '{{.Architecture}}' family-assistant/fa-server:local` prints `arm64`. The file goes straight to the Pi, so the home server's own images are untouched. With an image present, `docker compose ... up -d` (without `--build`) uses it.
+
+**Or build it on the Pi** with the same commands as on the home server. It is slow (unmeasured; expect an hour or more) and the Rust build needs memory: with 4 GB set `FA_BUILD_JOBS=2` in `deploy/.env` (Compose passes it to the build) or add `--build-arg BUILD_JOBS=2` to `docker build`, and add swap if the build is killed.
+
+**Upgrades** work as in section 8. `sudo deploy/upgrade.sh <tag>` uses an image already loaded under that tag instead of building, so: cross-build with `-t family-assistant/fa-server:<tag>`, `docker load` it on the Pi, then run `upgrade.sh <tag>`. Rollback is unchanged.
+
+### Move from the home server to the Pi
+
+This is section 10, "A new host", with these points. Members cannot use the app between steps 1 and 4.
+
+1. **On the home server:** run the restore drill (section 10) if you have not recently. Then stop the stack and take the last backup, so nothing entered afterwards is left behind:
+
+   ```sh
+   docker compose -f deploy/compose.yaml down
+   sudo deploy/fa-cli.sh backup
+   ```
+
+   Copy that backup file into the Pi's `FA_BACKUP_DIR`.
+2. **Make sure the home server cannot answer the family again:** remove the nightly backup line from root's crontab (it would keep uploading backups of the old data to Drive, where they count against the same retention), and delete `TUNNEL_TOKEN` from its `deploy/.env` (Compose then refuses to start `compose.yaml` there). Two servers on one tunnel would each get some of the family's requests, and the data would split.
+3. **On the Pi:** get the image (above), then section 10, "A new host", steps 2 to 5 (`key restore` from the sheet, then `restore --from`). The restored `deploy/.env` is the home server's: keep `TUNNEL_TOKEN` (the same tunnel moves with it; nothing changes in Cloudflare), check `FA_HOME`, `FA_UID`, `FA_GID` and `FA_BACKUP_DIR` for the Pi, and set the local model and speech settings as in the next part.
+4. `docker compose -f deploy/compose.yaml up -d`, check health (section 6) and sign in from a phone.
+5. Put the nightly backup in the Pi's root crontab (section 9) and run the restore drill once on the Pi.
+
+Moving back is the same in the other direction, with the image built natively on the home server.
+
+### Local model and voice
+
+**Off.** In the Pi's `deploy/.env` leave `FA_LOCAL_MODEL_URL`, `FA_LOCAL_MODEL`, `FA_SPEECH_URL` and `FA_SPEECH_MODEL` empty. A `.env` restored from the home server has `http://ollama:11434/v1` and `http://speech:8000/v1`, which mean nothing on the Pi: clear them. The ladder then skips step 2, the voice button is hidden, and plugins carry on as they do whenever `decide` answers `unavailable`. Sensitive data still never goes to a hosted step. Do not start the `ai` profile on the Pi: its Ollama image is the AMD ROCm build and needs the desktop's GPU devices.
+
+**Served by the Framework Desktop.** The desktop keeps running the language model and the speech server, and nothing else. Text sent to step 2, which may be sensitive, and voice clips then cross the home network unencrypted, between two machines in the house. Use this only on a home network you control (wired, or Wi-Fi with WPA2 or WPA3, and guests on a separate guest network).
+
+On the Framework Desktop:
+
+1. Give it a fixed LAN address (a DHCP reservation in the router).
+2. Write `deploy/.env.ai-host` (mode 600; ignored by git) with `FA_AI_LAN_ADDR=<the desktop's LAN address>` and the settings it used for the `ai` profile before (`FA_OLLAMA_IMAGE`, `FA_SPEECH_IMAGE`, `FA_VIDEO_GID`, `FA_RENDER_GID`, `OLLAMA_VULKAN`, `HSA_OVERRIDE_GFX_VERSION`, as applicable).
+3. Start the two servers. They use the same model volumes as before, so nothing is downloaded again:
+
+   ```sh
+   docker compose -f deploy/compose.ai-host.yaml --env-file deploy/.env.ai-host up -d
+   docker compose -f deploy/compose.ai-host.yaml --env-file deploy/.env.ai-host ps      # both healthy
+   ```
+
+   A new model: `docker compose -f deploy/compose.ai-host.yaml --env-file deploy/.env.ai-host exec ollama ollama pull <model>`.
+4. **Let only the Pi in.** Neither server has a login: anything that reaches ports 11434 and 8000 can use them. Ports published by Docker are not filtered by `ufw`; filter them in Docker's `DOCKER-USER` chain instead (*check* the rules from another device on the LAN: `curl http://<desktop>:11434/v1/models` must time out there and answer from the Pi):
+
+   ```sh
+   sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 11434 --ctdir ORIGINAL ! -s <pi address> -j DROP
+   sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL ! -s <pi address> -j DROP
+   ```
+
+   These rules are lost at reboot; keep them with your distribution's usual way (for example the `iptables-persistent` package). If Ollama runs on the host instead (section 11, fallback), set its `OLLAMA_HOST=<desktop LAN address>:11434` and use `sudo ufw allow from <pi address> to any port 11434 proto tcp` with `ufw` otherwise denying incoming.
+
+On the Pi, in `deploy/.env`: `FA_LOCAL_MODEL_URL=http://<desktop LAN address>:11434/v1`, `FA_LOCAL_MODEL=<model>`, `FA_SPEECH_URL=http://<desktop LAN address>:8000/v1` and `FA_SPEECH_MODEL=<model>`; then `docker compose -f deploy/compose.yaml up -d`. The System screen shows both servers' status. When the desktop is off, the gateway reports `unavailable` and plugins carry on without it.
+
+### Test a move without a Pi
+
+`deploy/restore-test.sh` does what CI does: a backup made by one image, restored and served by another. On the home server, with QEMU set up as above, cross-build as above but with `-t family-assistant/fa-server:arm64` (a tag of its own, so the desktop's running image is not replaced), then:
+
+```sh
+docker load -i fa-server-arm64.tar
+IMAGE=family-assistant/fa-server:local deploy/restore-test.sh export /tmp/h1
+IMAGE=family-assistant/fa-server:arm64 deploy/restore-test.sh import /tmp/h1
+rm -rf /tmp/h1
+```
+
+It uses throwaway keys and folders and never touches the real data.
+
 ## Troubleshooting
 
 | Symptom | Likely cause |
@@ -324,3 +426,8 @@ Only through `FA_LOCAL_MODEL_URL`, `FA_LOCAL_MODEL`, `FA_SPEECH_URL` and `FA_SPE
 | `--profile ai`: `no such file or directory` for `/dev/kfd` | The host has no ROCm kernel device; use the host install or remove the `devices:` lines and run CPU only |
 | `ollama` is unhealthy | `docker compose -f deploy/compose.yaml --profile ai logs ollama`; check the image tag and the device and group settings (section 11) |
 | `ollama ps` says `100% CPU` | The GPU is not used; see "Check the GPU" |
+| `exec format error` when a container starts | The image is for another architecture: `docker image inspect -f '{{.Architecture}}' family-assistant/fa-server:<tag>`. On a Pi it must say `arm64` (section 12) |
+| Cross-build fails in the runtime stage with `exec format error` | ARM64 emulation is not registered on the build machine: install `qemu-user-static` (section 12) |
+| Building on the Pi stops with `signal: 9` or `Killed` | Out of memory: `FA_BUILD_JOBS=2` in `.env`, add swap, or cross-build on the home server |
+| Pi: Google sign-in fails just after boot | The clock is not set yet; wait for `timedatectl` to say synchronized |
+| Pi: model or voice down, `connection refused` or timeout to the desktop | The desktop is off, `compose.ai-host.yaml` is not running, or the `DOCKER-USER` rules do not let the Pi's address in (section 12) |

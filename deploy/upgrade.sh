@@ -3,7 +3,8 @@
 # not come up healthy (deploy/README.md section 8). Run it with sudo, from a
 # checkout that already holds the new version.
 #
-#   sudo deploy/upgrade.sh [NEWTAG]   # back up, build NEWTAG (default: today's date and time), start, check health
+#   sudo deploy/upgrade.sh [NEWTAG]   # back up, build NEWTAG (default: today's date and time), start, check health;
+#                                     # an image already tagged NEWTAG (loaded from a file) is used without building
 #   sudo deploy/upgrade.sh rollback   # previous image + restore of the backup taken by the last upgrade
 #   sudo deploy/upgrade.sh status     # what the last upgrade recorded
 #
@@ -101,7 +102,7 @@ case ${1:-} in
         exit 0
         ;;
     -h | --help)
-        sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
 esac
@@ -130,9 +131,16 @@ umask 077
     printf 'started=%q\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } >"$state"
 
-# 3. Build and start the new version. Migrations run at start.
+# 3. Build and start the new version. Migrations run at start. An image already
+# present under the new tag (on a Raspberry Pi, one cross-built on the home server
+# and loaded with `docker load`; README section 12) is used as it is.
 set_tag "$new_tag"
-"${compose[@]}" up -d --build
+if docker image inspect "$image_repo:$new_tag" >/dev/null 2>&1; then
+    echo "using the image already present as $image_repo:$new_tag (not building)"
+    "${compose[@]}" up -d
+else
+    "${compose[@]}" up -d --build
+fi
 
 # 4. Health, with a limit.
 if wait_healthy; then

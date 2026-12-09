@@ -11,11 +11,18 @@
 
 name: family-assistant
 
+# The optional local AI servers (profile "ai") are defined in compose.ai.yaml.
+include:
+  - compose.ai.yaml
+
 services:
   fa-server:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      args:
+        # Parallel compile jobs; 2 when building on a Raspberry Pi (README section 12).
+        BUILD_JOBS: ${FA_BUILD_JOBS:-}
     image: family-assistant/fa-server:${FA_IMAGE_TAG:-local}
     restart: unless-stopped
     # Must own the data folder and the master key file on the host.
@@ -92,77 +99,6 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-
-  # --- Local AI (profile "ai"; opt in) ------------------------------------------
-  # No `ports:` on either service: only containers on the `ai` network (fa-server)
-  # can reach them. UNVERIFIED on the real hardware: GPU use from containers on the
-  # Framework Desktop (AMD Ryzen AI Max+ 395); see deploy/README.md for the check
-  # and the host fallback.
-
-  ollama:
-    profiles: ["ai"]
-    # Ollama's ROCm build. The tag is the admin's choice: pin a version tag ending in
-    # "-rocm" from https://hub.docker.com/r/ollama/ollama/tags (check before use;
-    # the default here was not confirmed to exist).
-    image: ${FA_OLLAMA_IMAGE:-ollama/ollama:0.13.0-rocm}
-    restart: unless-stopped
-    networks: [ai]
-    devices:
-      - /dev/kfd
-      - /dev/dri
-    # Numeric group ids of `video` and `render` on the HOST (getent group render);
-    # names may not exist inside the image.
-    group_add:
-      - "${FA_VIDEO_GID:-44}"
-      - "${FA_RENDER_GID:-991}"
-    environment:
-      OLLAMA_HOST: 0.0.0.0:11434
-      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
-      # Experimental Vulkan path (try if ROCm does not list the iGPU); check before use.
-      OLLAMA_VULKAN: ${OLLAMA_VULKAN:-0}
-      # Set only if ROCm rejects the iGPU, for example 11.5.1 (check before use).
-      HSA_OVERRIDE_GFX_VERSION: ${HSA_OVERRIDE_GFX_VERSION:-}
-    volumes:
-      - ollama-models:/root/.ollama
-    healthcheck:
-      # The image has no curl; `ollama list` calls the server's API.
-      test: ["CMD", "ollama", "list"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 20s
-    security_opt: [no-new-privileges:true]
-
-  speech:
-    profiles: ["ai"]
-    # speaches: faster-whisper behind an OpenAI-compatible API
-    # (POST /v1/audio/transcriptions). CPU image: no GPU needed for short clips with
-    # a small Whisper model. The tag is the admin's choice (check before use:
-    # https://github.com/speaches-ai/speaches/pkgs/container/speaches).
-    image: ${FA_SPEECH_IMAGE:-ghcr.io/speaches-ai/speaches:0.8.3-cpu}
-    restart: unless-stopped
-    networks: [ai]
-    volumes:
-      # Downloaded Whisper models (Hugging Face cache; path per the speaches docs).
-      - speech-models:/home/ubuntu/.cache/huggingface/hub
-    healthcheck:
-      # GET /health is documented by speaches; python is used because curl may be absent.
-      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-
-networks:
-  # Shared by fa-server and the AI servers only. Not `internal`, because Ollama and
-  # speaches download models; nothing is published to the host.
-  ai: {}
-
-volumes:
-  ollama-models: {}
-  speech-models: {}
 
 secrets:
   master_key:
