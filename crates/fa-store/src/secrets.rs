@@ -32,7 +32,7 @@ fn check_name(name: &str) -> Result<(), StoreError> {
 }
 
 /// The associated data binds each ciphertext to its row.
-fn aad(name: &str) -> Vec<u8> {
+pub(crate) fn aad(name: &str) -> Vec<u8> {
     [b"fa-store/secrets/".as_slice(), name.as_bytes()].concat()
 }
 

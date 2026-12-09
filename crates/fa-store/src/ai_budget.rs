@@ -90,7 +90,7 @@ fn uint(v: i64) -> u64 {
     u64::try_from(v).unwrap_or(0)
 }
 
-fn aad(key: &str) -> Vec<u8> {
+pub(crate) fn aad(key: &str) -> Vec<u8> {
     format!("ai_cache:{key}").into_bytes()
 }
 

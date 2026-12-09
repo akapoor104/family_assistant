@@ -27,6 +27,7 @@ mod filter;
 mod gateway;
 mod google;
 mod health;
+pub mod housekeeping;
 mod households;
 mod hub;
 mod members;
@@ -35,6 +36,7 @@ mod pins;
 mod plugins;
 mod records;
 mod relations;
+pub mod rotate;
 mod secrets;
 mod sessions;
 mod snapshot;
@@ -112,6 +114,12 @@ impl Store {
     /// Opens (creating if needed) the database file at `path` and runs
     /// pending migrations.
     pub async fn open(path: &Path, master_key: &MasterKey) -> Result<Self, StoreError> {
+        // A key rotation that was interrupted must be finished first.
+        if rotate::marker_exists(path) {
+            return Err(StoreError::Conflict(
+                "a master key rotation was interrupted: run `fa-cli key rotate` again",
+            ));
+        }
         let options = SqliteConnectOptions::new()
             .filename(path)
             .create_if_missing(true)

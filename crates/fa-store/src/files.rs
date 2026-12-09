@@ -229,8 +229,12 @@ fn io_error(_: std::io::Error) -> StoreError {
 }
 
 fn aad(f: &StoredFile) -> Vec<u8> {
+    aad_parts(f.id.as_str(), f.plugin.as_str(), f.subject.as_str())
+}
+
+pub(crate) fn aad_parts(id: &str, plugin: &str, subject: &str) -> Vec<u8> {
     let mut aad = b"file\0".to_vec();
-    for part in [f.id.as_str(), f.plugin.as_str(), f.subject.as_str()] {
+    for part in [id, plugin, subject] {
         aad.extend_from_slice(part.as_bytes());
         aad.push(0);
     }
