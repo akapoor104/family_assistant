@@ -28,6 +28,7 @@ mod gateway;
 mod google;
 mod health;
 mod households;
+mod hub;
 mod members;
 mod notify;
 mod pins;
@@ -67,6 +68,7 @@ pub use gateway::{DecideJob, JobKind, JobResult, JobSource, JobState, Jobs, NewJ
 pub use google::{GoogleGrant, GoogleGrants, GoogleScope, GrantStatus, SyncItem, SyncState};
 pub use health::{Health, Suspension};
 pub use households::{Household, Households};
+pub use hub::{HubDisplay, HubToken, Hubs, NewHubDisplay};
 pub use members::{Member, Members, NewMember};
 pub use notify::{
     DeliveryRow, DeliverySlot, DeliveryState as NotifyDeliveryState, NewNotification,
@@ -277,6 +279,12 @@ impl Store {
         Devices::new(&self.pool)
     }
 
+    /// Hub displays.
+    #[must_use]
+    pub fn hubs(&self) -> Hubs<'_> {
+        Hubs::new(&self.pool)
+    }
+
     /// PIN lockout state and the "PIN allowed" flag.
     #[must_use]
     pub fn pins(&self) -> Pins<'_> {
@@ -368,6 +376,7 @@ mod tests {
                 "google_sync_state",
                 "guardianships",
                 "household_members",
+                "hub_displays",
                 "households",
                 "members",
                 "notification_deliveries",
