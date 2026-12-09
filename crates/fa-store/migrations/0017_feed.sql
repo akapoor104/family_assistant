@@ -6,7 +6,7 @@
 -- worded generically when shown, so a `sensitive` row holds no content
 -- (CLAUDE.md rule 6). Notes are `personal`.
 CREATE TABLE feed_items (
-    seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+    seq          INTEGER PRIMARY KEY,
     id           TEXT NOT NULL UNIQUE CHECK (id LIKE 'fd\_%' ESCAPE '\'),
     kind         TEXT NOT NULL CHECK (kind IN ('milestone', 'note', 'ask_to_see')),
     from_member  TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
