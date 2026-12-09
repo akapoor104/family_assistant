@@ -1045,12 +1045,6 @@ mod tests {
             )
             .await
             .unwrap();
-        let mut bytes = Vec::new();
-        store
-            .export_member(&mid("m_ann"), None, at(), &mut bytes)
-            .await
-            .unwrap();
-        let files = unpack(&bytes);
         let fb = FeedbackRow {
             id: "fb_9".into(),
             plugin: plugin(),
