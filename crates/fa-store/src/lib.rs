@@ -22,6 +22,7 @@ mod devices;
 mod drive_backup;
 mod enablement;
 mod error;
+mod feed;
 mod files;
 mod filter;
 mod gateway;
@@ -61,6 +62,10 @@ pub use devices::{Device, DeviceKind, DeviceToken, Devices, NewDevice};
 pub use drive_backup::{DriveBackup, DriveBackupState, DriveFailure};
 pub use enablement::{Enablement, Erased};
 pub use error::StoreError;
+pub use feed::{
+    AskState, Feed, FeedKind, FeedRow, MAX_PAGE as MAX_FEED_PAGE, MAX_TEXT as MAX_FEED_TEXT,
+    MilestoneEvent, NewFeedItem,
+};
 pub use files::{
     Files, MAX_FILE_BYTES, MAX_NAME_CHARS, NewFile, PENDING_HOURS, StoredFile, clean_name, sniff,
 };
@@ -220,6 +225,12 @@ impl Store {
         DriveBackup::new(&self.pool)
     }
 
+    /// The family feed's items, cheers and discovery choices.
+    #[must_use]
+    pub fn feed(&self) -> Feed<'_> {
+        Feed::new(&self.pool)
+    }
+
     /// Plugin records.
     #[must_use]
     pub fn records(&self) -> Records<'_> {
@@ -377,6 +388,10 @@ mod tests {
                 "drive_backup_state",
                 "event_deliveries",
                 "events",
+                "feed_discoverable",
+                "feed_items",
+                "feed_reactions",
+                "feed_seen_events",
                 "file_links",
                 "files",
                 "google_grants",
