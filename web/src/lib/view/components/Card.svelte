@@ -1,10 +1,11 @@
 <script lang="ts">
 	import Node from '../Node.svelte';
-	import { STATUS_LABEL, viewContext, words } from '../context.ts';
+	import { STATUS_LABEL, nextHeading, viewContext, words } from '../context.ts';
 	import type { Component } from '../types.ts';
 
 	let { component: c }: { component: Component } = $props();
 	const ctx = viewContext();
+	const level = nextHeading();
 	const children = $derived((c.children as Component[] | undefined) ?? []);
 	const status = $derived(typeof c.status === 'string' ? c.status : 'none');
 </script>
@@ -12,7 +13,7 @@
 <div class="card fa-status-{status}" data-component="card" data-status={status}>
 	{#if c.title || STATUS_LABEL[status]}
 		<div class="head">
-			{#if c.title}<h3>{words(c, String(c.title), ctx)}</h3>{/if}
+			{#if c.title}<svelte:element this={`h${level}`} class="title">{words(c, String(c.title), ctx)}</svelte:element>{/if}
 			{#if STATUS_LABEL[status]}<span class="fa-badge">{STATUS_LABEL[status]}</span>{/if}
 		</div>
 	{/if}
@@ -39,7 +40,7 @@
 		gap: var(--fa-space);
 		margin-bottom: var(--fa-space);
 	}
-	h3 {
+	.title {
 		margin: 0;
 		font-size: 1.1em;
 	}

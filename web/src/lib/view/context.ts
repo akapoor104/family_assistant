@@ -75,3 +75,23 @@ export function formatDate(value: string): string {
 		? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 		: d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
+
+const HEADING = Symbol('fa-heading');
+
+/**
+ * Heading level for a component's own title: one deeper than the nearest
+ * enclosing titled component, so levels never skip (Page h1, Section h2, ...).
+ * Children of the caller get the next level in turn. Call once, while the
+ * component initialises.
+ */
+export function nextHeading(): number {
+	const parent = getContext<number | undefined>(HEADING) ?? 1;
+	const level = Math.min(parent + 1, 6);
+	setContext(HEADING, level);
+	return level;
+}
+
+/** The page title is level 1; everything below it starts at 2. */
+export function pageHeading(): void {
+	setContext(HEADING, 1);
+}

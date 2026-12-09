@@ -6,13 +6,14 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { ActionState } from '../action.svelte.ts';
-	import { fieldShown, viewContext } from '../context.ts';
+	import { fieldShown, nextHeading, viewContext } from '../context.ts';
 	import { collect, initialValues, missing } from '../fields.ts';
 	import type { Component, Field as FieldSpec, Payload } from '../types.ts';
 	import Field from './Field.svelte';
 
 	let { component: c }: { component: Component } = $props();
 	const ctx = viewContext();
+	const level = nextHeading();
 	const act = new ActionState();
 	const fields = $derived(((c.fields as FieldSpec[] | undefined) ?? []).filter((f) => fieldShown(f, ctx)));
 	// Seeded once from the fields as first rendered; a new screen re-creates the form.
@@ -34,7 +35,7 @@
 
 {#if !ctx.tokens.readOnly}
 	<form data-component="form" onsubmit={submit} novalidate>
-		{#if c.title}<h3>{c.title}</h3>{/if}
+		{#if c.title}<svelte:element this={`h${level}`} class="title">{c.title}</svelte:element>{/if}
 		{#each fields as f (f.name)}
 			<Field field={f} bind:value={values[f.name]} disabled={act.busy} />
 		{/each}
@@ -58,7 +59,7 @@
 		border-radius: var(--fa-radius);
 		padding: calc(var(--fa-space) * 2);
 	}
-	h3 {
+	.title {
 		margin: 0;
 		font-size: 1.1em;
 	}
