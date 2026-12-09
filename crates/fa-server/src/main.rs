@@ -13,6 +13,9 @@ use tracing_subscriber::EnvFilter;
 /// Expired sessions, unused attachments and old audit entries are swept this often.
 const SWEEP_EVERY: Duration = Duration::from_secs(3600);
 
+/// Old finished work is pruned this often (`fa-cli prune` does it by hand).
+const PRUNE_EVERY: Duration = Duration::from_secs(24 * 3600);
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
@@ -54,8 +57,19 @@ async fn main() -> anyhow::Result<()> {
         let clock = clock.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(SWEEP_EVERY);
+            let mut last_prune: Option<std::time::Instant> = None;
             loop {
                 tick.tick().await;
+                // Finished events, jobs and the like older than 90 days: once
+                // a day, and once at start-up (WP-6.8).
+                if last_prune.is_none_or(|t| t.elapsed() >= PRUNE_EVERY) {
+                    last_prune = Some(std::time::Instant::now());
+                    match fa_store::housekeeping::prune_all(&store, clock(), false).await {
+                        Ok(r) if r.total() > 0 => tracing::info!(?r, "old finished work removed"),
+                        Ok(_) => {}
+                        Err(e) => tracing::error!(error = %e, "daily pruning failed"),
+                    }
+                }
                 match store.sessions().delete_expired(clock()).await {
                     Ok(n) if n > 0 => tracing::info!(count = n, "expired sessions removed"),
                     Ok(_) => {}

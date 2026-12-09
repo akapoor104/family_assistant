@@ -151,8 +151,8 @@ async fn a_wrong_old_key_changes_nothing() {
     let wrong = MasterKey::from_bytes([9; 32]);
     let new = MasterKey::from_bytes(NEW);
     assert!(rotate::rotate(&db, &wrong, &new).await.is_err());
-    // The old key still works for everything; only the marker is left.
-    rotate::clear_marker(&db).unwrap();
+    // Nothing changed, and the server is not kept out.
+    assert!(!rotate::marker_exists(&db));
     read_all(&db, OLD, &file_id).await.unwrap();
 }
 

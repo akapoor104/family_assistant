@@ -39,4 +39,5 @@ zeroize = "1.9.2"
 [dev-dependencies]
 axum = "0.8.9"
 fa-server = { version = "0.1.0", path = "../fa-server" }
+sqlx = { version = "0.9.1", default-features = false, features = ["sqlite", "runtime-tokio"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "net"] }

@@ -18,6 +18,7 @@ Two optional containers, a local language model and a speech server, are describ
 | `compose.yaml` | The two services, plus the optional `ai` profile (section 11) |
 | `.env.example` | All settings and secrets, in one file. Copy to `.env` |
 | `fa-cli.sh` | Runs `fa-cli` (setup, backup, restore) from the image with the settings in `.env`. Run with `sudo` |
+| `upgrade.sh` | Upgrade with a backup first, a bounded health check, and rollback (section 8). Run with `sudo` |
 | `ai-setup.sh` | Local AI helper: `pull` models, `check` health, `gpu` check (section 11) |
 | `smoke-test.sh` | Builds the image, starts it with a throwaway key, checks it answers and takes a backup. CI runs it on every pull request |
 
@@ -53,6 +54,34 @@ Print the sheet (or copy it out by hand), check it is legible, and store it offl
 `setup` ends with a line `FA_BACKUP_RECIPIENT=age1pq1...`: put it in `.env` in section 5. It can lock backups but not open them. If it is lost, `sudo deploy/fa-cli.sh key recipient` prints it again from the backup secret key on the sheet.
 
 `setup` refuses to run when the key file exists: replacing the master key would make the existing data unreadable.
+
+### Rotating the master key
+
+Do this when the key may have been seen by someone it should not (a lost sheet, a copied key file, an admin who leaves). It is not routine.
+
+```sh
+docker compose -f deploy/compose.yaml down          # the server must be stopped
+sudo deploy/fa-cli.sh key rotate
+docker compose -f deploy/compose.yaml up -d
+```
+
+`key rotate`:
+
+1. refuses to run while the server (or anything else) has the database open, and refuses if it cannot take a backup (it needs `FA_BACKUP_RECIPIENT` and `FA_BACKUP_DIR` from `.env`, which `fa-cli.sh` passes);
+2. takes a backup, then checks that the current key opens every encrypted value;
+3. writes the new key beside the old as `master.key.new` (mode 600), before touching any data;
+4. re-encrypts everything sealed under the master key: sensitive record bodies (and the copies kept for plugin rollback), secrets (Google tokens, API keys), attachments on disk, sensitive task titles, inbox items, push subscriptions and cached AI answers. The database part is one SQLite transaction; each attachment is first written as `files/<id>.rot` and renamed into place only after that commit;
+5. checks that everything opens with the new key, then renames `master.key` to `master.key.old` and `master.key.new` to `master.key`, and prints the new sheet section 1.
+
+While a rotation is unfinished a marker file `data/rotate.pending` exists, and the server and `fa-cli backup` refuse to run on that data: a half-rotated store is never used. If the command is interrupted (power cut, Ctrl-C), run the same command again: it picks up `master.key.new` and finishes. If it stops before the database commit, the old key still opens everything and the marker is removed again.
+
+Afterwards:
+
+- **Update the recovery sheet.** Section 1 (MASTER KEY) of the sheet is now wrong. The command prints the new section 1 with its check code (the check code printed by `key restore` must match): write or print it, store it with the sheet, and destroy the old section 1.
+- **Take a new backup** (`sudo deploy/fa-cli.sh backup`). Backups made before the rotation hold data sealed under the old key, so restoring one needs the old master key: keep `master.key.old` and the old sheet section until those backups are gone, then delete `master.key.old` (`shred -u`).
+- The **backup secret key** (sheet section 2, `FA_BACKUP_RECIPIENT`) is a different key and is not changed. To replace it, run `fa-cli.sh setup` on a scratch host for a new pair, put the new `FA_BACKUP_RECIPIENT` in `.env` and update section 2 of the sheet; older backups still need the old secret key.
+
+A second rotation is refused while `master.key.old` exists; move it away first.
 
 ## 3. Cloudflare Tunnel
 
@@ -118,12 +147,35 @@ Logs: `docker compose -f deploy/compose.yaml logs -f fa-server`.
 
 ## 8. Upgrading and rolling back
 
-1. `sudo deploy/fa-cli.sh backup` and note the file name it prints.
-2. Set `FA_IMAGE_TAG` in `.env` to a new name, for example the date, so the old image stays for rollback.
-3. `git pull`, then `docker compose -f deploy/compose.yaml up -d --build`. Migrations run at start.
-4. Check health as in step 6.
+**Database migrations only go forward.** A new version may change the database in a way the previous image cannot read, so rolling back means the previous image **and** the backup taken just before the upgrade. Anything entered after that backup is lost on rollback; the data of the failed version is kept aside.
 
-To roll back: stop the server (`docker compose -f deploy/compose.yaml down`), move `FA_HOME/data` aside, set `FA_IMAGE_TAG` back to the previous tag, restore the backup from step 1 as in section 10 (your `.env` is kept), and run `docker compose -f deploy/compose.yaml up -d` without `--build`. The full procedure comes with WP-6.8.
+Normally one command does the whole thing, from a checkout that holds the new version (`git pull` first):
+
+```sh
+sudo deploy/upgrade.sh              # tag = today's date and time; or: sudo deploy/upgrade.sh 2026-12-14
+```
+
+It:
+
+1. runs `deploy/fa-cli.sh backup` and notes the file it wrote (it stops if there is no backup);
+2. records the running image tag, keeps that image also under the tag `family-assistant/fa-server:rollback`, and writes `FA_HOME/upgrade-state` (previous tag, new tag, backup file);
+3. sets `FA_IMAGE_TAG` in `.env` to the new tag and runs `docker compose -f deploy/compose.yaml up -d --build`; migrations run at start;
+4. waits up to two minutes (`FA_HEALTH_WAIT` seconds) for `http://127.0.0.1:$FA_LOCAL_PORT/api/health` to answer, checking every three seconds with `curl`;
+5. on success prints the new tag. On failure it prints how to read the logs and, at a terminal, asks whether to roll back now.
+
+**Rolling back** (also after a version that started but misbehaves):
+
+```sh
+sudo deploy/upgrade.sh rollback
+```
+
+It stops the stack, moves `FA_HOME/data` to `FA_HOME/data.failed-<time>`, sets `FA_IMAGE_TAG` back to the previous tag, restores the recorded backup into a fresh `data/` (it asks for the backup secret key from the recovery sheet, as in section 10; `.env` is kept), starts the previous image without `--build` and checks health. `sudo deploy/upgrade.sh status` shows what was recorded. Delete `data.failed-*` when you no longer need it.
+
+The same by hand: `docker compose -f deploy/compose.yaml down`, move `FA_HOME/data` aside, set `FA_IMAGE_TAG` back, `sudo deploy/fa-cli.sh restore --from <backup>`, `docker compose -f deploy/compose.yaml up -d`.
+
+**Images and clean-up.** Images are tagged `family-assistant/fa-server:${FA_IMAGE_TAG}` and carry the label `family-assistant.image`. The old image stays under its own tag, so `scripts/docker-tidy.sh` (which only removes untagged images of that label) does not touch it; `scripts/docker-tidy.sh --all` removes unused images of that label **except** the one tagged `:rollback`. After a successful upgrade you can keep several old tags; remove the ones you no longer want with `docker rmi family-assistant/fa-server:<tag>`.
+
+A key rotation (section 2) between the backup and a rollback is not supported: a backup holds data sealed under the master key of its day. Do not rotate during an upgrade.
 
 ## 9. Backups
 
@@ -142,6 +194,10 @@ Run it nightly from root's crontab (`sudo crontab -e`), adjusting the path to yo
 ```
 
 A failed backup exits non-zero and says why in that log. The server also tells admins if the newest backup in `FA_BACKUP_DIR` is more than 26 hours old.
+
+### Housekeeping
+
+The server removes old finished work once a day (and at start-up), and `sudo deploy/fa-cli.sh prune` does the same by hand; `prune --dry-run` only counts. Removed after **90 days**: events whose deliveries are all finished (delivered, skipped or discarded; with their dead-letter rows), failed-delivery records, decision jobs already handed to the bus, read or archived inbox items, plugin failure records, and hub enrol codes that expired unused. Removed when expired: sessions and cached AI answers. The **audit log** is kept for **two years**. Never removed: events with a pending or dead (retryable) delivery, unread inbox items, tasks, records and attachments.
 
 ### Copy to Google Drive
 

@@ -66,6 +66,17 @@ fn indent(text: &str) -> String {
     text.lines().map(|l| format!("    {l}\n")).collect()
 }
 
+/// Section 1 of the sheet alone: the master key and its check code. Printed
+/// after a rotation so the admin can replace that section.
+#[must_use]
+pub fn master_key_section(key: &MasterKey) -> Zeroizing<String> {
+    let mut s = Zeroizing::new(String::new());
+    s.push_str("1. MASTER KEY  (typed back in with: fa-cli key restore)\n\n");
+    s.push_str(&indent(&master_key_lines(key)));
+    let _ = writeln!(s, "    check {}\n", check_code(key));
+    s
+}
+
 /// The whole sheet, ready to print.
 #[must_use]
 pub fn render(key: &MasterKey, identity: &age::pq::Identity, date: &str) -> Zeroizing<String> {
@@ -79,9 +90,7 @@ pub fn render(key: &MasterKey, identity: &age::pq::Identity, date: &str) -> Zero
     s.push_str("house papers. Anyone holding it and a backup can read the family's\n");
     s.push_str("data. Without it, backups cannot be opened and a new server cannot\n");
     s.push_str("read the old data. Do not keep a copy on the server.\n\n");
-    s.push_str("1. MASTER KEY  (typed back in with: fa-cli key restore)\n\n");
-    s.push_str(&indent(&master_key_lines(key)));
-    let _ = writeln!(s, "    check {}\n", check_code(key));
+    s.push_str(&master_key_section(key));
     s.push_str("2. BACKUP SECRET KEY  (typed in when running: fa-cli restore)\n\n");
     s.push_str(&indent(&grouped(secret.expose_secret())));
     s.push_str("\nTo restore, follow \"Restore\" in deploy/README.md.\n");

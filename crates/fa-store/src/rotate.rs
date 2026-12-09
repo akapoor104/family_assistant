@@ -210,12 +210,13 @@ async fn rotate_locked(
 ) -> Result<RotateReport, StoreError> {
     let dir = dir_of(db);
     let marker = dir.join(MARKER);
+    let had_marker = marker.exists();
     std::fs::write(&marker, b"master key rotation in progress; run fa-cli key rotate again\n")
         .map_err(io)?;
     let (o, n) = (Ciphers::new(old), Ciphers::new(new));
     let mut report = RotateReport::default();
 
-    // 2. Stage the attachments.
+    // 2. Stage the attachments (inside `walk`, with the database values).
     let mut staged: Vec<(PathBuf, PathBuf)> = Vec::new();
     // 3. The database, in one transaction.
     sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
@@ -236,6 +237,11 @@ async fn rotate_locked(
             let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
             for (temp, _) in &staged {
                 let _ = std::fs::remove_file(temp);
+            }
+            // Nothing changed. A marker from an earlier run stays: that run
+            // may have committed the database already.
+            if !had_marker {
+                let _ = std::fs::remove_file(&marker);
             }
             return Err(e);
         }
@@ -487,7 +493,7 @@ mod tests {
         let mut found = Vec::new();
         for (table,) in tables {
             let cols: Vec<(String, String)> =
-                sqlx::query_as(&format!("SELECT name, type FROM pragma_table_info('{table}')"))
+                sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT name, type FROM pragma_table_info('{table}')")))
                     .fetch_all(store.pool())
                     .await
                     .unwrap();
