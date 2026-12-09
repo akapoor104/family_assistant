@@ -1476,6 +1476,7 @@ dependencies = [
  "sha2 0.11.3",
  "sqlx",
  "subtle",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

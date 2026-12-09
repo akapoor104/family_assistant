@@ -10,6 +10,7 @@ mod backup;
 mod drive;
 mod fsutil;
 mod keyfile;
+mod member;
 mod owner;
 mod plugin;
 mod remote;
@@ -181,6 +182,48 @@ enum Command {
     /// Family admin tasks, run from the server's console.
     #[command(subcommand)]
     Admin(AdminCommand),
+    /// One member's data: export it or delete it.
+    #[command(subcommand)]
+    Member(MemberCommand),
+}
+
+#[derive(Subcommand)]
+enum MemberCommand {
+    /// Writes everything that belongs to one member (records, attachments,
+    /// tasks, notifications, settings, notes) as a tar archive. The file is
+    /// NOT encrypted and holds sensitive data: keep it private.
+    Export {
+        /// The member's id (`m_...`).
+        member: String,
+        /// The archive to create (mode 600). Must not exist.
+        #[arg(long)]
+        out: PathBuf,
+        /// The server's data folder.
+        #[arg(long, env = "FA_DATA_DIR", default_value = "./data")]
+        data_dir: PathBuf,
+        /// The master key file.
+        #[arg(long, env = "FA_MASTER_KEY_FILE")]
+        key_file: PathBuf,
+        /// Owner of the archive, as UID:GID.
+        #[arg(long, env = "FA_OWNER")]
+        owner: Option<Owner>,
+    },
+    /// Permanently deletes one member and their data. Asks you to type the
+    /// member's name. Household data and the audit log stay; backups still
+    /// hold the data until they expire.
+    Delete {
+        /// The member's id (`m_...`).
+        member: String,
+        /// For scripts: repeat the member id instead of typing the name.
+        #[arg(long, value_name = "MEMBER_ID")]
+        confirm: Option<String>,
+        /// The server's data folder.
+        #[arg(long, env = "FA_DATA_DIR", default_value = "./data")]
+        data_dir: PathBuf,
+        /// The master key file.
+        #[arg(long, env = "FA_MASTER_KEY_FILE")]
+        key_file: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -478,6 +521,19 @@ async fn run(command: Command) -> Result<()> {
             Ok(())
         }
         Command::Plugin(command) => run_plugin(command).await,
+        Command::Member(MemberCommand::Export {
+            member,
+            out,
+            data_dir,
+            key_file,
+            owner,
+        }) => member::run_export(&data_dir, &key_file, &member, &out, owner).await,
+        Command::Member(MemberCommand::Delete {
+            member,
+            confirm,
+            data_dir,
+            key_file,
+        }) => member::run_delete(&data_dir, &key_file, &member, confirm).await,
         Command::Admin(AdminCommand::Grant {
             email,
             data_dir,
