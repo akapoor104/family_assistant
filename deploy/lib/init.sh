@@ -68,7 +68,9 @@ init_packages() {
             return
         fi
     fi
-    docker buildx version >/dev/null 2>&1 || { confirm "Install the buildx plugin?" && apt_install docker-buildx-plugin; }
+    if ! docker buildx version >/dev/null 2>&1 && confirm "Install the buildx plugin?"; then
+        apt_install docker-buildx-plugin
+    fi
 
     if ! dpkg -s unattended-upgrades >/dev/null 2>&1 || ! grep -qs 'Unattended-Upgrade "1"' /etc/apt/apt.conf.d/20auto-upgrades; then
         if confirm "Turn on automatic security updates (unattended-upgrades)?"; then
@@ -325,7 +327,7 @@ init_checklist() {
     todo "$(item FA_SMTP_HOST)" "Optional: email (FA_SMTP_*); AI keys (FA_CLOUD_API_KEY, FA_JEV_API_KEY) and a reviewed pricing file"
     [[ $kind == pi ]] && todo " " "Optional: AI on the desktop (README section 12, compose.ai-host.yaml)"
     printf '\nThen:  sudo deploy/fa start   and   sudo deploy/fa doctor --online\n'
-    printf 'Cheat sheet: docs/operations/cheatsheets/operator.md\n'
+    printf 'Cheat sheet: docs/cheatsheets/operator.md\n'
 }
 
 cmd_init() {

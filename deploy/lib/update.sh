@@ -126,6 +126,7 @@ update_os() {
     apt-mark unhold "${DOCKER_PKGS[@]}" >/dev/null 2>&1 || true
     ops_log "update: $n OS package(s) upgraded"
     [[ -f /var/run/reboot-required ]] && note "  a reboot is needed; the stack starts again by itself (restart: unless-stopped)"
+    return 0
 }
 
 update_docker() {

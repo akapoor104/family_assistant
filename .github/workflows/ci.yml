@@ -23,6 +23,54 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
+  # Every plugin and the template: build to wasm, clippy, validate, scenario
+  # tests; then a throwaway plugin from scripts/new-plugin.sh (DECISIONS 932).
+  plugins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add wasm32-wasip2
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/plugin-check.sh --template
+      - name: A new plugin from the scaffold passes the same checks
+        run: |
+          scripts/new-plugin.sh ci-scaffold "CI scaffold"
+          scripts/plugin-check.sh ci-scaffold
+
+  # The host scripts and the docs (DECISIONS 921, 922, 933).
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck -x -P SCRIPTDIR deploy/fa deploy/lib/*.sh deploy/*.sh scripts/*.sh
+      - name: Markdown links and anchors
+        run: scripts/check-docs.sh
+      - name: deploy/fa doctor finds the problems in a bad settings file
+        run: |
+          env_file=$RUNNER_TEMP/bad.env
+          sed -e 's/^FA_TIMEZONE=.*/FA_TIMEZONE=Mars\/Base/' -e 's/^FA_SMTP_HOST=.*/FA_SMTP_HOST=smtp.example.org/' \
+              deploy/.env.example >"$env_file"
+          printf 'FA_SMPT_PORT=25\nFA_HOST_KIND=cloud\nFA_SPEECH_URL=http://speech:8000/v1\n' >>"$env_file"
+          chmod 600 "$env_file"
+          if FA_ENV_FILE=$env_file NO_COLOR=1 deploy/fa doctor --only env >"$RUNNER_TEMP/doctor.out"; then
+            echo "doctor passed a bad settings file"; cat "$RUNNER_TEMP/doctor.out"; exit 1
+          fi
+          cat "$RUNNER_TEMP/doctor.out"
+          for id in 'WARN ENV-003' 'FAIL ENV-007' 'FAIL ENV-009' 'FAIL ENV-010' 'FAIL ENV-011' 'FAIL ENV-017' 'FAIL ENV-018'; do
+            grep -q "^$id" "$RUNNER_TEMP/doctor.out" || { echo "missing: $id"; exit 1; }
+          done
+      - name: deploy/fa help and the plugin scaffold's dry run
+        run: |
+          deploy/fa help >/dev/null
+          scripts/new-plugin.sh --dry-run pet-care "Pet care"
+      # Informational: a tag rebuilt upstream is reported, not a failure of this change.
+      - name: Third-party image pins still match their tags
+        continue-on-error: true
+        run: scripts/pin-images.sh --check
+
   web:
     runs-on: ubuntu-latest
     defaults:

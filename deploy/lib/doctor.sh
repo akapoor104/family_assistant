@@ -561,7 +561,7 @@ check_backup() {
     local drill
     drill=$(grep -h 'restore drill passed' "$(setting FA_HOME /srv/family-assistant)/ops.log" 2>/dev/null | tail -n1 | cut -d' ' -f1)
     if [[ -z $drill ]]; then
-        warn BACKUP-003 "no restore drill recorded" "" "an untested backup may not restore" "docs/operations/MAINTENANCE.md, monthly: restore into a scratch folder"
+        warn BACKUP-003 "no restore drill recorded" "" "an untested backup may not restore" "sudo deploy/fa backup drill (monthly: docs/operations/MAINTENANCE.md); restore into a scratch folder"
     elif (( ($(date +%s) - $(date -d "$drill" +%s)) / 86400 > 100 )); then
         warn BACKUP-003 "last restore drill over 100 days ago" "$drill" "" "docs/operations/MAINTENANCE.md, monthly drill"
     else

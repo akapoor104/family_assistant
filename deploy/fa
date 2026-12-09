@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Family Assistant: one command for running a host. The scripts beside it
 # (upgrade.sh, fa-cli.sh, ai-setup.sh) still work on their own; this calls
-# them. Cheat sheet: docs/operations/cheatsheets/operator.md
+# them. Cheat sheet: docs/cheatsheets/operator.md
 set -euo pipefail
 here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
 # shellcheck source=deploy/lib/common.sh
@@ -39,7 +39,7 @@ Plugins and AI
   plugins list | install [ID...] | install --from DIR
   ai status | check | update | use MODEL | gpu
 
-Add --help after a command for its options. Docs: docs/operations/README.md
+Add --help after a command for its options. Docs: docs/README.md (start here), docs/operations/GETTING_STARTED.md
 EOF
 }
 

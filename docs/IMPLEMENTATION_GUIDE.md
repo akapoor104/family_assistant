@@ -123,8 +123,15 @@ Rule of thumb: if a working example of the same shape already exists in the repo
 | WP-7.1 | ARM64 images and Pi notes | M3 | Low | Restore from an H1 backup onto a Pi; ladder step 2 off or remote |
 | WP-8.1 | Cloud deploy notes and Compose profile | M3 | Low | Restore onto a VM; HTTPS; backups continue |
 
+### M9 — Operations and onboarding
+
+| Id | Package | Owns | Deps | Tier | Done when |
+|---|---|---|---|---|---|
+| WP-9.1 | Operator tooling, plugin tooling, role docs | `deploy/fa`, `deploy/lib/`, `deploy/versions.env`, `scripts/` (plugin, pin, docs scripts), `fa-cli plugin list` and `ai check`, `fa-gateway` `list_models`, Dockerfile plugin stage, CI jobs, `docs/README.md`, `docs/roles/`, `docs/cheatsheets/`, `docs/operations/`, `docs/PLUGIN_DEVELOPMENT.md` | M8 | High (lead) | `init`, `doctor`, `update` work on each host kind as far as CI can run them; every plugin checked in CI; docs links checked in CI (DECISIONS 920–936) |
+
 ## 5. Checklist for every plugin package
 
+0. Started with `scripts/new-plugin.sh`; `scripts/plugin-check.sh <id>` passes (docs/PLUGIN_DEVELOPMENT.md).
 1. Row exists in PLUGIN_CATALOG; new topics added to the event catalogue.
 2. Manifest validates; permissions are the minimum needed.
 3. `render`, `action`, `summary` implemented; `report` where there is something to report.

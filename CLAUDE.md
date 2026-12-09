@@ -54,7 +54,21 @@ Deploy (Docker Compose; settings in `deploy/.env`, copied from `deploy/.env.exam
 - Free this project's Docker space (untagged images, leftover smoke containers, build cache over 10 GB; `--all` also drops unused fa-server images): `scripts/docker-tidy.sh`
 - Setup keys, back up, restore (runs `fa-cli` from the image): `sudo deploy/fa-cli.sh setup|backup|restore|key restore`; see `deploy/README.md` sections 2, 9 and 10. Locally: `cargo run -p fa-cli -- --help`
 
-Plugin commands are added by the packages that create them.
+Operating a host (one front door over the scripts above; guides in `docs/operations/`, cheat sheets in `docs/cheatsheets/`):
+
+- Prepare a host: `sudo deploy/fa init desktop|pi|cloud` (`--local` for a trial on localhost)
+- Check it, read-only: `sudo deploy/fa doctor` (`--online` tests AI keys for free, mail and the public URL; `--verbose`, `--report`)
+- Find and apply updates (app, plugins, OS, Docker, images, AI models): `sudo deploy/fa update [apply] [--only AREA]`
+- Plugins on a host: `deploy/fa plugins list`, `sudo deploy/fa plugins install [ID|--from DIR]`
+- Everything else: `deploy/fa help`
+
+Plugins:
+
+- New plugin from the template: `scripts/new-plugin.sh ID "Name"`
+- Build, clippy, validate and scenario-test plugins (as CI): `scripts/plugin-check.sh [ID ...]`
+- Installable bundle with `index.json` (the Dockerfile uses it): `scripts/plugin-bundle.sh OUT [ID ...]`
+
+Other checks: `scripts/check-docs.sh` (Markdown links and anchors), `scripts/pin-images.sh --check` (third-party image digests).
 
 ## When unsure
 
