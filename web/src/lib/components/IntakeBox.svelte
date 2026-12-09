@@ -168,6 +168,18 @@
 		reset();
 	}
 
+	/** `2027-01-14` as "Thursday 14 January 2027", read as a calendar date. */
+	function dueLabel(due: string): string {
+		const [y, m, d] = due.split('-').map(Number);
+		return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
+			timeZone: 'UTC',
+			weekday: 'long',
+			day: 'numeric',
+			month: 'long',
+			year: 'numeric'
+		});
+	}
+
 	async function keepTask(offer: TaskOffer) {
 		busy = true;
 		error = '';
@@ -175,7 +187,8 @@
 			await createTask({
 				title: offer.title,
 				data_class: offer.data_class,
-				...(offer.public_title ? { public_title: offer.public_title } : {})
+				...(offer.public_title ? { public_title: offer.public_title } : {}),
+				...(offer.due ? { due: offer.due } : {})
 			});
 			finish('Saved as a task.');
 		} catch (e) {
@@ -260,6 +273,9 @@
 			<div class="result">
 				<p class="question">No helper took this. Save it as a task?</p>
 				<p class="offer"><strong>{result.task.title}</strong></p>
+				{#if result.task.due}
+					<p class="offer">Due {dueLabel(result.task.due)}</p>
+				{/if}
 				<div class="buttons">
 					<button type="button" class="primary" disabled={busy} onclick={() => keepTask((result as { task: TaskOffer }).task)}>
 						{tokens.intake.keep}

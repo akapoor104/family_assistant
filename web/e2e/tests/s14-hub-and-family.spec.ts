@@ -19,7 +19,7 @@ test('a hub display is set up with a one-time link and shows a read-only househo
 	const page = await tv.newPage();
 	await page.goto(link);
 	await expect(page).toHaveURL(/\/hub$/);
-	await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
 	await expect(page.getByLabel('Time')).toBeVisible();
 	await expect(page.locator('html')).toHaveAttribute('data-mode', 'hub');
 

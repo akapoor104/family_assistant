@@ -14,6 +14,8 @@ export interface TaskOffer {
 	data_class: 'public' | 'personal' | 'sensitive';
 	/** Set for sensitive text: the only title that leaves the server. */
 	public_title?: string;
+	/** A day the words named plainly (`2027-01-14`), shown before saving. */
+	due?: string;
 }
 
 export type IntakeResult =

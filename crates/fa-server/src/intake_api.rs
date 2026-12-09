@@ -281,6 +281,15 @@ async fn intake(
             if let Some(p) = t.public_title {
                 task["public_title"] = json!(p);
             }
+            // A plainly named day becomes the task's due date, so a dated
+            // reminder reaches the member's calendar (DECISIONS 884).
+            let today = state
+                .now()
+                .with_timezone(&state.config().timezone)
+                .date_naive();
+            if let Some(due) = fa_intake::due_from_text(text, today) {
+                task["due"] = json!(due.to_string());
+            }
             json!({ "kind": "task", "task": task })
         }
     }))

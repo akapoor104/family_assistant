@@ -64,11 +64,8 @@ test('a new plugin version goes live after approval, without a restart, and can 
 	await plugins.getByRole('button', { name: 'Roll back…' }).click();
 	await expect(a.getByRole('group', { name: 'Confirm rollback' })).toContainText('from 0.2.0 to 0.1.0');
 	await a.getByRole('button', { name: 'Roll back to 0.1.0' }).click();
-	// PRODUCT BUG (crates/fa-host/src/registry.rs:659-661, `status()`): the admin list
-	// takes a plugin's name from whichever version row it reads last, so after a
-	// rollback it still says "Event Planner Plus" beside the live 0.1.0. Members see
-	// the live version's own name (checked below). The test accepts both names.
-	await expect(plugins.getByRole('heading', { name: /Event Planner( Plus)? 0\.1\.0 · Live/ })).toBeVisible();
+	// The admin list names the plugin after its live version (DECISIONS 885).
+	await expect(plugins.getByRole('heading', { name: /^Event Planner 0\.1\.0 · Live/ })).toBeVisible();
 	await expect(plugins.getByText('0.2.0: Retired')).toBeVisible();
 	await sam.page.reload();
 	await expect(sam.page.getByRole('link', { name: 'Event Planner', exact: true })).toBeVisible();

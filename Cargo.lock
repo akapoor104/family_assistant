@@ -1343,6 +1343,7 @@ dependencies = [
 name = "fa-intake"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "fa-contract",
  "fa-core",
  "serde_json",

@@ -90,6 +90,29 @@ describe('IntakeBox', () => {
 		});
 	});
 
+	it('shows the day a plain task offer names and saves it as the due date', async () => {
+		const calls = fakeFetch({
+			'GET /api/me': ME,
+			'POST /api/intake': {
+				body: {
+					kind: 'task',
+					task: { title: 'eye appointment on the 14th', data_class: 'personal', due: '2026-12-14' }
+				}
+			},
+			'POST /api/tasks': { status: 201, body: { id: 'tsk_1' } }
+		});
+		render(IntakeBox);
+		await type('eye appointment on the 14th');
+		expect((await screen.findAllByText('Due Monday, 14 December 2026')).length).toBeGreaterThan(0);
+		await fireEvent.click(screen.getByRole('button', { name: 'Save as a task' }));
+		await screen.findByText('Saved as a task.');
+		expect(calls.find((c) => c.path === '/api/tasks')?.body).toEqual({
+			title: 'eye appointment on the 14th',
+			data_class: 'personal',
+			due: '2026-12-14'
+		});
+	});
+
 	it('can be dismissed without saving, and shows errors', async () => {
 		fakeFetch({ 'GET /api/me': ME, 'POST /api/intake': { status: 400, body: { error: 'invalid' } } });
 		render(IntakeBox);

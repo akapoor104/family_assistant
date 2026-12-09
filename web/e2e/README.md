@@ -37,13 +37,13 @@ The stack keeps its state (clock, data), so restart it for a clean run.
 
 | # | Scenario | Spec | Status |
 |---|---|---|---|
-| 1 | Senior intake, confirm, Calendar | `s01-senior-intake` | Intake and confirm pass. The Calendar step is `test.fail`: a timed reminder with no due date is not mirrored, and no plugin claims "eye appointment" yet |
+| 1 | Senior intake, confirm, Calendar | `s01-senior-intake` | Passes: the plain-task offer reads "on the 14th" as its due date (DECISIONS 884), so Calendar gets the event. No plugin claims "eye appointment" yet |
 | 2 | Child PIN on the family tablet | `s02-child-pin` | Passes |
 | 3 | Health summary to the other parent | `s03-health-summary` | Passes |
-| 4 | Plugin upgrade and rollback | `s04-plugin-upgrade` | Passes. After rollback the admin list shows the new display name (product bug, see below) |
-| 5 | Offline use | none | Not a browser scenario: covered by the Rust tests of the gateway ladder (`unavailable` paths) and `crates/fa-server/tests/decide.rs` |
+| 4 | Plugin upgrade and rollback | `s04-plugin-upgrade` | Passes, including the live version's name after rollback (DECISIONS 885) |
+| 5 | Offline use | none | Not a browser scenario: home-maintenance and car-care never call `decide`, tasks are core, and the coaches' scenario tests run with `decide` unavailable (DECISIONS 886). No test cuts the network |
 | 6 | Budget cap | `s06-budget-cap` | Passes, driven by shopper research (see DECISIONS 867) |
-| 7 | Restore from backup | none | Not a browser scenario: covered by `fa-cli` backup/restore tests and `deploy/smoke-test.sh` |
+| 7 | Restore from backup | none | Not a browser scenario: `crates/fa-cli/tests/drive.rs` `backup_uploads_the_encrypted_archive_and_restore_fetches_it_back` (fake Drive) and the local backup/restore tests |
 | 8 | Car Care not available | `s08-no-car-care` | Passes |
 | 9 | Two households | `s09-two-households` | Passes |
 | 10 | Health reminder generic title | `s10-health-reminder` | Passes. The exact "Health reminder" Calendar title is `test.fail`: Calendar gets "Private reminder" today |
@@ -62,3 +62,8 @@ The stack keeps its state (clock, data), so restart it for a clean run.
 
 `test.fail` marks a step that does not match the product today. When the product
 changes, the step starts passing and Playwright fails the run until the marker is removed.
+
+- `s10`: the Calendar title is exactly "Health reminder". Today a sensitive task
+  reaches Calendar under its public title ("Health check-in") or "Private
+  reminder"; DESIGN_SPEC gives "Health reminder" only as an example, so this is
+  accepted wording (DECISIONS 886), kept here in case the wording is aligned.

@@ -29,6 +29,7 @@ test('in Senior mode the intake box offers a card and saves the reminder after a
 	// A card to confirm, nothing saved yet.
 	await expect(page.getByText('No helper took this. Save it as a task?')).toBeVisible();
 	await expect(page.getByText(SAID, { exact: true }).first()).toBeVisible();
+	await expect(page.getByText(/^Due .* 14 /).first()).toBeVisible();
 	await page.getByRole('button', { name: 'Yes, save it' }).click();
 	await expect(page.getByText('Saved as a task.')).toBeVisible();
 
@@ -41,14 +42,10 @@ test('in Senior mode the intake box offers a card and saves the reminder after a
 	await context.close();
 });
 
-// PRODUCT GAP: the plain-task offer (fa-intake `task_offer`, lib.rs:224) keeps
-// the words as the title and sets no date, so "on the 14th" is not understood,
-// the task has no due, and the Google Calendar sync (which mirrors only tasks
-// with a due) sends nothing. No plugin claims "eye appointment" either (the
-// `checkups` plugin is not built yet). `test.fail` records the gap: it starts
-// to fail, and so reports, when the calendar event arrives.
+// The plain-task offer reads "on the 14th" as the next 14th (fa-intake
+// `due_from_text`, DECISIONS 884), so the task has a due date and the Google
+// Calendar sync mirrors it.
 test('the event reaches Google Calendar on the 14th', async ({ browser }) => {
-	test.fail();
 	const { page, context } = await memberPage(browser, 'june');
 	const connect = await pageApi(page, 'POST', '/api/google/connect', { features: ['calendar'] });
 	expect(connect.status).toBe(200);

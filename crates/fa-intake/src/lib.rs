@@ -336,3 +336,6 @@ pub async fn follow_up(
 
 #[cfg(test)]
 mod tests;
+mod when;
+
+pub use when::due_from_text;
