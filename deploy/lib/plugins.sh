@@ -8,7 +8,7 @@
 plugins_usage() {
     cat <<'EOF'
 usage: deploy/fa plugins list [--json]
-       sudo deploy/fa plugins install [ID ...]          from the image: missing and newer ones
+       sudo deploy/fa plugins install [ID ...] [--yes]  from the image: missing and newer ones
        sudo deploy/fa plugins install --from DIR        one version folder built elsewhere
                                                         (plugin.wasm, manifest.toml, assets/)
 After installing: an admin approves new permissions in Settings, System, and
@@ -37,7 +37,14 @@ plugins_install() {
         plugins_install_from "${2:?plugins install --from DIR}"
         return
     fi
-    local ids=("$@") rows
+    local ids=() rows a
+    for a in "$@"; do
+        case $a in
+            --yes | -y) FA_YES=true ;;
+            -*) die "plugins install: unknown option $a" ;;
+            *) ids+=("$a") ;;
+        esac
+    done
     # Table rows whose image version is not live (missing, or newer than the
     # live one): columns PLUGIN IMAGE LIVE ... NEXT.
     rows=$(in_server fa-cli plugin list --data-dir /data |

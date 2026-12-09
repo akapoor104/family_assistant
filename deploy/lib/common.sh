@@ -103,7 +103,7 @@ ops_log() {
     local home
     home=$(setting FA_HOME /srv/family-assistant)
     [[ -d $home && -w $home ]] || return 0
-    printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${SUDO_USER:-$USER}" "$*" >>"$home/ops.log"
+    printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${SUDO_USER:-${USER:-$(id -un)}}" "$*" >>"$home/ops.log"
     chmod 600 "$home/ops.log" 2>/dev/null || true
 }
 

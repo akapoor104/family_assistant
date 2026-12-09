@@ -4,7 +4,8 @@
 
 init_usage() {
     cat <<'EOF'
-usage: sudo deploy/fa init desktop|pi|cloud [--local] [--yes] [--no-packages]
+usage: sudo deploy/fa init desktop|pi|cloud [--local] [--yes] [--no-packages] [--no-ai]
+                                             [--sheet-file PATH]
        sudo deploy/fa init --fix-permissions
 
   desktop   home server (Framework Desktop or any PC) behind a Cloudflare Tunnel;
@@ -15,6 +16,11 @@ usage: sudo deploy/fa init desktop|pi|cloud [--local] [--yes] [--no-packages]
   --local   trial on this machine only: http://localhost, no domain or tunnel
   --yes     answer yes to every question (unattended)
   --no-packages        do not install or check OS packages
+  --no-ai              desktop: do not offer the local AI servers (no GPU, or later)
+  --sheet-file PATH    write the recovery sheet to PATH (mode 600, root) instead of
+                       the screen, and do not ask for "stored": print it, store
+                       it, then delete the file (shred -u PATH). Needed without a
+                       terminal (--yes never confirms a sheet by itself)
   --fix-permissions    only reset owners and modes of FA_HOME, keys, deploy/.env
 
 Steps: OS packages and Docker, security updates and firewall, deploy/.env,
@@ -23,7 +29,14 @@ what only you can do (DNS, tunnel, Google client) and runs doctor.
 EOF
 }
 
+# Refreshes the package lists once per run, then installs: a fresh image's
+# lists can be stale or empty.
+APT_UPDATED=false
 apt_install() {
+    if ! $APT_UPDATED; then
+        apt-get update || return 1
+        APT_UPDATED=true
+    fi
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$@"
 }
 
@@ -41,7 +54,7 @@ init_packages() {
     for p in "${base[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
     if ((${#missing[@]})); then
         if confirm "Install ${missing[*]}?"; then
-            apt-get update && apt_install "${missing[@]}"
+            apt_install "${missing[@]}"
             ops_log "init: installed ${missing[*]}"
         else
             warn INIT-PKG "not installed: ${missing[*]}" "" "later steps may fail" ""
@@ -88,11 +101,15 @@ init_packages() {
         if ufw status | grep -q 'Status: active'; then
             pass INIT-FW "firewall already on"
         elif confirm "Turn on the firewall allowing only SSH$([[ $1 == cloud ]] && echo ', 80 and 443')? (Make sure you connect over SSH on port 22.)"; then
-            ufw allow OpenSSH >/dev/null
-            [[ $1 == cloud ]] && { ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; }
-            ufw --force enable >/dev/null
-            ops_log "init: ufw on"
-            pass INIT-FW "firewall on"
+            if ufw allow OpenSSH >/dev/null &&
+                { [[ $1 != cloud ]] || { ufw allow 80/tcp >/dev/null && ufw allow 443/tcp >/dev/null; }; } &&
+                ufw --force enable >/dev/null; then
+                ops_log "init: ufw on"
+                pass INIT-FW "firewall on"
+            else
+                warn INIT-FW "the firewall could not be turned on" "" "ports are filtered only by the network or provider" \
+                    "a container or LXC host cannot run ufw; use the provider's firewall, or run init on the machine itself"
+            fi
         fi
         note "${C_DIM}Note: ufw does not filter ports Docker publishes; this stack publishes only 127.0.0.1:FA_LOCAL_PORT (and 80/443 for Caddy).${C_OFF}"
     fi
@@ -126,7 +143,7 @@ Architectures: $(dpkg --print-architecture)
 Signed-By: /etc/apt/keyrings/docker.asc
 EOF
     chmod 644 /etc/apt/sources.list.d/docker.sources
-    apt-get update
+    APT_UPDATED=false # the Docker repository was just added
     apt_install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
     systemctl enable --now docker >/dev/null 2>&1 || true
     ops_log "init: Docker installed from download.docker.com ($repo $codename), key $fpr"
@@ -154,7 +171,7 @@ ask_setting() { # NAME "question" [validator-regex]
 }
 
 init_env() {
-    local kind=$1 local_mode=$2
+    local kind=$1 local_mode=$2 no_ai=${3:-false}
     heading "2. Settings (deploy/.env)"
     if [[ ! -f $ENV_FILE ]]; then
         install -m 600 -o root -g root "$FA_DEPLOY/.env.example" "$ENV_FILE"
@@ -192,7 +209,7 @@ init_env() {
     ask_setting FA_ADMIN_EMAIL "First admin's Google email" '^[^@[:space:]]+@[^@[:space:]]+\.[a-z]+$'
     ask_setting FA_ADMIN_NAME "First admin's name"
 
-    if [[ $kind == desktop ]]; then
+    if [[ $kind == desktop ]] && ! $no_ai; then
         if [[ -z $(setting COMPOSE_PROFILES) && -z $(setting FA_LOCAL_MODEL_URL) ]] &&
             confirm "Run the local AI servers (language model and speech) on this machine?"; then
             set_setting COMPOSE_PROFILES ai
@@ -275,8 +292,21 @@ init_keys() {
     else
         note "  setup prints the RECOVERY SHEET. Have a printer or paper ready: it is the only copy of the backup key."
         note "  Moving from another host? Answer no, then: sudo deploy/fa restore (README section 10)."
-        if confirm "Create the keys now?"; then
-            local recipient
+        local recipient sheet_file=${1:-}
+        if [[ -n $sheet_file ]]; then
+            [[ ! -e $sheet_file ]] || die "init: $sheet_file exists; choose a new path (an old sheet is never overwritten)"
+            note "  the recovery sheet goes to $sheet_file (mode 600). Print it, store it, then: shred -u $sheet_file"
+            (umask 077 && "$FA_DEPLOY/fa-cli.sh" setup --sheet-stored >"$sheet_file") \
+                || { rm -f "$sheet_file"; die "init: setup failed; nothing was kept. Run init again."; }
+            recipient=$(sed -n 's/^FA_BACKUP_RECIPIENT=//p' "$sheet_file")
+            [[ -n $recipient ]] || die "init: setup wrote no backup public key; see $sheet_file"
+            set_setting FA_BACKUP_RECIPIENT "$recipient"
+            chmod 400 "$home/secrets/master.key"
+            ops_log "init: master key and backup key created; recovery sheet written to a file"
+            pass INIT-KEYS "keys created; recovery sheet in $sheet_file: print it, store it, delete the file"
+        elif [[ ! -w /dev/tty ]]; then
+            skip INIT-KEYS "no terminal to show the recovery sheet on: rerun with --sheet-file PATH, or run sudo deploy/fa-cli.sh setup"
+        elif confirm "Create the keys now?"; then
             recipient=$("$FA_DEPLOY/fa-cli.sh" setup | tee /dev/tty | sed -n 's/^FA_BACKUP_RECIPIENT=//p')
             [[ -n $recipient ]] || die "init: setup did not finish; nothing was kept. Run init again."
             set_setting FA_BACKUP_RECIPIENT "$recipient"
@@ -332,13 +362,17 @@ init_checklist() {
 }
 
 cmd_init() {
-    local kind="" local_mode=false packages=true fix_only=false
+    local kind="" local_mode=false packages=true fix_only=false no_ai=false sheet_file=""
     while (($#)); do
         case $1 in
             desktop | pi | cloud) kind=$1 ;;
             --local) local_mode=true ;;
             --yes | -y) FA_YES=true ;;
             --no-packages) packages=false ;;
+            --no-ai) no_ai=true ;;
+            --sheet-file)
+                [[ ${2:-} == /* ]] || die "init: --sheet-file needs an absolute path"
+                sheet_file=$2; shift ;;
             --fix-permissions) fix_only=true ;;
             -h | --help) init_usage; return 0 ;;
             *) die "init: unknown argument $1 (see deploy/fa init --help)" ;;
@@ -357,9 +391,9 @@ cmd_init() {
     ops_log "init $kind$($local_mode && echo ' --local') started"
 
     $packages && init_packages "$kind"
-    init_env "$kind" "$local_mode"
+    init_env "$kind" "$local_mode" "$no_ai"
     init_folders
-    init_keys
+    init_keys "$sheet_file"
     init_backup_schedule
     init_checklist "$kind" "$local_mode"
     heading "Checks"

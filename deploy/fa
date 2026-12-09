@@ -36,7 +36,7 @@ Data
   backup drill [FILE]               restore a backup into a scratch folder to prove it opens
   restore --from FILE               rebuild the data folder (README section 10)
 Plugins and AI
-  plugins list | install [ID...] | install --from DIR
+  plugins list | install [ID...] [--yes] | install --from DIR
   ai status | check | update | use MODEL | gpu
 
 Add --help after a command for its options. Docs: docs/README.md (start here), docs/operations/GETTING_STARTED.md
@@ -91,6 +91,8 @@ cmd_backup() {
     else
         ops_log "restore drill FAILED ($(basename "$file"))"
         fail BACKUP-003 "restore drill failed" "$(basename "$file")" "this backup cannot be restored" "see the lines above; check the backup key on the recovery sheet"
+        rm -rf "$scratch"
+        return 1
     fi
     rm -rf "$scratch"
 }
