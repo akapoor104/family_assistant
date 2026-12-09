@@ -43,6 +43,7 @@ mod devices_api;
 mod enablement;
 mod error;
 pub mod feed;
+pub mod feedback;
 mod files_api;
 pub mod google;
 pub mod health;

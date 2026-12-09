@@ -291,6 +291,21 @@ async fn walk<'a>(
 
     // sensitive record bodies, and the copies kept for plugin rollback
     pass.set(&o.records, n.map(|n| &n.records));
+    // sensitive feedback comments (sealed with the records key, DECISIONS 883)
+    let rows = sqlx::query("SELECT id, text_sealed FROM feedback WHERE text_sealed IS NOT NULL")
+        .fetch_all(&mut *conn)
+        .await?;
+    for row in rows {
+        let id: String = row.try_get("id")?;
+        let sealed: Vec<u8> = row.try_get("text_sealed")?;
+        if let Some(fresh) = pass.value(&sealed, &crate::feedback::aad(&id))? {
+            sqlx::query("UPDATE feedback SET text_sealed = ? WHERE id = ?")
+                .bind(fresh)
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+        }
+    }
     let rows = sqlx::query(
         "SELECT plugin, subject, collection, id, body FROM records WHERE data_class = 'sensitive'",
     )
@@ -520,6 +535,7 @@ mod tests {
                 "ai_cache.value",
                 "decide_jobs.prompt_sealed",
                 "decide_jobs.result_sealed",
+                "feedback.text_sealed",
                 "notifications.content",
                 "plugin_snapshot_records.body",
                 "push_subscriptions.sealed",

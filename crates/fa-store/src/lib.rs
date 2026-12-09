@@ -23,6 +23,7 @@ mod drive_backup;
 mod enablement;
 mod error;
 mod feed;
+mod feedback;
 mod files;
 mod filter;
 mod gateway;
@@ -68,6 +69,10 @@ pub use error::StoreError;
 pub use feed::{
     AskState, Feed, FeedKind, FeedRow, MAX_PAGE as MAX_FEED_PAGE, MAX_TEXT as MAX_FEED_TEXT,
     MilestoneEvent, NewFeedItem,
+};
+pub use feedback::{
+    Feedback, FeedbackKind, FeedbackRow, MAX_PAGE as MAX_FEEDBACK_PAGE,
+    MAX_TEXT as MAX_FEEDBACK_TEXT,
 };
 pub use files::{
     Files, MAX_FILE_BYTES, MAX_NAME_CHARS, NewFile, PENDING_HOURS, StoredFile, clean_name, sniff,
@@ -241,6 +246,12 @@ impl Store {
         Feed::new(&self.pool)
     }
 
+    /// Comments and cheers left under shared screens.
+    #[must_use]
+    pub fn feedback(&self) -> Feedback<'_> {
+        Feedback::new(&self.pool, &self.records)
+    }
+
     /// Plugin records.
     #[must_use]
     pub fn records(&self) -> Records<'_> {
@@ -402,6 +413,7 @@ mod tests {
                 "feed_items",
                 "feed_reactions",
                 "feed_seen_events",
+                "feedback",
                 "file_links",
                 "files",
                 "google_grants",
