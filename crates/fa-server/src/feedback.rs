@@ -111,15 +111,32 @@ async fn list(
     Path((plugin, view)): Path<(String, String)>,
     Query(q): Query<SubjectQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    let (active, subject, access) =
-        screen(&state, &current.member, &plugin, &view, q.subject.as_deref()).await?;
+    let (active, subject, access) = screen(
+        &state,
+        &current.member,
+        &plugin,
+        &view,
+        q.subject.as_deref(),
+    )
+    .await?;
     let rows = state
         .store()
         .feedback()
         .list(&active.manifest().id, &view, &subject)
         .await?;
     let items: Vec<Value> = rows.iter().map(|r| to_json(r, true)).collect();
+    // Display names beside the items (the items themselves stay as the
+    // schema has them).
+    let mut names = serde_json::Map::new();
+    for r in &rows {
+        if !names.contains_key(r.from.as_str())
+            && let Some(m) = state.store().members().get(&r.from).await?
+        {
+            names.insert(r.from.to_string(), Value::String(m.name));
+        }
+    }
     Ok(Json(json!({
+        "names": names,
         "can_leave": !is_owner(&access),
         "owner": is_owner(&access),
         "items": items,
@@ -134,8 +151,14 @@ async fn leave(
     JsonBody(body): JsonBody<Leave>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     // Checked again on every post: sharing may have been lowered.
-    let (active, subject, access) =
-        screen(&state, &current.member, &plugin, &view, q.subject.as_deref()).await?;
+    let (active, subject, access) = screen(
+        &state,
+        &current.member,
+        &plugin,
+        &view,
+        q.subject.as_deref(),
+    )
+    .await?;
     if is_owner(&access) {
         return Err(ApiError::Forbidden("own_screen"));
     }
@@ -143,9 +166,7 @@ async fn leave(
         ("comment", Some(text)) => {
             let text = text.trim().to_owned();
             let n = text.chars().count();
-            if n == 0
-                || n > MAX_FEEDBACK_TEXT
-                || text.chars().any(|c| c.is_control() && c != '\n')
+            if n == 0 || n > MAX_FEEDBACK_TEXT || text.chars().any(|c| c.is_control() && c != '\n')
             {
                 return Err(invalid());
             }
@@ -338,8 +359,16 @@ mod tests {
 
     #[test]
     fn a_cheer_has_no_text_and_a_hidden_comment_has_none() {
-        assert!(to_json(&row(FeedbackKind::Cheer), true).get("text").is_none());
-        assert!(to_json(&row(FeedbackKind::Comment), false).get("text").is_none());
+        assert!(
+            to_json(&row(FeedbackKind::Cheer), true)
+                .get("text")
+                .is_none()
+        );
+        assert!(
+            to_json(&row(FeedbackKind::Comment), false)
+                .get("text")
+                .is_none()
+        );
         assert_eq!(to_json(&row(FeedbackKind::Comment), true)["text"], "Great");
     }
 }

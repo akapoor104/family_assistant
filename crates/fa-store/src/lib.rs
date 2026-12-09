@@ -68,7 +68,8 @@ pub use feed::{
     MilestoneEvent, NewFeedItem,
 };
 pub use feedback::{
-    Feedback, FeedbackKind, FeedbackRow, MAX_PAGE as MAX_FEEDBACK_PAGE, MAX_TEXT as MAX_FEEDBACK_TEXT,
+    Feedback, FeedbackKind, FeedbackRow, MAX_PAGE as MAX_FEEDBACK_PAGE,
+    MAX_TEXT as MAX_FEEDBACK_TEXT,
 };
 pub use files::{
     Files, MAX_FILE_BYTES, MAX_NAME_CHARS, NewFile, PENDING_HOURS, StoredFile, clean_name, sniff,
