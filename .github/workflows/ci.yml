@@ -58,6 +58,10 @@ jobs:
         run: SKIP_BUILD=1 deploy/smoke-test.sh
       - name: Make a home-server (H1) backup for the Pi restore test
         run: deploy/restore-test.sh export "$RUNNER_TEMP/h1"
+      # Cloud VM (H3, M8): that backup restored and served by compose.cloud.yaml
+      # over HTTPS through Caddy, and a backup taken there restores again.
+      - name: Move the H1 backup to the cloud stack (compose.cloud.yaml)
+        run: deploy/cloud-test.sh "$RUNNER_TEMP/h1"
       - uses: actions/upload-artifact@v4
         with:
           name: h1-backup # throwaway test keys only

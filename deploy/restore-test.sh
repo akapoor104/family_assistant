@@ -7,8 +7,9 @@
 #   IMAGE=<h1 image> deploy/restore-test.sh export DIR
 #       New keys, start the server once on an empty data folder (it creates the
 #       first admin and an encrypted value), stop it, take a backup. Leaves in
-#       DIR: the backup, the master key, the backup secret key and the
-#       image's platform. DIR holds test keys only; delete it afterwards.
+#       DIR: the backup, the master key, the backup secret and public keys and
+#       the image's platform. DIR holds test keys only; delete it afterwards.
+#       deploy/cloud-test.sh uses the same DIR for the cloud VM (H3).
 #   IMAGE=<pi image> deploy/restore-test.sh import DIR
 #       Restore DIR's backup with this image's fa-cli, check the member and the
 #       encrypted values, then start this image's server on the restored data
@@ -81,7 +82,7 @@ stop() {
 }
 
 cmd_export() {
-    rm -rf "$dir/backups" "$dir/master.key" "$dir/identity" "$dir/platform"
+    rm -rf "$dir/backups" "$dir/master.key" "$dir/identity" "$dir/recipient" "$dir/platform"
     cli setup --key-file "$dir/master.key" --sheet-stored >"$WORK/setup.out" \
         || fail "fa-cli setup failed"
     local recipient
@@ -93,6 +94,9 @@ cmd_export() {
         on {gsub(/[[:space:]]/, ""); printf "%s", $0; got = 1}
         END {print ""}' "$WORK/setup.out" >"$dir/identity")
     grep -q '^AGE-SECRET-KEY-' "$dir/identity" || fail "no backup secret key on the sheet"
+    # FA_BACKUP_RECIPIENT, which a restored deploy/.env carries to the new host
+    # (cloud-test.sh backs up with it after the move).
+    printf '%s\n' "$recipient" >"$dir/recipient"
 
     mkdir -p "$WORK/data"
     serve "$WORK/data"

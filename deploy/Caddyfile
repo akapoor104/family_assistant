@@ -1,0 +1,24 @@
+# HTTPS for Family Assistant on a cloud VM without a tunnel (compose.cloud.yaml,
+# deploy/README.md section 13). Caddy gets and renews a Let's Encrypt
+# certificate for FA_PUBLIC_URL's host by itself; ports 80 and 443 must reach it.
+{
+	# No admin API: change this file, then restart the container.
+	admin off
+	# Never touch a trust store (only Caddy's own local authority, used by
+	# deploy/cloud-test.sh for https://localhost, would ever try).
+	skip_install_trust
+}
+
+# The site address is FA_PUBLIC_URL itself (https://host, no path), so the
+# certificate and the server always agree on the name. Plain http on port 80
+# redirects to it.
+{$FA_PUBLIC_URL} {
+	# No `log` directive: Caddy keeps no access log, so members' addresses and
+	# paths are not written anywhere.
+	reverse_proxy fa-server:8080 {
+		# The address the request came from, for the login rate limit
+		# (FA_CLIENT_IP_HEADER in compose.cloud.yaml). Set here, so a value the
+		# client sent is replaced, never passed on.
+		header_up X-Real-IP {remote_host}
+	}
+}

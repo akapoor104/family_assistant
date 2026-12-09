@@ -1,6 +1,6 @@
-# Deploying Family Assistant (hosting phases H1 and H2)
+# Deploying Family Assistant (hosting phases H1, H2 and H3)
 
-This covers the home server (H1, the Framework Desktop) and the optional Raspberry Pi (H2, section 12). One machine runs two containers with Docker Compose:
+This covers the home server (H1, the Framework Desktop), the optional Raspberry Pi (H2, section 12) and a cloud VM (H3, section 13). One machine runs two containers with Docker Compose:
 
 | Service | What it does |
 |---|---|
@@ -15,7 +15,10 @@ Two optional containers, a local language model and a speech server, are describ
 |---|---|
 | `Dockerfile` | Builds the `fa-server` image (web app, then server and `fa-cli`, then a slim runtime). Build context is the repository root |
 | `Dockerfile.dockerignore` | Keeps the build context to `Cargo.*`, `crates/` and `web/` |
-| `compose.yaml` | The two services; includes `compose.ai.yaml` |
+| `compose.yaml` | The two services: includes `compose.server.yaml` and adds the tunnel |
+| `compose.server.yaml` | The `fa-server` service, shared by `compose.yaml` and `compose.cloud.yaml`; includes `compose.ai.yaml`. Not used on its own |
+| `compose.cloud.yaml` | A cloud VM without a tunnel: `fa-server` and Caddy, which serves HTTPS on ports 80 and 443 (section 13) |
+| `Caddyfile` | Caddy's settings for `compose.cloud.yaml` |
 | `compose.ai.yaml` | The optional local AI servers, profile `ai` (section 11) |
 | `compose.ai-host.yaml` | The AI servers alone, published on the LAN, for a Pi that uses this machine's models (section 12) |
 | `.env.example` | All settings and secrets, in one file. Copy to `.env` |
@@ -24,6 +27,7 @@ Two optional containers, a local language model and a speech server, are describ
 | `ai-setup.sh` | Local AI helper: `pull` models, `check` health, `gpu` check (section 11) |
 | `smoke-test.sh` | Builds the image, starts it with a throwaway key, checks it answers and takes a backup. CI runs it on every pull request, for amd64 and arm64 |
 | `restore-test.sh` | A backup made by one image is restored and served by another (CI: home-server amd64 to Pi arm64; section 12) |
+| `cloud-test.sh` | A home-server backup restored and served by `compose.cloud.yaml` over HTTPS, then backed up again (CI; section 13) |
 
 ## 1. Before you start
 
@@ -162,7 +166,7 @@ It:
 
 1. runs `deploy/fa-cli.sh backup` and notes the file it wrote (it stops if there is no backup);
 2. records the running image tag, keeps that image also under the tag `family-assistant/fa-server:rollback`, and writes `FA_HOME/upgrade-state` (previous tag, new tag, backup file);
-3. sets `FA_IMAGE_TAG` in `.env` to the new tag and runs `docker compose -f deploy/compose.yaml up -d --build`; migrations run at start;
+3. sets `FA_IMAGE_TAG` in `.env` to the new tag and runs `docker compose -f deploy/compose.yaml up -d --build` (the file named by `FA_COMPOSE_FILE`: `compose.cloud.yaml` on a cloud VM with Caddy, section 13); migrations run at start;
 4. waits up to two minutes (`FA_HEALTH_WAIT` seconds) for `http://127.0.0.1:$FA_LOCAL_PORT/api/health` to answer, checking every three seconds with `curl`;
 5. on success prints the new tag. On failure it prints how to read the logs and, at a terminal, asks whether to roll back now.
 
@@ -406,6 +410,83 @@ rm -rf /tmp/h1
 
 It uses throwaway keys and folders and never touches the real data.
 
+## 13. Cloud VM (hosting phase H3, optional)
+
+The same image, settings file, backups and restore, on a small virtual machine at a cloud provider. There are two ways in:
+
+- **With the Cloudflare Tunnel** (recommended when the domain is on Cloudflare): exactly as on the home server, with `compose.yaml`. Nothing on the VM is open to the internet except SSH, and moving needs no change in Cloudflare.
+- **Without a tunnel**, with `compose.cloud.yaml`: Caddy serves HTTPS on ports 80 and 443 and gets and renews a Let's Encrypt certificate by itself. Use this when the domain is not on Cloudflare or you do not want Cloudflare in the path.
+
+Either way, step 2 of the decision ladder (the local language model) and voice are off; see "Local model and voice" below. Everything else works as at home.
+
+What has been tested: CI restores a backup made by the home-server image into a fresh folder, starts the real `compose.cloud.yaml` stack on it, checks it over HTTPS through Caddy (with Caddy's local certificate authority for `https://localhost`, as Let's Encrypt cannot reach CI) and that plain http redirects, then takes a backup there and restores it with the same recovery sheet. It has **not** been run on a real VM, and Let's Encrypt has not issued a certificate for it; the steps marked *check* are unverified.
+
+**Privacy.** On a VM the family's data sits on a disk and in memory that the provider runs. Sensitive fields are encrypted in the database, but the master key is on the same VM, so this is not protection against the provider itself. Choose a provider you are content to trust with that, in a region you are content with, and turn on its disk encryption.
+
+### What you need
+
+- A VM with Ubuntu LTS (64-bit, x86-64 or ARM64: the image is built for both), Docker Engine and the Compose plugin as in section 1. Memory: as for the Pi, 4 GB is a safe start (not measured on a VM). Building the image on the VM needs more; building it elsewhere (below) avoids that.
+- A **second disk** (the provider's block storage, attached and mounted) for `FA_BACKUP_DIR`, and the Google Drive copy (section 9) turned on. A backup on the VM's own disk goes with the VM.
+- The provider's firewall (security group, cloud firewall) set to allow in only: SSH from your own address, and with Caddy also `80/tcp`, `443/tcp` and `443/udp` from anywhere. Ports published by Docker are not filtered by `ufw` on the VM, so use the provider's firewall. The server's port 8080 is on the loopback address only and is never reachable from outside.
+- With Caddy: a DNS name for the VM, the host of `FA_PUBLIC_URL`.
+
+### Get the image onto the VM
+
+Build it on the VM as on the home server (section 2), or build it on the home server and copy it, which spares a small VM the Rust build:
+
+```sh
+docker save family-assistant/fa-server:local | gzip >fa-server.tar.gz     # on the home server
+scp fa-server.tar.gz <vm>:
+docker load -i fa-server.tar.gz                                          # on the VM
+```
+
+For an ARM64 VM, cross-build instead as in section 12. Upgrades then work as on the Pi: load the new image under a new tag and run `sudo deploy/upgrade.sh <tag>`.
+
+### With Caddy: name, settings, start
+
+1. **DNS.** Point the host of `FA_PUBLIC_URL` at the VM: an `A` record to its IPv4 address (and `AAAA` for IPv6, if it has one). If the domain is on Cloudflare, set the record to **DNS only**: proxied, Cloudflare would sit in front again and the login rate limit would see Cloudflare's addresses. If the name was the tunnel's public hostname, remove that public hostname from the tunnel first; it owns the record. Check before starting: `dig +short family.example.org` prints the VM's address. Let's Encrypt limits repeated failed attempts, so do not start Caddy before the name resolves.
+2. **Settings,** in `deploy/.env`: `FA_COMPOSE_FILE=compose.cloud.yaml` (so `upgrade.sh` uses it), `TUNNEL_TOKEN` empty, `FA_PUBLIC_URL` as before (`https://` and the host, no path, no trailing slash: Caddy takes it as its site address). The Google redirect URI does not change.
+3. **Start:**
+
+   ```sh
+   docker compose -f deploy/compose.cloud.yaml up -d
+   docker compose -f deploy/compose.cloud.yaml ps              # fa-server "healthy", caddy "running"
+   docker compose -f deploy/compose.cloud.yaml logs caddy      # *check*: "certificate obtained successfully"
+   curl https://family.example.org/api/health                  # {"status":"ok"}, from any machine
+   ```
+
+   Caddy starts once the server is healthy, keeps its certificate in the volume `caddy-data` (not in backups; a new VM gets its own) and renews it by itself. It keeps no access log. It sets the `X-Real-IP` header from the connection, replacing any value the client sent, and `compose.cloud.yaml` tells the server to use it for the login rate limit.
+
+`docker compose -f deploy/compose.cloud.yaml` takes the place of `docker compose -f deploy/compose.yaml` in every other section.
+
+### Move to the VM
+
+This is section 10, "A new host", with these points. Members cannot use the app between steps 1 and 4.
+
+1. **On the old host:** run the restore drill (section 10) if you have not recently. Stop its stack (`docker compose -f deploy/<its file> down`), take the last backup (`sudo deploy/fa-cli.sh backup`) and copy that file into the VM's `FA_BACKUP_DIR` (it is encrypted; `scp` is fine).
+2. **Make sure the old host cannot answer the family again:** remove the nightly backup line from its root crontab and delete `TUNNEL_TOKEN` from its `deploy/.env` (section 12, step 2 says why). With Caddy on the VM, also remove the tunnel's public hostname in Cloudflare, as in step 1 above.
+3. **On the VM:** get the image, then section 10, "A new host", steps 2 to 5 (`key restore` from the sheet, then `restore --from`). In the restored `deploy/.env`: check `FA_HOME`, `FA_UID`, `FA_GID` and `FA_BACKUP_DIR` (the second disk); clear the local model and speech settings (below); with the tunnel keep `TUNNEL_TOKEN` and `FA_COMPOSE_FILE=compose.yaml`, with Caddy set them as in "With Caddy" above.
+4. Start (`compose.yaml` as in section 6, or `compose.cloud.yaml` as above), check health and sign in from a phone.
+5. **Backups continue:** put the nightly backup line in the VM's root crontab (section 9). The restored `.env` carries `FA_BACKUP_RECIPIENT`, so backups are encrypted to the same key and the same recovery sheet opens them; the Drive connection is in the database, so the copy goes on into the same Drive folder. Run `sudo deploy/fa-cli.sh backup` once, then `sudo deploy/fa-cli.sh drive list`, and run the restore drill once on the VM.
+
+Moving back home is the same in the other direction.
+
+### Local model and voice
+
+**Off.** Leave `FA_LOCAL_MODEL_URL`, `FA_LOCAL_MODEL`, `FA_SPEECH_URL` and `FA_SPEECH_MODEL` empty; a `.env` restored from the home server has `http://ollama:11434/v1` and `http://speech:8000/v1`, which mean nothing on the VM. The ladder skips step 2, the voice button is hidden, and the hosted steps 3 and 4 work as before (they still never get sensitive data). `compose.cloud.yaml` has no AI servers; do not start the `ai` profile of `compose.yaml` on a VM: its Ollama image needs the home server's GPU.
+
+Do **not** point these settings at the home server across the internet. Text for step 2 may be sensitive, voice clips are private, the servers have no login, and the link would be plain http. Reaching a home machine from the VM needs an encrypted private link (such as WireGuard) between them, which is not covered or tested here.
+
+### Test a move without a VM
+
+`deploy/cloud-test.sh` does what CI does, on any machine with Docker; it needs the image built, uses ports 18080, 18081 and 18443 on this machine, and never touches the real data:
+
+```sh
+IMAGE=family-assistant/fa-server:local deploy/restore-test.sh export /tmp/h1
+IMAGE=family-assistant/fa-server:local deploy/cloud-test.sh /tmp/h1
+rm -rf /tmp/h1
+```
+
 ## Troubleshooting
 
 | Symptom | Likely cause |
@@ -418,6 +499,9 @@ It uses throwaway keys and folders and never touches the real data.
 | Sign-in ends on `?login_error=not_allowed` | The Google email is not a member's email; the first admin comes from `FA_ADMIN_EMAIL` |
 | Google shows `redirect_uri_mismatch` | The redirect URI in step 4 does not match `FA_PUBLIC_URL` exactly |
 | Tunnel shows "inactive" in Cloudflare | `cloudflared` waits for a healthy server; check `docker compose ps` and the server log |
+| Caddy (cloud VM) logs a failed certificate challenge | The DNS name does not point at the VM yet, it is proxied by Cloudflare, or the provider's firewall blocks port 80 or 443 (section 13) |
+| Caddy exits at start mentioning the site address | `FA_PUBLIC_URL` has a path or a trailing slash; it must be `https://` and the host only |
+| `upgrade.sh`: `FA_COMPOSE_FILE=...: use compose.yaml or compose.cloud.yaml` | Set it to `compose.yaml` (tunnel) or `compose.cloud.yaml` (Caddy) in `deploy/.env` |
 | `fa-cli.sh`: `Unable to find image` | Build the image first (section 2), or set `FA_IMAGE_TAG` to a tag you have |
 | Backup: `FA_BACKUP_RECIPIENT is not a backup public key` | The line from `setup` is missing from `.env` or cut short; `key recipient` prints it again |
 | Restore: `cannot open the backup with this backup secret key` | A typing mistake, or a sheet from a different setup |
