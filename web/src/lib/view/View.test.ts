@@ -239,7 +239,7 @@ describe('safety', () => {
 				]
 			})
 		);
-		const good = screen.getByRole('link', { name: 'Good' });
+		const good = screen.getByRole('link', { name: /^Good/ });
 		expect(good).toHaveAttribute('href', 'https://example.org/a');
 		expect(good).toHaveAttribute('rel', expect.stringContaining('noopener'));
 		expect(screen.queryByText('Bad')).not.toBeInTheDocument();
@@ -260,6 +260,6 @@ describe('safety', () => {
 
 	it('opens attachments through the server', () => {
 		show(everyComponent);
-		expect(screen.getByRole('link', { name: 'warranty.pdf' })).toHaveAttribute('href', '/api/files/fil_01JEXAMPLE');
+		expect(screen.getByRole('link', { name: /^warranty.pdf/ })).toHaveAttribute('href', '/api/files/fil_01JEXAMPLE');
 	});
 });
