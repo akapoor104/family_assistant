@@ -87,6 +87,31 @@ export async function deleteJson<T>(path: string): Promise<T> {
 }
 
 /**
+ * `POST` and keep the answer as a file to save (a member's data export). The
+ * name comes from `Content-Disposition`.
+ */
+export async function postDownload(
+	path: string,
+	body: unknown = {}
+): Promise<{ blob: Blob; filename: string }> {
+	csrf ??= getMe().then((m) => m.csrf_token);
+	csrf.catch(() => (csrf = null));
+	const token = await csrf;
+	const resp = await fetch(path, {
+		method: 'POST',
+		credentials: 'same-origin',
+		headers: { 'content-type': 'application/json', 'x-csrf-token': token },
+		body: JSON.stringify(body)
+	});
+	if (!resp.ok) {
+		const err = await resp.json().catch(() => null);
+		throw new ApiError(resp.status, err && typeof err.error === 'string' ? err.error : 'internal');
+	}
+	const named = /filename="([^"]+)"/.exec(resp.headers.get('content-disposition') ?? '');
+	return { blob: await resp.blob(), filename: named?.[1] ?? 'member-data.tar' };
+}
+
+/**
  * `POST` JSON with no session: for PIN sign-in, which starts the session.
  * The server still checks the request's origin.
  */

@@ -8,6 +8,7 @@
 	import { explain, getJson, getMe, postJson, deleteJson, type Me } from '#lib/api.ts';
 	import { mode } from '#lib/mode.svelte.ts';
 	import { MODES, TOKENS, isMode } from '#lib/modes.ts';
+	import MemberData from './MemberData.svelte';
 	import { ROLE_LABELS, wording, type Member, type Role } from '#lib/people.ts';
 
 	let me = $state<Me | null>(null);
@@ -222,6 +223,10 @@
 									</button>
 								{/if}
 							</p>
+						{/if}
+
+						{#if isAdmin}
+							<MemberData member={m} ondeleted={load} />
 						{/if}
 					</article>
 				</li>

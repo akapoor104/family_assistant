@@ -885,6 +885,143 @@ mod tests {
         );
     }
 
+    /// A row about Ann in every table that can hold member data.
+    async fn seed_everything(store: &Store) {
+        let stmts = [
+            "INSERT INTO sessions (token_hash, member_id, created_at, last_seen_at, expires_at) VALUES ('th1', 'm_ann', 'x', 'x', 'x')",
+            "INSERT INTO devices (id, name, kind, member_id, token_hash, created_at, last_seen_at) VALUES ('dev_1', 'Phone', 'personal', 'm_ann', 'dt', 'x', 'x')",
+            "INSERT INTO pin_state (member_id, allowed) VALUES ('m_ann', 1)",
+            "INSERT INTO guardianships (guardian_id, child_id, created_at) VALUES ('m_ben', 'm_ann', 'x')",
+            "INSERT INTO delegations (id, owner_id, delegate_id, plugin, created_at) VALUES ('dlg_1', 'm_ann', 'm_ben', 'notes', 'x')",
+            "INSERT INTO consent (owner, plugin, audience, level, set_by, set_at) VALUES ('m_ann', 'notes', 'm_ben', 'full', 'm_ann', 'x')",
+            "INSERT INTO consent (owner, plugin, audience, level, set_by, set_at) VALUES ('m_ben', 'notes', 'm_ann', 'full', 'm_ben', 'x')",
+            "INSERT INTO plugin_availability (plugin, made_at) VALUES ('notes', 'x')",
+            "INSERT INTO plugin_enablement (plugin, subject, enabled_at) VALUES ('notes', 'm_ann', 'x')",
+            "INSERT INTO tasks (id, owner, source, source_ref, assignee, title, data_class, state, created_at, updated_at) VALUES ('tsk_1', 'm_ann', 'core', 'a', 'm_ben', 't', 'personal', 'open', 'x', 'x')",
+            "INSERT INTO tasks (id, owner, source, source_ref, assignee, title, data_class, state, created_at, updated_at) VALUES ('tsk_2', 'm_ben', 'core', 'b', 'm_ann', 't', 'personal', 'open', 'x', 'x')",
+            "INSERT INTO notifications (id, member, severity, data_class, source, content, created_at) VALUES ('ntf_1', 'm_ann', 'info', 'personal', 'core', x'00', 'x')",
+            "INSERT INTO notification_prefs (member, body, updated_at) VALUES ('m_ann', '{}', 'x')",
+            "INSERT INTO push_subscriptions (id, member, endpoint_hash, sealed, label, created_at) VALUES ('psub_1', 'm_ann', 'eh', x'00', 'Phone', 'x')",
+            "INSERT INTO google_grants (member, scopes, status, created_at, updated_at) VALUES ('m_ann', 'calendar', 'ok', 'x', 'x')",
+            "INSERT INTO google_sync_state (member) VALUES ('m_ann')",
+            "INSERT INTO google_sync_items (member, task_id, service, external_id, fingerprint, synced_at) VALUES ('m_ann', 'tsk_1', 'tasks', 'e', 'f', 'x')",
+            "INSERT INTO secrets (name, ciphertext, created_at, updated_at) VALUES ('google.refresh:m_ann', x'00', 'x', 'x')",
+            "INSERT INTO review_notices (member_id, period, at) VALUES ('m_ann', '2026-11', 'x')",
+            "INSERT INTO feed_reactions (item_id, member, kind, at) VALUES ('fd_2', 'm_ann', 'cheer', 'x')",
+            "INSERT INTO feed_discoverable (member, plugin, at) VALUES ('m_ann', 'notes', 'x')",
+            "INSERT INTO events (id, topic, owner, source, data_class, at, payload, created_at) VALUES ('evt_1', 't', 'm_ann', 'notes', 'personal', 'x', '{}', 'x')",
+            "INSERT INTO event_deliveries (event_id, subscriber, state, next_attempt_at) VALUES ('evt_1', 's', 'pending', 'x')",
+            "INSERT INTO plugin_versions (plugin, version, hash, manifest, state, installed_at) VALUES ('notes', '1', 'h', '{}', 'active', 'x')",
+            "INSERT INTO plugin_snapshots (plugin, version, taken_at) VALUES ('notes', '1', 'x')",
+            "INSERT INTO plugin_snapshot_records (plugin, snapshot_version, subject, collection, id, data_class, private, schema, body, created_at, updated_at) VALUES ('notes', '1', 'm_ann', 'items', 'r2', 'sensitive', 0, 1, x'00', 'x', 'x')",
+            "INSERT INTO decide_jobs (id, plugin, subject, kind, data_class, opts, prompt_sealed, state, created_at) VALUES ('job1', 'notes', 'm_ann', 'generate', 'sensitive', '{}', x'00', 'queued', 'x')",
+            "INSERT INTO audit (at, actor, action, subject, detail) VALUES ('x', 'm_ben', 'view', 'm_ann', 'home')",
+        ];
+        for sql in stmts {
+            sqlx::query(sql)
+                .execute(store.pool())
+                .await
+                .unwrap_or_else(|e| panic!("{sql}: {e}"));
+        }
+    }
+
+    #[tokio::test]
+    async fn no_table_keeps_a_row_about_the_deleted_member() {
+        let store = family().await;
+        seed_everything(&store).await;
+        store
+            .delete_member(&mid("m_ann"), Some(&mid("m_ben")), at())
+            .await
+            .unwrap();
+        let tables: Vec<(String,)> = sqlx::query_as(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_sqlx%' ESCAPE '\\'",
+        )
+        .fetch_all(store.pool())
+        .await
+        .unwrap();
+        for (table,) in tables {
+            // The audit log is kept on purpose (DECISIONS 820).
+            if table == "audit" {
+                continue;
+            }
+            let cols: Vec<(String,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT name FROM pragma_table_info('{table}') WHERE type = 'TEXT'"
+            )))
+            .fetch_all(store.pool())
+            .await
+            .unwrap();
+            for (col,) in cols {
+                let (hits,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                    "SELECT COUNT(*) FROM \"{table}\" WHERE \"{col}\" LIKE '%m\\_ann%' ESCAPE '\\'"
+                )))
+                .fetch_one(store.pool())
+                .await
+                .unwrap();
+                assert_eq!(hits, 0, "{table}.{col} still names the deleted member");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn export_opens_sealed_titles_and_notifications() {
+        use crate::{NewNotification, Task, TaskState};
+        let store = family().await;
+        store
+            .tasks()
+            .insert(&Task {
+                id: fa_core::TaskId::parse("tsk_sens").unwrap(),
+                owner: Subject::Member(mid("m_ann")),
+                source: "core".into(),
+                source_ref: "s".into(),
+                occurrence: 1,
+                assignee: mid("m_ann"),
+                requester: None,
+                approver: None,
+                title: "see the cardiologist".into(),
+                public_title: Some("Appointment".into()),
+                data_class: DataClass::Sensitive,
+                severity: "info".into(),
+                due: None,
+                anchor_due: None,
+                recurrence: None,
+                link: None,
+                state: TaskState::Open,
+                external_calendar_id: None,
+                reminded_at: None,
+                completed_at: None,
+                created_at: at(),
+                updated_at: at(),
+            })
+            .await
+            .unwrap();
+        store
+            .notifications()
+            .insert(
+                &NewNotification {
+                    id: "ntf_1".into(),
+                    member: mid("m_ann"),
+                    severity: "info".into(),
+                    data_class: DataClass::Sensitive,
+                    source: "core".into(),
+                    category: None,
+                    content: json!({"title": "lab result ready"}).to_string(),
+                },
+                at(),
+            )
+            .await
+            .unwrap();
+        let mut bytes = Vec::new();
+        store
+            .export_member(&mid("m_ann"), None, at(), &mut bytes)
+            .await
+            .unwrap();
+        let files = unpack(&bytes);
+        let tasks = String::from_utf8_lossy(&files["data/tasks.json"]).into_owned();
+        assert!(tasks.contains("see the cardiologist"));
+        let notes = String::from_utf8_lossy(&files["data/notifications.json"]).into_owned();
+        assert!(notes.contains("lab result ready"));
+    }
+
     #[tokio::test]
     async fn the_last_admin_stays_and_unknown_members_are_not_found() {
         let store = family().await;
