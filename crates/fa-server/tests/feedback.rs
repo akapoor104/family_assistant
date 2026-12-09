@@ -11,9 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, OnceLock};
 
-use fa_core::{
-    Audience, ConsentLevel, HouseholdId, MemberId, Mode, PluginId, Role, Subject,
-};
+use fa_core::{Audience, ConsentLevel, HouseholdId, MemberId, Mode, PluginId, Role, Subject};
 use fa_server::plugins::Plugins;
 use fa_server::{AppState, Clock, ServerConfig, router};
 use fa_store::{MasterKey, NewMember, NewSession, Store};
