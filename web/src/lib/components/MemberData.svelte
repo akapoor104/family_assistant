@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
 	import { ApiError, explain, postDownload, postJson } from '#lib/api.ts';
+	import { dialog } from '#lib/focus.ts';
 	import type { Member } from '#lib/people.ts';
 
 	let { member, ondeleted }: { member: Member; ondeleted: () => void } = $props();
@@ -89,9 +90,10 @@
 			class="danger"
 			disabled={busy}
 			onclick={() => (confirming = true)}
+			aria-haspopup="dialog"
 			aria-label={`Delete ${member.name}`}
 		>
-			Delete member…
+			Delete
 		</button>
 	</div>
 	{#if notice}<p class="muted" role="status">{notice}</p>{/if}
@@ -103,7 +105,14 @@
 	{/if}
 
 	{#if confirming}
-		<div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby={`del-${member.id}`}>
+		<div
+			class="confirm"
+			role="alertdialog"
+			aria-modal="true"
+			aria-labelledby={`del-${member.id}`}
+			tabindex="-1"
+			use:dialog={{ onclose: cancel }}
+		>
 		<form onsubmit={remove}>
 			<h4 id={`del-${member.id}`}>Delete {member.name}?</h4>
 			<p>

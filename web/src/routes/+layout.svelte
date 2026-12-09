@@ -30,8 +30,10 @@
 	});
 </script>
 
+<a class="fa-skip" href="#main">Skip to main content</a>
+
 {#if isHub}
-	<main class="hub">
+	<main id="main" tabindex="-1" class="hub">
 		{@render children()}
 	</main>
 {:else}
@@ -44,7 +46,7 @@
 		<IntakeBox />
 	{/if}
 
-	<main>
+	<main id="main" tabindex="-1">
 		{@render children()}
 	</main>
 {/if}

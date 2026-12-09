@@ -1,15 +1,16 @@
 <script lang="ts">
 	import Node from '../Node.svelte';
-	import { viewContext, words } from '../context.ts';
+	import { nextHeading, viewContext, words } from '../context.ts';
 	import type { Component } from '../types.ts';
 
 	let { component: c }: { component: Component } = $props();
 	const ctx = viewContext();
+	const level = nextHeading();
 	const children = $derived((c.children as Component[] | undefined) ?? []);
 </script>
 
 <section data-component="section">
-	<h2>{words(c, String(c.title), ctx)}</h2>
+	<svelte:element this={`h${level}`} class="title">{words(c, String(c.title), ctx)}</svelte:element>
 	<div class="stack">
 		{#each children as child, i (i)}
 			<Node component={child} />
@@ -18,7 +19,7 @@
 </section>
 
 <style>
-	h2 {
+	.title {
 		margin: 0 0 var(--fa-space);
 		font-size: 1.25em;
 	}

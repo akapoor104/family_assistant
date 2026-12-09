@@ -6,7 +6,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { ActionState } from '../action.svelte.ts';
-	import { fieldShown, viewContext, words } from '../context.ts';
+	import { fieldShown, nextHeading, viewContext, words } from '../context.ts';
 	import { collect, initialValues, missing } from '../fields.ts';
 	import type { Component, Field as FieldSpec, Payload } from '../types.ts';
 	import Field from './Field.svelte';
@@ -21,6 +21,7 @@
 
 	let { component: c }: { component: Component } = $props();
 	const ctx = viewContext();
+	const level = nextHeading();
 	const act = new ActionState();
 	// The steps, start and saved answers are read once; a new screen re-creates the interview.
 	const steps = untrack(() => (c.steps as Step[] | undefined) ?? []);
@@ -35,6 +36,9 @@
 		)
 	);
 	let problem = $state('');
+	/** Labels of the fields the problem message names; they point at it. */
+	let problemLabels: string[] = $state([]);
+	const problemId = `fa-problem-${Math.random().toString(36).slice(2)}`;
 	const step = $derived(steps[index]);
 	const fields = $derived(step ? step.fields.filter((f) => fieldShown(f, ctx)) : []);
 	const last = $derived(index === steps.length - 1);
@@ -46,9 +50,11 @@
 		const empty = missing(fields, values);
 		if (empty.length) {
 			problem = `Please fill in: ${empty.join(', ')}.`;
+			problemLabels = empty;
 			return;
 		}
 		problem = '';
+		problemLabels = [];
 		const answers = collect(allShown, values);
 		if (last) {
 			await act.run(ctx.handlers, String(c.action), { ...base, ...answers });
@@ -64,17 +70,17 @@
 
 {#if !ctx.tokens.readOnly && step}
 	<form class="interview" data-component="interview" onsubmit={next} novalidate>
-		{#if c.title}<h3>{c.title}</h3>{/if}
+		{#if c.title}<svelte:element this={`h${level}`} class="title">{c.title}</svelte:element>{/if}
 		<p class="fa-muted progress" aria-live="polite">Step {index + 1} of {steps.length}: {step.title}</p>
 		{#if step.text || step.simple_text}
 			<p>{words(step, step.text ?? step.simple_text ?? '', ctx)}</p>
 		{/if}
 		{#key index}
 			{#each fields as f (f.name)}
-				<Field field={f} bind:value={values[f.name]} disabled={act.busy} />
+				<Field field={f} bind:value={values[f.name]} disabled={act.busy} invalid={problemLabels.includes(f.label)} problemId={problemId} />
 			{/each}
 		{/key}
-		{#if problem}<p class="fa-error" role="alert">{problem}</p>{/if}
+		{#if problem}<p class="fa-error" id={problemId} role="alert">{problem}</p>{/if}
 		{#if act.error}<p class="fa-error" role="alert">{act.error}</p>{/if}
 		<div class="nav">
 			{#if index > 0}
@@ -95,7 +101,7 @@
 		border-radius: var(--fa-radius);
 		padding: calc(var(--fa-space) * 2);
 	}
-	h3,
+	.title,
 	p {
 		margin: 0;
 	}

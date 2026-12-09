@@ -1,10 +1,11 @@
 <script lang="ts">
 	import Node from '../Node.svelte';
-	import { viewContext, words } from '../context.ts';
+	import { pageHeading, viewContext, words } from '../context.ts';
 	import type { Component } from '../types.ts';
 
 	let { component: c }: { component: Component } = $props();
 	const ctx = viewContext();
+	pageHeading();
 	const children = $derived((c.children as Component[] | undefined) ?? []);
 </script>
 
