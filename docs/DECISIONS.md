@@ -383,6 +383,25 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 250 | Modes: the plugin is for adults, so Kid never opens it. Senior keeps the lists and the Done buttons with plain wording, and hides every form and button that changes the setup (`hide_in` `kid` and `senior` on add and remove). Hub is read-only through the renderer. The summary names no item or job: `status`, `overdue_count` as the "Overdue" metric and `next_due_label` as the "Next due" metric | PLUGIN_SDK section 7 rule 5; checklist item 6 |
 | 251 | The plugin does not use `decide` at all (no `decide` permission), so it behaves identically when the ladder is unavailable. Intake keeps the SDK default (does not claim); the manifest `[[intents]]` are for routing only, as the catalogue says ("Intake routing only") | Nothing here needs AI |
 
+## Added 2026-12-08, WP-6.8 browser end-to-end suite
+
+| # | Decision | Why |
+|---|---|---|
+| 860 | The browser end-to-end suite lives in `web/e2e/` (Playwright, Chromium only), one spec per DESIGN_SPEC section 13 scenario, plus `s14` for the hub and Family/Feed screens | It drives the built web app, so it sits with the web package; the README at `web/e2e/README.md` holds the scenario map |
+| 861 | The server under test is `crates/fa-server/examples/e2e_server.rs`, a copy of the `main.rs` wiring with an injected fake clock and a control port (`/now`, `/advance`, `/tick`); it is an example target, so the release binary and Docker image do not contain it | No production configuration or code path was changed to make time controllable (hard rule 7 spirit: no test hooks in production) |
+| 862 | The fake clock runs at real speed from a seed time; `advance` jumps forward in steps of at most one hour and runs the bus, reminder, feed and Google-sync passes after each. A mutex keeps the control port's bus passes and the background bus worker apart | Two bus passes at once lock the SQLite file |
+| 863 | External services are Node fakes in `web/e2e/harness/fakes.ts`: an OIDC identity provider, Google OAuth with a Calendar/Tasks recorder, a local model with speech, Jev, and an Anthropic-shaped cloud model; each records what it receives and can be told to fail or to report large token counts | Fake external services, never live ones (CLAUDE.md conventions) |
+| 864 | The suite uses fixed ports from 18080 (server, fakes, clock, ready) and one worker; scenarios run serially against one seeded stack, and a scenario that changes shared state (clock, AI budget) restores what later scenarios need | One SQLite file and one clock; parallel scenarios would interfere |
+| 865 | The harness seeds a synthetic family (Rivera home plus another household) through the public API only; it never writes to the database | Seeding through the API exercises consent and validation the way a real family does |
+| 866 | The AI pricing pack used by the suite is a test file with a fake reviewer name, written by the harness; it is not a data pack and is never read by production | Hard rule 10 applies to real figures; the suite needs a price so the budget cap can be reached |
+| 867 | Scenario 6 reaches the cap through shopper research on a public question, because intake routing never sends personal text to a hosted model (`hosted_gate` returns `Privacy`); the cap is raised again in `afterAll` | The hosted ladder is only reachable with public text |
+| 868 | Scenario 11 checks that the research request the cloud fake received contains an age and no name, and that the answer arrives later; the server-side reference test stays `crates/fa-server/tests/birthday_gift.rs` | The browser cannot see what left the server, so the fake records it |
+| 869 | Where a scenario step does not match the product today, the spec marks that step with `test.fail` and a comment naming the gap, so the suite stays green and turns red when the gap is closed | Gaps are recorded, not hidden and not fixed in this package |
+| 870 | Speech is not driven in the browser: headless Chromium has no microphone and the local speech service is covered by `crates/fa-server/tests/voice.rs`; the fake speech service exists in the harness for the server's use only | Hard rule 6 (speech is transcribed locally); a browser test would add nothing the Rust test does not show |
+| 871 | Scenarios 5 and 7 are not browser scenarios; the README maps them to the Rust tests that cover them | They are about stored data and signing, not screens |
+| 872 | CI runs the suite as its own workflow, `.github/workflows/e2e.yml`, on pull requests: it builds the plugins, the example server and the web app, installs Chromium only, and uploads the report and traces on failure | The suite needs the wasm target and a browser, which the other jobs do not |
+| 873 | `web/package.json` gains `e2e:build`, `e2e:check` and `e2e`; `@playwright/test` and `@types/node` are dev dependencies; the harness runs on Node 24 type stripping with explicit `.ts` imports and no non-erasable syntax | No new runtime dependency and no build step for the harness |
+
 ## Open items from WP-3.1
 
 | Item | Needed by |
