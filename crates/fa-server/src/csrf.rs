@@ -27,6 +27,8 @@ pub const CSRF_HEADER: &str = "x-csrf-token";
 
 /// The one state-changing route that needs no token (see [`protect`]).
 const PIN_LOGIN_PATH: &str = "/api/pin/login";
+/// A display redeeming its enrol code holds no session either (WP-6.2).
+const HUB_ENROL_PATH: &str = "/api/hub/enrol";
 
 pub(crate) async fn protect(
     State(state): State<AppState>,
@@ -45,7 +47,7 @@ pub(crate) async fn protect(
     }
     // PIN login starts a session, so a stale session cookie in the browser
     // must not block it. The origin check above still applies.
-    if request.uri().path() == PIN_LOGIN_PATH {
+    if matches!(request.uri().path(), PIN_LOGIN_PATH | HUB_ENROL_PATH) {
         return next.run(request).await;
     }
     if let Some(token) = token_from(headers, state.inner.secure_cookies) {

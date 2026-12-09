@@ -347,6 +347,54 @@ pub(crate) async fn level(
     Ok(access)
 }
 
+/// What a hub display of `household` may show of `subject`'s data in the
+/// plugin `manifest` (WP-6.2, DECISIONS 760 to 763). A display is no member:
+/// only what an owner shared with the household itself, or with everyone,
+/// reaches it, plus the display's own household's data in a plugin that is
+/// not money or health. The answer never goes above Summary, never has an
+/// owner basis (so private records stay hidden) and a money plugin's card is
+/// reduced to status words.
+pub(crate) async fn hub_level(
+    store: &Store,
+    household: &fa_core::HouseholdId,
+    subject: &Subject,
+    manifest: &Manifest,
+) -> Result<Access, StoreError> {
+    if !is_on(store, manifest, subject).await? {
+        return Ok(Access::OFF);
+    }
+    let mut best: Option<(u8, ConsentLevel)> = None;
+    for g in store.consent().for_plugin(subject, &manifest.id).await? {
+        let t = match &g.audience {
+            Audience::Household(h) if h == household => 1,
+            Audience::Everyone => 4,
+            _ => continue,
+        };
+        best = match best {
+            Some((bt, bl)) if bt < t || (bt == t && bl >= g.level) => Some((bt, bl)),
+            _ => Some((t, g.level)),
+        };
+    }
+    let kind = PluginKind::of(manifest);
+    let (level, basis) = match best {
+        Some((_, level)) => (level, Basis::Grant),
+        None if matches!(subject, Subject::Household(h) if h == household)
+            && !kind.private_by_default() =>
+        {
+            (ConsentLevel::Summary, Basis::Default)
+        }
+        None => (ConsentLevel::Private, Basis::Default),
+    };
+    if level == ConsentLevel::Private {
+        return Ok(Access::OFF);
+    }
+    Ok(Access {
+        level: level.min(ConsentLevel::Summary),
+        basis,
+        status_words_only: kind == PluginKind::Money,
+    })
+}
+
 /// The fixed money rule for a child: the card keeps its `status` and gets a
 /// fixed status word for a headline; the plugin's headline and every metric
 /// are dropped, so no amount or count can reach the child (DECISIONS 199).
