@@ -32,6 +32,7 @@ you from nothing to a family member signing in.
 | [../deploy/README.md](../deploy/README.md) | Deployment reference: every step in detail, by topic | operators |
 | [operations/MAINTENANCE.md](operations/MAINTENANCE.md) | What to do daily, weekly, monthly, yearly, and how updates work | operators |
 | [operations/TROUBLESHOOTING.md](operations/TROUBLESHOOTING.md) | Every `deploy/fa doctor` check id, what it means and the fix | operators |
+| [operations/VERIFICATION.md](operations/VERIFICATION.md) | What CI proves, and the checklist of what only you can verify on real machines | operators, release |
 | [../CLAUDE.md](../CLAUDE.md) | The ten hard rules and the commands, for anyone (or any model) changing code | developers, plugin authors |
 
 ## The ten hard rules, in one line each

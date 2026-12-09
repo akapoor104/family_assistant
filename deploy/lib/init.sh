@@ -147,7 +147,7 @@ EOF
     apt_install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
     systemctl enable --now docker >/dev/null 2>&1 || true
     ops_log "init: Docker installed from download.docker.com ($repo $codename), key $fpr"
-    pass INIT-DOCKER "Docker installed: $(docker version --format '{{.Server.Version}}')"
+    pass INIT-DOCKER "Docker installed: $(docker version --format '{{.Server.Version}}' 2>/dev/null || docker --version)"
 }
 
 # --- 2. settings ------------------------------------------------------------------

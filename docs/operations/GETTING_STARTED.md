@@ -4,6 +4,11 @@ One command prepares a host (`init`), one checks it (`doctor`), one keeps it
 current (`update`). Every step in detail: [deploy/README.md](../../deploy/README.md).
 Commands on one page: [cheatsheets/operator.md](../cheatsheets/operator.md).
 
+**Not everything here has run on real hardware yet.** CI proves the scripts on
+fresh Ubuntu and Debian machines; the Pi 5, the GPU, real domains and real
+accounts are on the checklist in [VERIFICATION.md](VERIFICATION.md). Tick
+items there as you go.
+
 ## 1. Choose the host
 
 | | Desktop (home server, H1) | Raspberry Pi 5 (H2) | Cloud VM (H3) | Local trial |

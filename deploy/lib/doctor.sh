@@ -422,7 +422,11 @@ check_files() {
         local leaks
         leaks=$( { find "$home" -maxdepth 2 -type f -size -1M -print0 2>/dev/null;
                    find "$FA_DEPLOY" -maxdepth 1 -type f -print0; } |
-                 xargs -0 -r grep -l 'AGE-SECRET-KEY-' 2>/dev/null | head -n3 | tr '\n' ' ')
+                 # A whole key on one line (a saved key file), or a recovery sheet
+                 # (its heading; the key itself is printed in groups). Not the
+                 # bare prefix, which scripts that check for a key contain.
+                 xargs -0 -r grep -lE '^2\. BACKUP SECRET KEY|AGE-SECRET-KEY-PQ-1[0-9A-Z]{50}' 2>/dev/null |
+                 head -n3 | tr '\n' ' ')
         if [[ -n $leaks ]]; then
             fail FILES-006 "backup secret key found on disk" "$leaks" "anyone with this machine can open every backup" "check the recovery sheet holds it, then shred -u the file"
         else

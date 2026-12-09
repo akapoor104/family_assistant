@@ -94,7 +94,10 @@ jobs:
           sudo sed -i 's/^FA_ADMIN_EMAIL=.*/FA_ADMIN_EMAIL=admin@example.org/' deploy/.env
       - name: sudo deploy/fa init desktop --local --yes --no-ai --sheet-file
         run: |
-          sudo deploy/fa init desktop --local --yes --no-ai --sheet-file "$RUNNER_TEMP/sheet.txt" | tee "$RUNNER_TEMP/init.out"
+          # init ends with doctor's checks and exits 1 on a FAIL. The only one
+          # expected here: no Google client (ENV-007), which only the admin can create.
+          sudo deploy/fa init desktop --local --yes --no-ai --sheet-file "$RUNNER_TEMP/sheet.txt" | tee "$RUNNER_TEMP/init.out" || true
+          if grep '^FAIL' "$RUNNER_TEMP/init.out" | grep -v '^FAIL ENV-007'; then echo "unexpected FAIL"; exit 1; fi
           for id in 'PASS INIT-DOCKER' 'PASS INIT-ENV' 'PASS INIT-DIRS' 'PASS INIT-KEYS' 'PASS INIT-CRON'; do
             grep -q "^$id" "$RUNNER_TEMP/init.out" || { echo "missing: $id"; exit 1; }
           done
@@ -112,7 +115,8 @@ jobs:
       - name: init again changes nothing and keeps the key
         run: |
           before=$(sudo sha256sum /srv/family-assistant/secrets/master.key)
-          sudo deploy/fa init desktop --local --yes --no-ai | tee "$RUNNER_TEMP/init2.out"
+          sudo deploy/fa init desktop --local --yes --no-ai | tee "$RUNNER_TEMP/init2.out" || true
+          if grep '^FAIL' "$RUNNER_TEMP/init2.out" | grep -v '^FAIL ENV-007'; then echo "unexpected FAIL"; exit 1; fi
           grep -q '^PASS INIT-KEYS.*never replaced' "$RUNNER_TEMP/init2.out"
           [[ $(sudo sha256sum /srv/family-assistant/secrets/master.key) == "$before" ]]
       - name: start, status
@@ -158,8 +162,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { os: "ubuntu:22.04", runner: ubuntu-latest }
           - { os: "ubuntu:24.04", runner: ubuntu-latest }
           - { os: "debian:12", runner: ubuntu-latest }
+          - { os: "debian:13", runner: ubuntu-latest }
           - { os: "debian:12", runner: ubuntu-24.04-arm } # closest to Raspberry Pi OS
     runs-on: ${{ matrix.runner }}
     steps:
