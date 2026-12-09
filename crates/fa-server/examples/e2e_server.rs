@@ -38,6 +38,9 @@ struct Control {
     bus: fa_bus::Bus,
     tasks: fa_bus::Tasks,
     sync: Option<fa_notify::google_sync::GoogleSync>,
+    /// Held by whoever is running a bus pass: the worker below and `pass`
+    /// never run one at the same time (two at once lock the database).
+    bus_lock: Arc<tokio::sync::Mutex<()>>,
     state: AppState,
 }
 
@@ -45,6 +48,7 @@ impl Control {
     async fn pass(&self) {
         // Twice: what the first pass delivers may publish more events.
         for _ in 0..2 {
+            let _held = self.bus_lock.lock().await;
             if let Err(e) = self.bus.tick().await {
                 tracing::error!(error = %e, "bus pass failed");
             }
@@ -144,7 +148,24 @@ async fn main() -> anyhow::Result<()> {
         Some(gateway.clone()),
     );
     plugins.attach_bus(bus.clone());
-    let bus_worker = bus.spawn();
+    // The bus worker, as `Bus::spawn` runs it but sharing a lock with the
+    // control port's passes.
+    let bus_lock = Arc::new(tokio::sync::Mutex::new(()));
+    let bus_worker = {
+        let bus = bus.clone();
+        let lock = bus_lock.clone();
+        tokio::spawn(async move {
+            loop {
+                {
+                    let _held = lock.lock().await;
+                    if let Err(e) = bus.tick().await {
+                        tracing::error!(error = %e, "bus pass failed");
+                    }
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            }
+        })
+    };
     let gateway_worker =
         gateway.spawn_worker(fa_server::decide::BusSink::sink(bus.clone(), clock.clone()));
 
@@ -189,6 +210,7 @@ async fn main() -> anyhow::Result<()> {
         bus,
         tasks,
         sync: google_sync,
+        bus_lock,
         state: state.clone(),
     };
     let control_app = Router::new()

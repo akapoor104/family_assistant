@@ -10,7 +10,7 @@ test('a child signs in by PIN on the family tablet and sees only kid-suitable pl
 	const devices = page.getByRole('region', { name: 'Devices' });
 	await devices.getByLabel('Name').fill('Family tablet');
 	await devices.getByRole('button', { name: 'Enrol this device' }).click();
-	await expect(devices.getByText('Family tablet')).toBeVisible();
+	await expect(devices.getByText('Family tablet').first()).toBeVisible();
 
 	// The tablet is handed to the child: the parent signs out.
 	await page.getByRole('button', { name: 'Sign out' }).click();

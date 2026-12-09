@@ -108,7 +108,7 @@ export async function childOnTablet(browser: Browser): Promise<{ page: Page; con
 	const devices = page.getByRole('region', { name: 'Devices' });
 	await devices.getByLabel('Name').fill('Family tablet');
 	await devices.getByRole('button', { name: 'Enrol this device' }).click();
-	await expect(devices.getByText('Family tablet')).toBeVisible();
+	await expect(devices.getByText('Family tablet').first()).toBeVisible();
 	await page.getByRole('button', { name: 'Sign out' }).click();
 	await expect(page.getByRole('link', { name: 'Sign in with a PIN' })).toBeVisible();
 	await page.goto('/pin');

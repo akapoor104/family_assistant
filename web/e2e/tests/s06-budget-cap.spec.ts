@@ -70,12 +70,17 @@ test('when the budget is used up, hosted AI stops, the admin is told and plugins
 	// and the plugin still works by hand.
 	await watch(s, 'toaster oven');
 	await s.getByRole('button', { name: 'Look for ideas' }).click();
-	await expect(s.getByText('Research is not available right now')).toBeVisible();
+	// The request is accepted and answered later: the budget gate says no, and the
+	// need says so in plain words. No hosted call is made.
+	await expect(async () => {
+		await s.reload();
+		await expect(s.getByText('Research is not available right now')).toBeVisible({ timeout: 1000 });
+	}).toPass({ timeout: 30_000, intervals: [1000] });
 	expect((await fakes.calls('cloud')).length).toBe(1);
 	await s.getByRole('spinbutton', { name: 'Price', exact: true }).fill('29');
 	await s.getByRole('textbox', { name: 'Where' }).fill('Example Store');
 	await s.getByRole('button', { name: 'Save price' }).click();
-	await expect(s.getByText('Example Store')).toBeVisible();
+	await expect(s.getByText('Example Store').first()).toBeVisible();
 
 	await sam.context.close();
 	await alex.context.close();
