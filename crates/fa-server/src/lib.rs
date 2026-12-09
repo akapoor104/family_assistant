@@ -42,6 +42,7 @@ mod delegates_api;
 mod devices_api;
 mod enablement;
 mod error;
+pub mod feed;
 mod files_api;
 pub mod google;
 pub mod health;
