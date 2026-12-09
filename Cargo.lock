@@ -1230,6 +1230,7 @@ dependencies = [
  "clap",
  "fa-contract",
  "fa-core",
+ "fa-gateway",
  "fa-google",
  "fa-host",
  "fa-server",

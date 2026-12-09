@@ -138,6 +138,15 @@ pub trait Provider: Send + Sync {
         Box::pin(std::future::ready(Err(ProviderError::Unsupported)))
     }
 
+    /// The models the service offers, by name. A listing costs nothing, so
+    /// `fa-cli ai check` uses it to test a key and to see whether the
+    /// configured model exists without spending any of the budget. The
+    /// gateway itself never calls it. `Unsupported` where the service has no
+    /// such call.
+    fn list_models(&self) -> BoxFuture<'_, Result<Vec<String>, ProviderError>> {
+        Box::pin(std::future::ready(Err(ProviderError::Unsupported)))
+    }
+
     /// One of the options.
     fn choose<'a>(
         &'a self,

@@ -5,6 +5,7 @@
 //! standard error, so the recovery sheet can be piped to a printer.
 
 mod admin;
+mod ai_check;
 mod archive;
 mod backup;
 mod drive;
@@ -14,6 +15,7 @@ mod keyfile;
 mod member;
 mod owner;
 mod plugin;
+mod plugin_list;
 mod prune;
 mod remote;
 mod restore;
@@ -181,6 +183,9 @@ enum Command {
     /// Plugin tasks: validate, test and install a plugin folder.
     #[command(subcommand)]
     Plugin(PluginCommand),
+    /// AI setup checks.
+    #[command(subcommand)]
+    Ai(AiCommand),
     /// Family admin tasks, run from the server's console.
     #[command(subcommand)]
     Admin(AdminCommand),
@@ -308,6 +313,31 @@ enum PluginCommand {
         #[arg(long, env = "FA_DATA_DIR", default_value = "./data")]
         data_dir: PathBuf,
     },
+    /// Lists installed plugins beside the image's bundled set: live and
+    /// pending versions, family availability, and what to do next.
+    /// Read-only.
+    List {
+        /// The server's data folder.
+        #[arg(long, env = "FA_DATA_DIR", default_value = "./data")]
+        data_dir: PathBuf,
+        /// The master key file.
+        #[arg(long, env = "FA_MASTER_KEY_FILE")]
+        key_file: PathBuf,
+        /// The bundle folder holding index.json (`/app/plugins` in the image).
+        #[arg(long, env = "FA_PLUGIN_BUNDLE")]
+        bundle: Option<PathBuf>,
+        /// Print JSON instead of a table.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum AiCommand {
+    /// Whether each AI step the settings turn on is reachable, accepts its
+    /// key and has its model. Only lists models: costs nothing, sends no
+    /// family data. Reads the server's FA_* settings from the environment.
+    Check,
 }
 
 #[derive(Subcommand)]
@@ -613,6 +643,16 @@ async fn run(command: Command) -> Result<()> {
             Ok(())
         }
         Command::Plugin(command) => run_plugin(command).await,
+        Command::Ai(AiCommand::Check) => {
+            let findings = ai_check::run(|name| std::env::var(name).ok()).await?;
+            for f in &findings {
+                println!("{f}");
+            }
+            if ai_check::failed(&findings) {
+                bail!("an AI step that is set up does not work (see the fail lines above)");
+            }
+            Ok(())
+        }
         Command::Member(MemberCommand::Export {
             member,
             out,
@@ -700,6 +740,20 @@ async fn run_plugin(command: PluginCommand) -> Result<()> {
             }
             println!("installed into {}", target.display());
             println!("the server picks it up within a minute; approve new permissions in Settings");
+            Ok(())
+        }
+        PluginCommand::List {
+            data_dir,
+            key_file,
+            bundle,
+            json,
+        } => {
+            let rows = plugin_list::rows(&data_dir, &key_file, bundle.as_deref()).await?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&rows)?);
+            } else {
+                print!("{}", plugin_list::table(&rows));
+            }
             Ok(())
         }
     }

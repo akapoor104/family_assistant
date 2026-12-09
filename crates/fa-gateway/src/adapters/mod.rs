@@ -71,3 +71,22 @@ pub(crate) fn count(value: &Value, a: &str, b: &str) -> u64 {
         .and_then(Value::as_u64)
         .unwrap_or(0)
 }
+
+/// The `id` of each entry of `value[list]`, with `prefix` removed (Gemini
+/// names models `models/<id>`).
+pub(crate) fn model_ids(
+    value: &Value,
+    list: &str,
+    key: &str,
+    prefix: &str,
+) -> Result<Vec<String>, ProviderError> {
+    let entries = value
+        .get(list)
+        .and_then(Value::as_array)
+        .ok_or(ProviderError::BadResponse("no model list"))?;
+    Ok(entries
+        .iter()
+        .filter_map(|m| m.get(key).and_then(Value::as_str))
+        .map(|id| id.strip_prefix(prefix).unwrap_or(id).to_owned())
+        .collect())
+}

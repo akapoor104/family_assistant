@@ -29,6 +29,23 @@ RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run build
 
+# --- Plugins: WebAssembly, the same on every architecture --------------------
+# Built once on the build machine. The image carries them in /app/plugins with
+# an index.json; nothing is installed until the admin runs
+# `deploy/fa plugins install` (DECISIONS 920).
+FROM --platform=$BUILDPLATFORM ${RUST_IMAGE} AS plugins
+WORKDIR /src
+RUN rustup target add wasm32-wasip2
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ crates/
+COPY plugins/ plugins/
+COPY wit/ wit/
+COPY schemas/ schemas/
+COPY scripts/plugin-bundle.sh scripts/plugin-lib.sh scripts/
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target-wasm \
+    CARGO_TARGET_DIR=/src/target-wasm scripts/plugin-bundle.sh /out/plugins
+
 # --- Server binary -----------------------------------------------------------
 FROM --platform=$BUILDPLATFORM ${RUST_IMAGE} AS server
 # Set by BuildKit: the architecture of the image being built, and of this machine.
@@ -98,11 +115,14 @@ COPY --from=server /out/fa-server /usr/local/bin/fa-server
 # Admin tool for setup, backup and restore; run through deploy/fa-cli.sh.
 COPY --from=server /out/fa-cli /usr/local/bin/fa-cli
 COPY --from=web /src/web/build /app/web
+# Bundled plugins, read-only; `fa-cli plugin list` compares them with the host.
+COPY --from=plugins /out/plugins /app/plugins
 
 # Paths inside the container. FA_PUBLIC_URL and the rest come from Compose.
 ENV FA_LISTEN=0.0.0.0:8080 \
     FA_DATA_DIR=/data \
     FA_WEB_DIR=/app/web \
+    FA_PLUGIN_BUNDLE=/app/plugins \
     FA_MASTER_KEY_FILE=/run/secrets/master_key \
     RUST_LOG=info
 

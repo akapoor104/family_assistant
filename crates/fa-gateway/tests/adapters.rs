@@ -271,3 +271,57 @@ async fn jev_choice_question() {
         ProviderError::Unsupported
     );
 }
+
+#[tokio::test]
+async fn list_models_names_the_models_each_service_offers() {
+    let fake = serve(vec![(
+        200,
+        r#"{"object":"list","data":[{"id":"llama3.2"},{"id":"qwen3:8b"}]}"#.into(),
+    )])
+    .await;
+    let local = OpenAiCompatible::new(client(), "local", format!("{}/v1", fake.url), None, "x");
+    assert_eq!(local.list_models().await.unwrap(), ["llama3.2", "qwen3:8b"]);
+    assert_eq!(fake.requests()[0].path, "/v1/models");
+    assert!(!fake.requests()[0].headers.contains_key("authorization"));
+
+    let fake = serve(vec![
+        (
+            200,
+            r#"{"data":[{"id":"claude-haiku-5-5","type":"model"}],"has_more":false}"#.into(),
+        ),
+        (401, r#"{"error":{"message":"bad key"}}"#.into()),
+    ])
+    .await;
+    let anthropic = Anthropic::new(client(), fake.url.clone(), Secret::new("sk-ant-test"), "m");
+    assert_eq!(anthropic.list_models().await.unwrap(), ["claude-haiku-5-5"]);
+    let seen = &fake.requests()[0];
+    assert_eq!(seen.path, "/v1/models");
+    assert_eq!(seen.headers["x-api-key"], "sk-ant-test");
+    assert_eq!(seen.headers["anthropic-version"], "2023-06-01");
+    assert_eq!(
+        anthropic.list_models().await.unwrap_err(),
+        ProviderError::Unauthorized
+    );
+
+    let fake = serve(vec![(
+        200,
+        r#"{"models":[{"name":"models/gemini-x"},{"name":"models/gemini-y"}]}"#.into(),
+    )])
+    .await;
+    let gemini = Gemini::new(client(), fake.url.clone(), Secret::new("g-key"), "gemini-x");
+    assert_eq!(
+        gemini.list_models().await.unwrap(),
+        ["gemini-x", "gemini-y"]
+    );
+    assert_eq!(fake.requests()[0].path, "/v1beta/models");
+    assert_eq!(fake.requests()[0].headers["x-goog-api-key"], "g-key");
+
+    // Jev has no call that costs nothing: nothing is sent.
+    let fake = serve(vec![(200, "{}".into())]).await;
+    let jev = Jev::new(client(), fake.url.clone(), Secret::new("k"), "jev-latest");
+    assert_eq!(
+        jev.list_models().await.unwrap_err(),
+        ProviderError::Unsupported
+    );
+    assert!(fake.requests().is_empty());
+}

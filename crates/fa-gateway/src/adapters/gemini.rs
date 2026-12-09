@@ -13,7 +13,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Secret, count, join, send_json};
+use super::{Secret, count, join, model_ids, send_json};
 use crate::provider::{BoxFuture, ChatRequest, ChatResponse, Provider, ProviderError, Usage};
 
 /// The Gemini API.
@@ -49,6 +49,20 @@ impl Provider for Gemini {
 
     fn model(&self) -> &str {
         &self.model
+    }
+
+    /// `GET {base}/v1beta/models?pageSize=1000`; the answer is
+    /// `models[].name`, each `models/<id>`.
+    fn list_models(&self) -> BoxFuture<'_, Result<Vec<String>, ProviderError>> {
+        Box::pin(async move {
+            let answer = send_json(
+                self.client
+                    .get(join(&self.base_url, "v1beta/models?pageSize=1000"))
+                    .header("x-goog-api-key", self.api_key.expose()),
+            )
+            .await?;
+            model_ids(&answer, "models", "name", "models/")
+        })
     }
 
     fn chat<'a>(
