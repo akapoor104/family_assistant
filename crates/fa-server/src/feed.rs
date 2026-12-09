@@ -6,6 +6,7 @@
 //! | Route | Who | Does |
 //! |---|---|---|
 //! | `GET /api/feed?before&limit` | any member | The items the viewer may see, newest first |
+//! | `GET /api/feed/people` | any member | The members and households a note may go to |
 //! | `POST /api/feed/notes` | any member | A note to a member, a household or `family` |
 //! | `POST /api/feed/{id}/cheer`, `DELETE ...` | who can see the item | Cheer, or take it back |
 //! | `POST /api/feed/asks` | any member | Ask for Summary or Full of a plugin |
@@ -58,6 +59,7 @@ const MAX_TITLE: usize = 100;
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/feed", get(list))
+        .route("/feed/people", get(people))
         .route("/feed/notes", post(send_note))
         .route("/feed/asks", post(ask))
         .route("/feed/asks/{id}/approve", post(approve))
@@ -562,6 +564,30 @@ async fn list(
 }
 
 // ----- notes and cheers --------------------------------------------------------
+
+/// Who a note may go to: the other members and the households, by name.
+async fn people(
+    State(state): State<AppState>,
+    current: CurrentSession,
+) -> Result<Json<Value>, ApiError> {
+    let store = state.store();
+    let members: Vec<Value> = store
+        .members()
+        .list()
+        .await?
+        .into_iter()
+        .filter(|m| m.id != current.member.id)
+        .map(|m| json!({ "id": m.id, "name": m.name }))
+        .collect();
+    let households: Vec<Value> = store
+        .households()
+        .list()
+        .await?
+        .into_iter()
+        .map(|h| json!({ "id": h.id, "name": h.name }))
+        .collect();
+    Ok(Json(json!({ "members": members, "households": households })))
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
