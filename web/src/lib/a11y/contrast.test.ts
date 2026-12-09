@@ -2,9 +2,8 @@
 // no layout, so axe cannot check this; the pairs below are the ones the
 // components draw (text on page or card, text on filled buttons, status words,
 // control borders, focus ring).
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { MODES, TOKENS, contrastRatio, cssVars, type Mode } from '#lib/modes.ts';
 
 const TEXT = 4.5;
@@ -85,29 +84,32 @@ describe('every mode', () => {
 	});
 });
 
-describe('colours come from the tokens only', () => {
-	function files(dir: string): string[] {
-		return readdirSync(dir).flatMap((name) => {
-			const path = join(dir, name);
-			if (statSync(path).isDirectory()) return files(path);
-			return /\.(svelte|css)$/.test(name) ? [path] : [];
-		});
-	}
+/** Every component source, by path under `src/`; `app.css` is imported on its own. */
+const appCss = readFileSync(`${process.cwd()}/src/app.css`, 'utf8');
+const withCss = (sources: Record<string, string>) => ({ ...sources, '/src/app.css': appCss });
+const SOURCES = import.meta.glob<string>('/src/**/*.svelte', {
+	query: '?raw',
+	import: 'default',
+	eager: true
+});
 
+describe('colours come from the tokens only', () => {
 	it('no component or stylesheet writes its own colour', () => {
 		const literal = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/;
-		const offenders = files(join(__dirname, '../..'))
-			.filter((f) => literal.test(readFileSync(f, 'utf8').replace(/<!--[\s\S]*?-->/g, '')));
+		const offenders = Object.entries(withCss(SOURCES))
+			.filter(([, text]) => literal.test(text.replace(/<!--[\s\S]*?-->/g, '')))
+			.map(([path]) => path);
+		expect(Object.keys(SOURCES).length).toBeGreaterThan(50);
 		expect(offenders).toEqual([]);
 	});
 
 	it('the focus ring is drawn from tokens and never removed', () => {
-		const css = readFileSync(join(__dirname, '../../app.css'), 'utf8');
+		const css = appCss;
 		expect(css).toMatch(/:focus-visible\s*{[^}]*var\(--fa-focus-width\)[^}]*var\(--fa-accent\)/);
-		const offenders = files(join(__dirname, '../..')).filter((f) =>
-			/outline:\s*(none|0)\b/.test(readFileSync(f, 'utf8'))
-		);
+		const offenders = Object.entries(withCss(SOURCES))
+			.filter(([, text]) => /outline:\s*(none|0)\b/.test(text))
+			.map(([path]) => path);
 		// `main:focus` only: the skip link target is not a control.
-		expect(offenders.map((f) => f.split('/src/')[1])).toEqual(['app.css']);
+		expect(offenders).toEqual(['/src/app.css']);
 	});
 });

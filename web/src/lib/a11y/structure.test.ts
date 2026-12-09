@@ -2,13 +2,12 @@
 // (landmarks, skip link, language) and the form error wiring.
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mode } from '#lib/mode.svelte.ts';
 import { ME, fakeFetch } from '#lib/test-fetch.ts';
 import View from '#lib/view/View.svelte';
 import type { Component, ViewHandlers } from '#lib/view/types.ts';
+import html from '../../app.html?raw';
 import Layout from '../../routes/+layout.svelte';
 import { violations } from './axe.ts';
 
@@ -22,7 +21,6 @@ const children = createRawSnippet(() => ({ render: () => '<h1>Page</h1>' }));
 
 describe('page shell', () => {
 	it('declares the language, and has a skip link, a header, a nav and one main', async () => {
-		const html = readFileSync(join(__dirname, '../../app.html'), 'utf8');
 		expect(html).toMatch(/<html lang="en"/);
 		fakeFetch({ 'GET /api/me': ME });
 		const { container } = render(Layout, { children });
