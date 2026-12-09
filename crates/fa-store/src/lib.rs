@@ -35,6 +35,7 @@ mod pins;
 mod plugins;
 mod records;
 mod relations;
+mod reviews;
 mod secrets;
 mod sessions;
 mod snapshot;
@@ -81,6 +82,7 @@ pub use records::{
     Records, Visibility,
 };
 pub use relations::Relations;
+pub use reviews::ReviewNotices;
 pub use secrets::Secrets;
 pub use sessions::{NewSession, Session, SessionToken, Sessions};
 pub use snapshot::{check_database, snapshot_database};
@@ -168,6 +170,12 @@ impl Store {
     #[must_use]
     pub fn pool(&self) -> &SqlitePool {
         &self.pool
+    }
+
+    /// Review-ready notices already sent (WP-6.1).
+    #[must_use]
+    pub fn review_notices(&self) -> ReviewNotices<'_> {
+        ReviewNotices::new(&self.pool)
     }
 
     /// Family members.
@@ -393,6 +401,7 @@ mod tests {
                 "plugins",
                 "push_subscriptions",
                 "records",
+                "review_notices",
                 "schedules",
                 "secrets",
                 "sessions",
