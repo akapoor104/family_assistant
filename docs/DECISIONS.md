@@ -876,6 +876,13 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | 770 | Admin routes: `GET /api/hub/displays` (admin), `POST /api/hub/displays` (`{name, household_id}`; admin with Google sign-in as `require_admin_change`; `404` for an unknown household; answers `display`, `enrol_code`, `enrol_path`, `expires_at`), `POST /api/hub/displays/{id}/revoke`. A display's household is fixed at creation; to change it, revoke and make a new one. Deleting a household deletes its displays (`ON DELETE CASCADE`) | Fewest moving parts |
 | 771 | Not done here: a display has no name for itself on screen beyond the household, no per-display plugin choice (what appears follows sharing alone), no "last seen" in the Settings list, and `hub_displays` rows of revoked displays are kept for the record | Smaller change; add on request |
 
+## Added 2026-12-08, M6 integration (lead)
+
+| # | Decision | Why |
+|---|---|---|
+| 880 | The server reads new `goal.milestone.reached` events into the feed every two minutes (`fa_server::feed::ingest_milestones`, started in `main.rs` after the state is built), as well as when the feed is opened | Closes the WP-6.6 open item (DECISIONS 730): a milestone reaches the feed within minutes |
+| 881 | Turning a plugin off for a member (`PUT /api/enablement/{plugin}`) also clears that member's discoverable listing for it, in the same request; the lazy check at read time stays as a second guard | Closes the WP-6.6 open item (DECISIONS 743): turning the plugin on again never brings the listing back |
+
 ## Open items
 
 | Item | Needed by |
@@ -913,8 +920,6 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | Contract change: let a notification link name a core screen: either allow `core` with a `view` that is an app path in `common.schema.json#/$defs/link`, or add an `app_path` form (DECISIONS 233, 711) | M6 |
 | Contract change: add `reviews` to the Nav list in DESIGN_SPEC section 2, if it lists the screens (a `Reviews` link was added to `Nav.svelte`) | M6 |
 | Contract change: add the feed routes to `api.openapi.yaml`: `GET /api/feed`, `GET /api/feed/people`, `POST /api/feed/notes`, `POST` and `DELETE /api/feed/{id}/cheer`, `POST /api/feed/asks`, `POST /api/feed/asks/{id}/approve` and `.../decline`, `GET /api/feed/discovery`, `PUT /api/feed/discovery/{plugin}`, with the entry shape of DECISIONS 745 and the error codes `fixed_rule`, `already_allowed`, `already_asked`, `wrong_state`, `not_on`, `adults_only` (DECISIONS 730 to 749) | M6 |
-| Outside WP-6.6: a periodic call to `fa_server::feed::ingest_milestones` from the server's housekeeping, so a milestone is read within minutes and not at the next opening of the feed (DECISIONS 730) | M6 |
-| Outside WP-6.6: when a plugin is switched off for a member, delete their `feed_discoverable` row in the same step (an enablement hook), so turning it on again never brings the listing back (DECISIONS 743) | M6 |
 | Contract change: `docs/DATA_FORMATS.md` section 9 lists `suggestion` as a kind and the schema allows it, but nothing creates it and the feed does not show it | M6 |
 
 ## What has and has not been checked

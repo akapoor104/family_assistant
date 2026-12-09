@@ -395,6 +395,14 @@ async fn set(
     // Turning off must say what happens to the data.
     let choice = body.data.ok_or_else(invalid)?;
     store.enablement().disable(&id, &subject).await?;
+    // A member who stops using a plugin is no longer listed as using it in
+    // the feed's discovery list (DECISIONS 743).
+    if let Subject::Member(member) = &subject {
+        store
+            .feed()
+            .set_discoverable(member, &id, false, state.now())
+            .await?;
+    }
     let mut out =
         json!({ "plugin": id, "subject": subject, "on": false, "data": choice_name(choice) });
     if choice == DataChoice::Delete {

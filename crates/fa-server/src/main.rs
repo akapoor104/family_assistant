@@ -216,6 +216,21 @@ async fn main() -> anyhow::Result<()> {
     state.set_notifier(notifier);
     state.set_tasks(tasks);
     state.set_plugins(plugins);
+
+    // Family feed: turn new `goal.milestone.reached` events into feed items
+    // within minutes, not only when someone opens the feed (DECISIONS 730).
+    let milestone_ticker = {
+        let state = state.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(120));
+            loop {
+                tick.tick().await;
+                if let Err(e) = fa_server::feed::ingest_milestones(&state).await {
+                    tracing::warn!(error = %e, "feed milestones were not read");
+                }
+            }
+        })
+    };
     let listener = tokio::net::TcpListener::bind(settings.listen)
         .await
         .with_context(|| format!("binding {}", settings.listen))?;
@@ -235,6 +250,7 @@ async fn main() -> anyhow::Result<()> {
     sweeper.abort();
     backup_watch.abort();
     review_notices.abort();
+    milestone_ticker.abort();
     watcher.abort();
     bus_worker.abort();
     gateway_worker.abort();
