@@ -211,8 +211,11 @@ async fn rotate_locked(
     let dir = dir_of(db);
     let marker = dir.join(MARKER);
     let had_marker = marker.exists();
-    std::fs::write(&marker, b"master key rotation in progress; run fa-cli key rotate again\n")
-        .map_err(io)?;
+    std::fs::write(
+        &marker,
+        b"master key rotation in progress; run fa-cli key rotate again\n",
+    )
+    .map_err(io)?;
     let (o, n) = (Ciphers::new(old), Ciphers::new(new));
     let mut report = RotateReport::default();
 
@@ -250,10 +253,10 @@ async fn rotate_locked(
     for (temp, target) in &staged {
         std::fs::rename(temp, target).map_err(io)?;
     }
-    if !staged.is_empty() {
-        if let Ok(d) = std::fs::File::open(dir.join("files")) {
-            let _ = d.sync_all();
-        }
+    if !staged.is_empty()
+        && let Ok(d) = std::fs::File::open(dir.join("files"))
+    {
+        let _ = d.sync_all();
     }
     Ok(report)
 }
@@ -269,7 +272,6 @@ async fn walk<'a>(
     db: &Path,
     staged: &mut Vec<(PathBuf, PathBuf)>,
 ) -> Result<(), StoreError> {
-
     // secrets
     pass.set(&o.secrets, n.map(|n| &n.secrets));
     let rows = sqlx::query("SELECT name, ciphertext FROM secrets")
@@ -302,9 +304,10 @@ async fn walk<'a>(
             row.try_get("id")?,
         );
         let body: Vec<u8> = row.try_get("body")?;
-        if let Some(fresh) =
-            pass.value(&body, &crate::records::aad(&plugin, &subject, &collection, &id))?
-        {
+        if let Some(fresh) = pass.value(
+            &body,
+            &crate::records::aad(&plugin, &subject, &collection, &id),
+        )? {
             sqlx::query(
                 "UPDATE records SET body = ? \
                  WHERE plugin = ? AND subject = ? AND collection = ? AND id = ?",
@@ -333,9 +336,10 @@ async fn walk<'a>(
             row.try_get("id")?,
         );
         let body: Vec<u8> = row.try_get("body")?;
-        if let Some(fresh) =
-            pass.value(&body, &crate::records::aad(&plugin, &subject, &collection, &id))?
-        {
+        if let Some(fresh) = pass.value(
+            &body,
+            &crate::records::aad(&plugin, &subject, &collection, &id),
+        )? {
             sqlx::query(
                 "UPDATE plugin_snapshot_records SET body = ? WHERE plugin = ? \
                  AND snapshot_version = ? AND subject = ? AND collection = ? AND id = ?",
@@ -353,9 +357,10 @@ async fn walk<'a>(
 
     // tasks
     pass.set(&o.tasks, n.map(|n| &n.tasks));
-    let rows = sqlx::query("SELECT id, owner, title_sealed FROM tasks WHERE title_sealed IS NOT NULL")
-        .fetch_all(&mut *conn)
-        .await?;
+    let rows =
+        sqlx::query("SELECT id, owner, title_sealed FROM tasks WHERE title_sealed IS NOT NULL")
+            .fetch_all(&mut *conn)
+            .await?;
     for row in rows {
         let (id, owner): (String, String) = (row.try_get("id")?, row.try_get("owner")?);
         let sealed: Vec<u8> = row.try_get("title_sealed")?;
@@ -463,10 +468,14 @@ async fn walk<'a>(
             }
             Err(e) => return Err(io(e)),
         };
-        if let Some(fresh) = pass.value(&sealed, &crate::files::aad_parts(&id, &plugin, &subject))? {
+        if let Some(fresh) =
+            pass.value(&sealed, &crate::files::aad_parts(&id, &plugin, &subject))?
+        {
             let temp = files_dir.join(format!("{id}{STAGED_SUFFIX}"));
             std::fs::write(&temp, &fresh).map_err(io)?;
-            std::fs::File::open(&temp).and_then(|f| f.sync_all()).map_err(io)?;
+            std::fs::File::open(&temp)
+                .and_then(|f| f.sync_all())
+                .map_err(io)?;
             staged.push((temp, path));
         }
     }
@@ -492,11 +501,12 @@ mod tests {
         .unwrap();
         let mut found = Vec::new();
         for (table,) in tables {
-            let cols: Vec<(String, String)> =
-                sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT name, type FROM pragma_table_info('{table}')")))
-                    .fetch_all(store.pool())
-                    .await
-                    .unwrap();
+            let cols: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT name, type FROM pragma_table_info('{table}')"
+            )))
+            .fetch_all(store.pool())
+            .await
+            .unwrap();
             for (name, kind) in cols {
                 if kind.eq_ignore_ascii_case("BLOB") {
                     found.push(format!("{table}.{name}"));

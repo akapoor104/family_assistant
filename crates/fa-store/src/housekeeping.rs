@@ -97,7 +97,12 @@ pub async fn prune_all(
             &cutoff,
         )
         .await?,
-        sessions: run(&mut tx, "DELETE FROM sessions WHERE expires_at <= ?", &now_db).await?,
+        sessions: run(
+            &mut tx,
+            "DELETE FROM sessions WHERE expires_at <= ?",
+            &now_db,
+        )
+        .await?,
         hub_codes: run(
             &mut tx,
             "UPDATE hub_displays SET code_hash = NULL, code_expires_at = NULL \
@@ -105,7 +110,12 @@ pub async fn prune_all(
             &cutoff,
         )
         .await?,
-        ai_cache: run(&mut tx, "DELETE FROM ai_cache WHERE expires_at <= ?", &now_db).await?,
+        ai_cache: run(
+            &mut tx,
+            "DELETE FROM ai_cache WHERE expires_at <= ?",
+            &now_db,
+        )
+        .await?,
         plugin_failures: run(&mut tx, "DELETE FROM plugin_failures WHERE at < ?", &cutoff).await?,
         audit: run(&mut tx, "DELETE FROM audit WHERE at < ?", &audit_cutoff).await?,
     };

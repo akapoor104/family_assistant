@@ -63,12 +63,48 @@ const NOW: &str = "2026-12-08T00:00:00Z";
 #[tokio::test]
 async fn old_delivered_events_go_and_pending_or_recent_ones_stay() {
     let store = setup().await;
-    event(&store, "evt_old_done", "2026-09-08T23:00:00.000Z", Some("delivered")).await;
-    event(&store, "evt_old_skip", "2026-06-01T00:00:00.000Z", Some("skipped")).await;
-    event(&store, "evt_old_disc", "2026-06-01T00:00:00.000Z", Some("discarded")).await;
-    event(&store, "evt_old_pend", "2026-06-01T00:00:00.000Z", Some("pending")).await;
-    event(&store, "evt_old_dead", "2026-06-01T00:00:00.000Z", Some("dead")).await;
-    event(&store, "evt_recent", "2026-09-10T00:00:00.000Z", Some("delivered")).await;
+    event(
+        &store,
+        "evt_old_done",
+        "2026-09-08T23:00:00.000Z",
+        Some("delivered"),
+    )
+    .await;
+    event(
+        &store,
+        "evt_old_skip",
+        "2026-06-01T00:00:00.000Z",
+        Some("skipped"),
+    )
+    .await;
+    event(
+        &store,
+        "evt_old_disc",
+        "2026-06-01T00:00:00.000Z",
+        Some("discarded"),
+    )
+    .await;
+    event(
+        &store,
+        "evt_old_pend",
+        "2026-06-01T00:00:00.000Z",
+        Some("pending"),
+    )
+    .await;
+    event(
+        &store,
+        "evt_old_dead",
+        "2026-06-01T00:00:00.000Z",
+        Some("dead"),
+    )
+    .await;
+    event(
+        &store,
+        "evt_recent",
+        "2026-09-10T00:00:00.000Z",
+        Some("delivered"),
+    )
+    .await;
     sqlx::query(
         "INSERT INTO dead_letters (event_id, subscriber, attempts, error, died_at) \
          VALUES ('evt_old_dead', 'plug', 5, 'x', '2026-06-01T00:00:00.000Z')",
@@ -79,7 +115,11 @@ async fn old_delivered_events_go_and_pending_or_recent_ones_stay() {
 
     let dry = prune_all(&store, at(NOW), true).await.unwrap();
     assert_eq!(dry.events, 3);
-    assert_eq!(count(&store, "events").await, 6, "a dry run deletes nothing");
+    assert_eq!(
+        count(&store, "events").await,
+        6,
+        "a dry run deletes nothing"
+    );
 
     let report = prune_all(&store, at(NOW), false).await.unwrap();
     assert_eq!(report, dry);
@@ -94,7 +134,13 @@ async fn old_delivered_events_go_and_pending_or_recent_ones_stay() {
 #[tokio::test]
 async fn a_later_clock_prunes_what_the_earlier_one_kept() {
     let store = setup().await;
-    event(&store, "evt_recent", "2026-09-10T00:00:00.000Z", Some("delivered")).await;
+    event(
+        &store,
+        "evt_recent",
+        "2026-09-10T00:00:00.000Z",
+        Some("delivered"),
+    )
+    .await;
     assert_eq!(prune_all(&store, at(NOW), false).await.unwrap().events, 0);
     let later = prune_all(&store, at("2026-12-10T00:00:00Z"), false)
         .await

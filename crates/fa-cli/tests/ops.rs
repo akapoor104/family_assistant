@@ -147,7 +147,7 @@ async fn reads_everything(f: &Fixture, key: &MasterKey) -> bool {
     result == Some(true)
 }
 
-fn rotate_args<'a>(f: &'a Fixture) -> Vec<&'a str> {
+fn rotate_args(f: &Fixture) -> Vec<&str> {
     vec![
         "key",
         "rotate",
@@ -274,7 +274,13 @@ async fn prune_counts_with_dry_run_and_removes_otherwise() {
     store.close().await;
 
     let args = |extra: &'static str| {
-        let mut v = vec!["prune", "--data-dir", s(&f.data), "--key-file", s(&f.key_file)];
+        let mut v = vec![
+            "prune",
+            "--data-dir",
+            s(&f.data),
+            "--key-file",
+            s(&f.key_file),
+        ];
         v.push(extra);
         v
     };
@@ -282,9 +288,21 @@ async fn prune_counts_with_dry_run_and_removes_otherwise() {
     assert!(out.contains("would remove 1 finished events"), "{out}");
     let out = ok(&fa_cli(&args("--dry-run")));
     assert!(out.contains("would remove 1 finished events"), "{out}");
-    let out = ok(&fa_cli(&["prune", "--data-dir", s(&f.data), "--key-file", s(&f.key_file)]));
+    let out = ok(&fa_cli(&[
+        "prune",
+        "--data-dir",
+        s(&f.data),
+        "--key-file",
+        s(&f.key_file),
+    ]));
     assert!(out.contains("removed 1 finished events"), "{out}");
-    let out = ok(&fa_cli(&["prune", "--data-dir", s(&f.data), "--key-file", s(&f.key_file)]));
+    let out = ok(&fa_cli(&[
+        "prune",
+        "--data-dir",
+        s(&f.data),
+        "--key-file",
+        s(&f.key_file),
+    ]));
     assert!(out.contains("removed 0 rows in all"), "{out}");
     assert!(reads_everything(&f, &key).await);
 }

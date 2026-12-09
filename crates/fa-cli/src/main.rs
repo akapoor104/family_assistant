@@ -715,9 +715,12 @@ fn print_rotation(report: &key_rotate::Report, key_file: &Path) {
     println!("     different key and does not change.");
     println!("  3. Take a new backup now (`fa-cli.sh backup`). Backups made before this");
     println!("     rotation can only be restored with the OLD master key: keep the old sheet");
-    println!("     section until they are gone, then delete {}.", report.old_key_file.display());
+    println!(
+        "     section until they are gone, then delete {}.",
+        report.old_key_file.display()
+    );
     println!();
-    print!("{}", &*report.sheet_section);
+    print!("{}", *report.sheet_section);
 }
 
 fn print_restore(report: &restore::Report, data_dir: &Path) {
