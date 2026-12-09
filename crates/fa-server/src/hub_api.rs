@@ -307,7 +307,7 @@ async fn cards(
     for (id, name) in names {
         subjects.push((Subject::Member(id.clone()), name.clone()));
     }
-    subjects.sort_by(|a, b| a.0.to_string().cmp(&b.0.to_string()));
+    subjects.sort_by_key(|s| s.0.to_string());
     let mut ids = plugins.registry().live_ids();
     ids.sort();
     let mut out = Vec::new();
