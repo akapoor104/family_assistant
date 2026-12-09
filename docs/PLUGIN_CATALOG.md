@@ -59,28 +59,28 @@ Wave 1 is the agreed first set: one plugin per family. Waves 2 and 3 are suggest
 
 ### `event-planner` (Lifestyle)
 - **For:** everyone; child via guardian. **Scope:** member or household, chosen per plan. **Data class:** personal.
-- **Does:** birthdays and trips as plans with a date, people, budget and checklist. Publishes `event.birthday.upcoming` (lead time configurable) and `event.trip.planned`. Syncs to calendar via tasks.
-- **AI use:** public research for ideas and itineraries (no names sent).
+- **Does:** birthdays and trips as plans with a date, people, budget and checklist; a checklist item with a date becomes a task (so it reaches Home and calendar sync). Publishes `event.birthday.upcoming` (lead time set per plan, default 21 days, once per birthday per year) and `event.trip.planned` (when a trip is saved or changed). A birthday plan kept by a member reaches that member's `shopper`; a household plan's birthday reaches no member-scope subscriber (DECISIONS 463).
+- **AI use:** public research for ideas and itineraries through `decide.research` (age, interests, place, month and a rounded budget; never a name). Works with `decide` unavailable: the starter checklist is always there.
 
 ### `shopper` (Shopping)
-- **For:** adults; child may keep a wish list. **Scope:** member. **Data class:** personal.
+- **For:** adults; a child keeps a wish list only (audience `everyone`, DECISIONS 520). **Scope:** member. **Data class:** personal. Gift needs are private to the planner (DECISIONS 524).
 - **Does:** a need ("gift for a 10-year-old who likes robotics, under $50") becomes a shortlist with reasons. Gift mode reacts to `event.birthday.upcoming`; bargain mode tracks a target price. Publishes `purchase.planned` and `purchase.made`.
 - **AI use:** live web research with sources, answered asynchronously; classification of options by Jev or the local model. Ages and interests are sent, never names. Prices are shown as found on a date, not as guaranteed.
 
 ### `health-coach` (Health)
 - **For:** each member individually; child via guardian with kid-suitable goals. **Scope:** member. **Data class:** sensitive.
-- **Does:** a health interview builds the health summary file; the member picks a few habits (walking, sleep, water, strength); daily or weekly check-ins by intake or tap; encouragement and adjustment. No single wearable is assumed, so entry is manual or by voice, with an import hook for later.
-- **AI use:** local model only for coaching wording. General topic research ("benefits of balance exercises for older adults") may go out as public questions with no personal detail.
+- **Does:** a health interview builds the health summary file; rules read it to offer habits; the member picks a few (walking, sleep, water, strength, their own; a child gets active play, water and bedtime); daily or weekly check-ins by intake ("walked 20 minutes") or tap; streaks and weekly progress; a daily check-in task under the generic title "Health check-in". Publishes `health.checkin.missed` (only when the member chooses it; empty payload) and `goal.milestone.reached` (a generic title such as "Habit streak: 30 days"). No single wearable is assumed, so entry is manual or by voice, with an import hook for later. Not medical advice; every screen says so.
+- **AI use:** none is needed: ideas and encouragement are rules. Optionally (a setting, default off) the local model rewords one sentence of encouragement; it is asked as `sensitive`, so it never leaves the server, and arrives as `decide.result`. Topic research is not used (DECISIONS 559).
 - **Sharing default:** private; grandparents are offered Summary to parents.
 
 ### `career-skill-coach` (Growth & Education)
-- **For:** parents (career and skills), child (skills only, Kid mode). **Scope:** member. **Data class:** personal. The child's practice tasks can name a guardian as approver.
-- **Does:** an interview captures current role, strengths, interests and a target; produces a skill plan with small weekly practice tasks and milestones; tracks streaks. For the child: age-suitable skills (typing, coding, an instrument, a sport) with guardian-visible progress.
-- **AI use:** public research for learning paths and resources; local model for feedback wording.
+- **For:** parents (career and skills), child (skills only, Kid mode). **Scope:** member. **Data class:** personal. Audience `everyone`; the child sees only the skills path (DECISIONS 581). The child's practice tasks can name a guardian as approver, which the guardian turns on from the child's page (DECISIONS 589).
+- **Does:** an interview captures current role, strengths, interests and a target; produces a skill plan with small weekly practice tasks and milestones; tracks weeks of practice in a row by reading `tasks.list` and publishes `goal.milestone.reached` under a generic title (DECISIONS 588, 590). Starter plans for ten skills are built in and are suggestions. For the child: age-suitable skills (typing, coding, an instrument, a sport) with guardian-visible progress.
+- **AI use:** public research for learning paths and resources; local model for feedback wording. Research questions are built from the skill, level and an age band only, never a name or typed text; the plugin works with `decide` unavailable.
 
 ### `retirement-tax-planner` (Money)
 - **For:** adults only. **Scope:** household (each household has its own plan). **Data class:** sensitive.
-- **Does:** reads the financial summary file (built by interview or imported), then runs local calculations: retirement projection under a few scenarios, contribution room, withdrawal order, a tax-year estimate and a checklist of dated tax tasks. Yearly limits and brackets come from a data pack that is updated by swapping the pack, not the code. Each pack names its official source and the person who reviewed it; the plugin will not estimate a tax year without a reviewed pack, and an admin task each January prompts the review. This is a meta-analysis of supplied aggregates, not first-hand account analysis.
+- **Does:** reads the financial summary file (built by interview or imported), then runs local calculations: retirement projection under a few scenarios, contribution room, withdrawal order, a tax-year estimate and a checklist of dated tax tasks. Yearly limits and brackets come from a data pack that is updated by swapping the pack, not the code. Each pack names its official source and the person who reviewed it; the plugin will not estimate a tax year without a reviewed pack, and an admin task each January prompts the review (tasks are sensitive and leave the server only as "Money reminder"). The checklist dates are the pack's estimated payment dates. The financial summary also gets the plugin's disclaimer. This is a meta-analysis of supplied aggregates, not first-hand account analysis.
 - **AI use:** rules and arithmetic locally. Public research for general questions about rules and limits. No figures leave the server.
 - **Sharing default:** private; Summary shows status words only.
 
@@ -101,8 +101,8 @@ Plugins interoperate by publishing and subscribing to these topics. Payloads car
 
 | Topic | Published by | Typical subscribers | Payload (personal class unless noted) |
 |---|---|---|---|
-| `event.birthday.upcoming` | event-planner | shopper | person ref, date, age turning, days ahead |
-| `event.trip.planned` | event-planner | shopper, savings-goals, car-care | dates, destination, travel mode |
+| `event.birthday.upcoming` | event-planner | shopper | `person` (the plan's own `p_` reference, never a name), `date`, `turning` (only when a birth year is known), `days_ahead`, `plan` |
+| `event.trip.planned` | event-planner | shopper, savings-goals, car-care | `plan`, `destination`, `start`, `end` (when set), `travel_mode` (`car`, `plane`, `train`, `bus`, `boat`, `other` or `unknown`) |
 | `purchase.planned` | shopper, car-care, home-maintenance | spend-bills, savings-goals | item, category, estimate band, needed by |
 | `purchase.made` | shopper | spend-bills, warranty | item, category, date |
 | `home.task.due` / `home.task.done` | home-maintenance | reviewer | item, task |

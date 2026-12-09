@@ -16,6 +16,11 @@ members = [
     "plugins/_template",
     "plugins/home-maintenance",
     "plugins/car-care",
+    "plugins/event-planner",
+    "plugins/shopper",
+    "plugins/career-skill-coach",
+    "plugins/health-coach",
+    "plugins/retirement-tax-planner",
 ]
 
 [workspace.package]

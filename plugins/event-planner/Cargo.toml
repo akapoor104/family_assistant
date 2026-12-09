@@ -1,0 +1,21 @@
+[package]
+name = "fa-plugin-event-planner"
+description = "Event planner plugin: birthdays and trips as plans with a date, a budget and a checklist."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# The export glue needs `unsafe`, so it is denied rather than forbidden.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[dependencies]
+fa-plugin-sdk = { version = "0.1.0", path = "../../crates/fa-plugin-sdk" }

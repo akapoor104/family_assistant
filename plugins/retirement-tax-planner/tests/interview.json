@@ -1,0 +1,95 @@
+{
+  "name": "financial interview to file to screens (as system: see README): version 1 saved, update announced without figures, projection and withdrawal order shown, tax screens refused",
+  "ctx": { "viewer": "system", "subject": "h_home1", "role": "system", "now": "2026-12-08T10:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [ { "collection": "people", "id": "m_parent1", "data_class": "sensitive", "body": { "label": "You" } } ],
+  "steps": [
+    {
+      "call": "render", "view": "financial_interview",
+      "expect": { "contains": [ { "type": "interview", "action": "financial_finish" } ] }
+    },
+    {
+      "call": "action", "name": "financial_finish",
+      "payload": {
+        "filing_status": "single", "state": "CA", "dependents": 0,
+        "p1_birth_year": 1971, "p1_employment": "employed", "p1_retire_age": 65,
+        "p1_ss_monthly": 3200, "p1_claim_age": 67,
+        "gross_annual": 120000, "inc_wages": 120000,
+        "sp_essential": 50000, "sp_discretionary": 10000, "sp_retirement": 60000,
+        "a1_type": "traditional_401k", "a1_owner": "m_parent1", "a1_balance": 400000,
+        "a1_contribution": 20000, "a1_match": 5000, "a1_stocks": 70, "a1_bonds": 25, "a1_cash": 5,
+        "a2_type": "roth_ira", "a2_owner": "m_parent1", "a2_balance": 100000, "a2_contribution": 7000,
+        "tax_year": 2025, "tax_agi": 110000, "tax_federal": 14000, "tax_deduction": "standard",
+        "tax_withholding": 15000, "tax_estimated": 0,
+        "as_inflation": 2.5, "as_stocks": 6.5, "as_bonds": 3.5
+      },
+      "expect": {
+        "records": [
+          { "collection": "summary_files", "id": "financial-v1", "data_class": "sensitive", "private": true,
+            "body": { "kind": "financial", "owner": "h_home1", "as_of": "2026-12-08", "source": "interview", "members": ["m_parent1"] } }
+        ],
+        "events": [ { "topic": "finance.plan.updated", "data_class": "personal", "payload": {} } ]
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "stat", "label": "Version", "value": 1 },
+          { "type": "button", "view": "projection" },
+          { "type": "button", "view": "tax_estimate" },
+          { "type": "button", "view": "financial_versions" }
+        ],
+        "not_contains": [ { "type": "empty", "title": "No financial summary yet" } ]
+      }
+    },
+    {
+      "call": "render", "view": "projection",
+      "expect": {
+        "contains": [
+          { "type": "callout", "kind": "disclaimer" },
+          { "type": "stat", "label": "Inflation", "value": "2.5%" },
+          { "type": "stat", "label": "Stock return", "value": "6.5%" },
+          { "type": "chart", "kind": "line", "title": "Savings at the end of each year" },
+          { "cells": { "scenario": "Lower returns" } },
+          { "cells": { "scenario": "Base" } },
+          { "cells": { "scenario": "Higher returns" } },
+          { "cells": { "year": "2027", "age": "56" } },
+          { "type": "button", "view": "projection", "params": { "scenario": 0 } }
+        ],
+        "not_contains": [ { "type": "callout", "kind": "warning" } ]
+      }
+    },
+    {
+      "call": "render", "view": "projection", "params": { "scenario": 2 },
+      "expect": { "contains": [ { "type": "section", "title": "Year by year: higher returns" } ] }
+    },
+    {
+      "call": "render", "view": "withdrawal_order",
+      "expect": {
+        "contains": [
+          { "title": "1. Traditional 401(k) and IRA accounts", "note": "Traditional 401(k)" },
+          { "title": "2. Roth 401(k) and Roth IRA accounts", "note": "Roth IRA" }
+        ],
+        "not_contains": [ { "title": "1. Cash and taxable investment accounts" } ]
+      }
+    },
+    {
+      "call": "render", "view": "tax_estimate",
+      "expect": {
+        "contains": [ { "type": "callout", "kind": "warning", "title": "Not available until the tax data pack is reviewed" } ],
+        "not_contains": [ { "type": "table" }, { "label": "Share of income paid as tax" } ]
+      }
+    },
+    {
+      "call": "render", "view": "room",
+      "expect": {
+        "contains": [ { "type": "callout", "kind": "warning", "title": "Not available until the tax data pack is reviewed" } ],
+        "not_contains": [ { "type": "table" } ]
+      }
+    },
+    {
+      "call": "render", "view": "financial_versions",
+      "expect": { "contains": [ { "type": "callout", "kind": "disclaimer" } ] }
+    }
+  ]
+}

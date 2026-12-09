@@ -1,0 +1,14 @@
+{
+  "format": "family-assistant/summary",
+  "kind": "financial",
+  "version": 1,
+  "as_of": "2026-12-01",
+  "scope": "household",
+  "owner": "h_home1",
+  "source": "import",
+  "members": ["m_parent1"],
+  "data": {
+    "household": { "filing_status": "single", "state": "TX" },
+    "people": [ { "member": "m_parent1", "birth_year": 1980 } ]
+  }
+}

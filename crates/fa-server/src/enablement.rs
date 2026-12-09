@@ -56,12 +56,15 @@ pub(crate) fn audience_allows(manifest: &Manifest, member: &Member) -> bool {
 
 /// Whether the manifest is a money plugin, which a child may never have on.
 ///
-/// The contract has no explicit marker (DECISIONS 146), so this is the
-/// strictest safe reading: the manifest's `family` is `money` (the catalog's
-/// Money family), or the plugin may store `sensitive` data at all (financial
-/// and health data are sensitive, CLAUDE.md rule 5).
+/// The contract has no explicit marker (DECISIONS 146), so this reads the
+/// manifest: the `family` is `money` (the catalog's Money family), or the
+/// plugin may store `sensitive` data and its `family` is not `health`. A
+/// health plugin is sensitive too, but a guardian may turn it on for a child
+/// (DECISIONS 462); an unknown sensitive plugin is still treated as money,
+/// the stricter reading (CLAUDE.md rule 5).
 pub(crate) fn is_money(manifest: &Manifest) -> bool {
-    manifest.family == "money" || manifest.permissions.data_class_max.is_sensitive()
+    manifest.family == "money"
+        || (manifest.permissions.data_class_max.is_sensitive() && manifest.family != "health")
 }
 
 /// Whether `manifest` may be on for `subject` at all: its scope fits the

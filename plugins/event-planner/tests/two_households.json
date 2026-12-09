@@ -1,0 +1,61 @@
+{
+  "name": "two households keep separate plans, tasks and summaries; a household plan's tasks go to the adult who made it",
+  "ctx": { "viewer": "m_parent1", "subject": "h_home1", "role": "adult", "now": "2027-01-12T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "action", "name": "add_plan", "payload": { "kind": "trip", "destination": "Yosemite", "date": "2027-06-10" },
+      "expect": {
+        "records": [ { "subject": "h_home1", "collection": "plans", "id": "pl1", "body": { "title": "Trip to Yosemite", "assignee": "m_parent1" } } ]
+      }
+    },
+    {
+      "call": "action", "name": "add_item", "payload": { "plan": "pl1", "text": "Book the campsite", "due": "2027-02-01" },
+      "expect": { "tasks": [ { "subject": "h_home1", "source_ref": "plan:pl1:c9", "assignee": "m_parent1", "due": "2027-02-01" } ] }
+    },
+    {
+      "call": "render", "view": "home",
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": { "contains": [ { "type": "empty", "title": "No plans yet" } ], "not_contains": [ { "title": "Trip to Yosemite" } ] }
+    },
+    {
+      "call": "render", "view": "plan", "params": { "id": "pl1" },
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": { "contains": [ { "type": "empty", "title": "That is gone" } ] }
+    },
+    {
+      "call": "action", "name": "tick", "payload": { "plan": "pl1", "item": "c1", "checked": true },
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "add_plan", "payload": { "kind": "birthday", "who": "Sam", "date": "2027-02-01" },
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": { "records": [ { "subject": "h_home2", "collection": "plans", "id": "pl1", "body": { "title": "Sam's birthday", "assignee": "m_other1" } } ] }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.event-planner.daily", "owner": "h_home2", "payload": {} },
+      "ctx": { "viewer": "system", "role": "system", "subject": "h_home2" },
+      "expect": { "events": [ { "topic": "event.birthday.upcoming", "payload": { "person": "p_1", "days_ahead": 20 } } ] }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.event-planner.daily", "owner": "h_home1", "payload": {} },
+      "ctx": { "viewer": "system", "role": "system" },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "summary",
+      "expect": { "result": { "headline": "1 plan coming up", "metrics": [ { "label": "Coming up", "value": "1" }, { "label": "Next", "value": "Trip on 10 June" } ] } }
+    },
+    {
+      "call": "summary",
+      "ctx": { "viewer": "m_other1", "subject": "h_home2" },
+      "expect": { "result": { "metrics": [ { "label": "Coming up", "value": "1" }, { "label": "Next", "value": "Birthday on 1 February" } ] } }
+    }
+  ],
+  "expect": {
+    "records": [
+      { "subject": "h_home1", "collection": "plans", "id": "pl1", "body": { "notified_for": null } },
+      { "subject": "h_home2", "collection": "plans", "id": "pl1", "body": { "notified_for": "2027-02-01" } }
+    ]
+  }
+}

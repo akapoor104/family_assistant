@@ -1,0 +1,113 @@
+{
+  "name": "first use: empty screen, a gift need and a bargain watch by hand, bad input, unknown action",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-04T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "empty", "title": "Nothing to buy yet" },
+          { "type": "form", "action": "add_need", "payload": { "mode": "gift" } },
+          { "type": "form", "action": "add_need", "payload": { "mode": "bargain" } },
+          { "type": "form", "action": "add_need", "payload": { "mode": "wish" } },
+          { "type": "callout", "kind": "disclaimer" }
+        ],
+        "not_contains": [ { "type": "stat" } ]
+      }
+    },
+    {
+      "call": "action", "name": "add_need",
+      "payload": { "mode": "gift", "label": "Nephew", "age": "10", "interests": "robotics, space", "budget": "50", "category": "toys", "needed_by": "2027-02-20" },
+      "expect": {
+        "result": { "ok": true, "message": "Added", "view": "need", "params": { "id": "n1" } },
+        "records": [
+          { "collection": "needs", "id": "n1", "data_class": "personal", "private": true, "body": { "mode": "gift", "label": "Nephew", "age": 10, "interests": "robotics, space", "budget_max": 50, "category": "toys", "needed_by": "2027-02-20", "status": "open", "source": "manual", "pending": null } }
+        ],
+        "tasks": [
+          { "source_ref": "need:n1", "title": "Choose a gift", "due": "2027-02-15", "data_class": "personal" }
+        ],
+        "events": []
+      }
+    },
+    {
+      "call": "action", "name": "add_need",
+      "payload": { "mode": "bargain", "item": "stand mixer", "target": "250" },
+      "expect": {
+        "result": { "ok": true, "view": "need", "params": { "id": "n2" } },
+        "records": [
+          { "collection": "needs", "id": "n2", "data_class": "personal", "private": false, "body": { "mode": "bargain", "item": "stand mixer", "target": 250, "status": "open" } }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "add_need",
+      "payload": { "mode": "wish", "item": "a telescope", "note": "for the moon" },
+      "expect": { "records": [ { "collection": "needs", "id": "n3", "private": false, "body": { "mode": "wish", "item": "a telescope", "note": "for the moon" } } ] }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "stat", "label": "Open", "value": 3 },
+          { "id": "n1", "title": "Gift for Nephew", "subtitle": "For a 10-year-old · Needed by 20 February", "note": "Looking", "view": "need" },
+          { "id": "n2", "title": "stand mixer", "subtitle": "Target 250", "view": "need" },
+          { "id": "n3", "title": "a telescope", "subtitle": "for the moon" }
+        ],
+        "not_contains": [ { "type": "empty", "title": "Nothing to buy yet" } ]
+      }
+    },
+    {
+      "call": "render", "view": "need", "params": { "id": "n1" },
+      "expect": {
+        "contains": [
+          { "type": "stat", "label": "For", "value": "Nephew" },
+          { "type": "stat", "label": "Age", "value": 10 },
+          { "type": "callout", "kind": "tip", "text": "Only you can see this gift." },
+          { "type": "button", "action": "request_research", "label": "Look for ideas" },
+          { "type": "form", "action": "add_option", "payload": { "need": "n1" } },
+          { "type": "form", "action": "update_need", "payload": { "id": "n1" } },
+          { "type": "button", "action": "remove_need", "style": "danger" }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "need", "params": { "id": "n1" },
+      "ctx": { "mode": "hub" },
+      "expect": { "result": { "hide_in": ["kid", "hub"] } }
+    },
+    {
+      "call": "render", "view": "need", "params": { "id": "n99" },
+      "expect": { "contains": [ { "type": "empty", "title": "That is gone" } ] }
+    },
+    {
+      "call": "action", "name": "update_need", "payload": { "id": "n1", "interests": "robotics, space, chess", "needed_by": "2027-02-25" },
+      "expect": {
+        "records": [ { "collection": "needs", "id": "n1", "body": { "interests": "robotics, space, chess", "needed_by": "2027-02-25", "age": 10 } } ],
+        "tasks": [ { "source_ref": "need:n1", "due": "2027-02-20" } ]
+      }
+    },
+    { "call": "action", "name": "add_need", "payload": { "mode": "bargain", "item": "  " }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_need", "payload": { "mode": "gift", "age": "200" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_need", "payload": { "mode": "gift", "budget": "-5" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_need", "payload": { "mode": "gift", "needed_by": "2026-12-01" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_need", "payload": { "mode": "gift", "category": "emma" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_need", "payload": { "mode": "nonsense" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "update_need", "payload": { "id": "n99" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "update_need", "payload": { "id": "../x" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "no_such_action", "expect": { "error": "invalid" } },
+    {
+      "call": "action", "name": "add_need", "payload": { "mode": "gift" },
+      "ctx": { "viewer": "system", "role": "system" },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "action", "name": "close_need", "payload": { "id": "n2" },
+      "expect": { "records": [ { "collection": "needs", "id": "n2", "body": { "status": "closed" } } ] }
+    },
+    {
+      "call": "action", "name": "remove_need", "payload": { "id": "n1" },
+      "expect": { "absent_records": [ { "collection": "needs", "id": "n1" } ] }
+    }
+  ],
+  "expect": { "record_count": 3 }
+}

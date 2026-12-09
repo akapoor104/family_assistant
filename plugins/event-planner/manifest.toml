@@ -1,0 +1,53 @@
+# Event planner: birthdays and trips as plans (docs/PLUGIN_CATALOG.md).
+id          = "event-planner"
+contract    = "0.1"
+name        = "Event Planner"
+version     = "0.1.0"
+family      = "lifestyle"
+archetypes  = ["planner"]
+audience    = "everyone"
+# A plan belongs to a member (kept for yourself) or to the household
+# (shared); which one is decided by where it is created (DECISIONS 148).
+scope       = "both"
+description = "Plans birthdays and trips with a date, a budget and a checklist, and tells other plugins when a birthday or trip is near."
+
+# The minimum this plugin needs:
+#   store    its plans and the research it asked for
+#   tasks    one task per dated checklist item, so it shows on Home and the calendar
+#   bus      event.birthday.upcoming and event.trip.planned
+#   decide   research only: public ideas and itineraries, never a name
+# It does not use notify (task reminders already notify), peer, web or files.
+# Everything it stores is personal; nothing is sensitive.
+[permissions]
+services       = ["store", "tasks", "bus", "decide", "log"]
+data_class_max = "personal"
+decide         = ["research"]
+
+[events]
+publishes  = ["event.birthday.upcoming", "event.trip.planned"]
+# decide.result must be listed to receive the answer to a research request
+# (DECISIONS 317).
+subscribes = ["schedule.event-planner.daily", "decide.result"]
+
+# Checks once a day, early, for birthdays inside their lead time.
+[[schedules]]
+name  = "daily"
+every = "1d"
+at    = "07:00"
+
+[[intents]]
+examples = ["plan Maya's birthday party on March 3", "trip to Yosemite June 10-14"]
+keywords = ["birthday", "trip", "vacation"]
+
+[[views]]
+id    = "home"
+title = "Plans"
+
+[[views]]
+id    = "plan"
+title = "Plan"
+
+# What Summary-level sharing may show: a status, how many plans are coming
+# up and the kind and date of the next one. Never a plan title or a name.
+[summary]
+safe_fields = ["status", "upcoming_count", "next_label"]

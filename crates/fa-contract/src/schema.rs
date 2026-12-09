@@ -66,6 +66,7 @@ schemas! {
     ActionResult => "action-result.schema.json", "What `action` returns.";
     IntakeResult => "intake-result.schema.json", "What `intake` returns.";
     Scenario => "scenario.schema.json", "A plugin scenario test file.";
+    SummaryFile => "summary-file.schema.json", "A financial or health summary file.";
 }
 
 /// Serves `$ref`s from the embedded schemas only.
@@ -124,7 +125,8 @@ validators!(
     StoreFilter,
     ActionResult,
     IntakeResult,
-    Scenario
+    Scenario,
+    SummaryFile
 );
 
 /// Checks `value` against `schema`.

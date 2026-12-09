@@ -1385,10 +1385,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "fa-plugin-career-skill-coach"
+version = "0.1.0"
+dependencies = [
+ "fa-plugin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "fa-plugin-event-planner"
+version = "0.1.0"
+dependencies = [
+ "fa-plugin-sdk",
+]
+
+[[package]]
+name = "fa-plugin-health-coach"
+version = "0.1.0"
+dependencies = [
+ "fa-plugin-sdk",
+]
+
+[[package]]
 name = "fa-plugin-home-maintenance"
 version = "0.1.0"
 dependencies = [
  "fa-plugin-sdk",
+]
+
+[[package]]
+name = "fa-plugin-retirement-tax-planner"
+version = "0.1.0"
+dependencies = [
+ "fa-contract",
+ "fa-plugin-sdk",
+ "serde_json",
 ]
 
 [[package]]
@@ -1399,6 +1431,13 @@ dependencies = [
  "serde",
  "serde_json",
  "wit-bindgen 0.64.0",
+]
+
+[[package]]
+name = "fa-plugin-shopper"
+version = "0.1.0"
+dependencies = [
+ "fa-plugin-sdk",
 ]
 
 [[package]]

@@ -1,0 +1,61 @@
+{
+  "name": "the summary and report say the state of the plan in words only, never an amount",
+  "ctx": { "viewer": "m_parent1", "subject": "h_home1", "role": "adult", "now": "2027-01-04T08:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    {
+      "collection": "summary_files", "id": "financial-v1", "data_class": "sensitive", "private": false,
+      "body": {
+        "format": "family-assistant/summary", "kind": "financial", "version": 1, "as_of": "2026-12-01", "scope": "household",
+        "owner": "h_home1", "source": "import", "members": ["m_parent1"],
+        "data": {
+          "household": { "filing_status": "single", "state": "TX" },
+          "people": [ { "member": "m_parent1", "birth_year": 1980, "target_retirement_age": 65 } ],
+          "income": { "gross_annual": 123456 },
+          "accounts": [ { "type": "traditional_401k", "owner": "m_parent1", "balance": 654321, "annual_contribution": 9876 } ]
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "call": "summary",
+      "expect": {
+        "result": {
+          "status": "ok", "headline": "Plan up to date",
+          "metrics": [ { "label": "Plan state", "value": "plan up to date" } ]
+        }
+      }
+    },
+    {
+      "call": "report", "period": "2027",
+      "expect": {
+        "result": { "period": "2027", "title": "Retirement and tax", "highlights": ["The financial summary is up to date."], "numbers": [], "next_steps": [] }
+      }
+    },
+    {
+      "call": "summary",
+      "ctx": { "now": "2027-12-02T08:00:00-08:00" },
+      "expect": {
+        "result": {
+          "status": "attention", "headline": "File needs an update",
+          "metrics": [ { "label": "Plan state", "value": "file needs an update" } ]
+        }
+      }
+    },
+    {
+      "call": "report", "period": "2027-Q4",
+      "ctx": { "now": "2027-12-02T08:00:00-08:00" },
+      "expect": { "result": { "highlights": [], "next_steps": ["Update the financial summary so the projection reflects today."] } }
+    },
+    {
+      "call": "summary",
+      "ctx": { "subject": "h_home2", "viewer": "m_other1" },
+      "expect": {
+        "result": {
+          "status": "none", "headline": "No plan yet",
+          "metrics": [ { "label": "Plan state", "value": "no plan yet" } ]
+        }
+      }
+    }
+  ]
+}

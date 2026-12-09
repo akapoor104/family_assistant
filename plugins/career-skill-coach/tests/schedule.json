@@ -1,0 +1,59 @@
+{
+  "name": "schedule: the daily check restores a missing practice task for an active plan, keeps due dates, publishes nothing (streak counting from done tasks is unit tested, DECISIONS 243)",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-12T07:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    {
+      "collection": "plans", "id": "p1",
+      "body": {
+        "skill": "typing", "path": "adult", "level": "some", "target": "Faster", "day": 5, "started": "2027-01-04",
+        "streak_weeks": 2, "best_streak": 2,
+        "practice": [ { "title": "Typing lesson", "minutes": 15 }, { "title": "Typing game", "minutes": 10 } ],
+        "milestones": [
+          { "id": "m1", "label": "Two weeks of practice in a row", "kind": "streak", "weeks": 2, "custom": false, "reached_on": null },
+          { "id": "m2", "label": "Type a whole page", "kind": "manual", "weeks": 0, "custom": false, "reached_on": null }
+        ]
+      }
+    },
+    {
+      "collection": "plans", "id": "p2",
+      "body": {
+        "skill": "coding", "path": "child", "level": "new", "age": 9, "day": 5, "started": "2027-01-04",
+        "practice": [ { "title": "Coding lesson", "minutes": 30 } ],
+        "milestones": [ { "id": "m1", "label": "Finish a first small program", "kind": "manual", "weeks": 0, "custom": false, "reached_on": "2027-01-10" } ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "schedule.career-skill-coach.daily", "source": "core", "payload": {} },
+      "expect": {
+        "tasks": [
+          { "source_ref": "practice:p1:1", "title": "Typing lesson (15 min)", "due": "2027-01-16", "recurrence": "weekly", "state": "open" },
+          { "source_ref": "practice:p1:2", "title": "Typing game (10 min)", "due": "2027-01-16", "recurrence": "weekly", "state": "open" }
+        ],
+        "records": [ { "collection": "plans", "id": "p1", "body": { "streak_weeks": 0, "best_streak": 2, "feedback_pending": null } } ],
+        "events": []
+      }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system", "now": "2027-01-13T07:00:00-08:00" },
+      "event": { "topic": "schedule.career-skill-coach.daily", "source": "core", "payload": {} },
+      "expect": {
+        "tasks": [ { "source_ref": "practice:p1:1", "due": "2027-01-16" } ],
+        "events": []
+      }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system" },
+      "event": { "topic": "task.completed", "source": "core", "payload": {} },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system", "subject": "m_parent2" },
+      "event": { "topic": "schedule.career-skill-coach.daily", "source": "core", "owner": "m_parent2", "payload": {} },
+      "expect": { "events": [] }
+    }
+  ],
+  "expect": { "record_count": 2 }
+}

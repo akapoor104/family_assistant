@@ -1,0 +1,53 @@
+{
+  "name": "the daily schedule publishes event.birthday.upcoming once, only inside the lead time, then rolls the birthday on",
+  "ctx": { "viewer": "system", "subject": "m_parent1", "role": "system", "now": "2027-02-09T07:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "records": [
+    { "collection": "plans", "id": "pl1", "body": { "kind": "birthday", "title": "Maya's birthday", "who": "Maya", "date": "2027-03-03", "lead_days": 21, "birth_year": 2016, "person_ref": "p_1", "items": [ { "id": "c1", "text": "Order the cake", "done": true, "done_on": "2027-02-01", "due": "2027-02-20" }, { "id": "c2", "text": "Invite friends", "done": false, "due": "2027-02-15" } ], "next_item": 3, "assignee": "" } },
+    { "collection": "plans", "id": "pl2", "body": { "kind": "birthday", "title": "Far away", "who": "Joe", "date": "2027-09-01", "lead_days": 21, "person_ref": "p_2", "items": [], "next_item": 1 } },
+    { "collection": "plans", "id": "pl3", "body": { "kind": "trip", "title": "Trip to Rome", "destination": "Rome", "date": "2027-02-20", "lead_days": 21, "items": [], "next_item": 1 } }
+  ],
+  "steps": [
+    {
+      "call": "handle_event", "event": { "topic": "schedule.event-planner.daily", "payload": { "schedule": "daily" } },
+      "expect": {
+        "events": [],
+        "tasks": [ { "source_ref": "plan:pl1:c2", "due": "2027-02-15", "title": "Invite friends (Maya's birthday)" } ]
+      }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.event-planner.daily", "payload": { "schedule": "daily" } },
+      "ctx": { "now": "2027-02-10T07:00:00-08:00" },
+      "expect": {
+        "events": [ { "topic": "event.birthday.upcoming", "data_class": "personal", "payload": { "person": "p_1", "date": "2027-03-03", "turning": 11, "days_ahead": 21, "plan": "pl1" } } ],
+        "records": [ { "collection": "plans", "id": "pl1", "body": { "notified_for": "2027-03-03" } } ]
+      }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.event-planner.daily", "payload": { "schedule": "daily" } },
+      "ctx": { "now": "2027-02-11T07:00:00-08:00" },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.event-planner.daily", "payload": { "schedule": "daily" } },
+      "ctx": { "now": "2027-03-03T07:00:00-08:00" },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.event-planner.daily", "payload": { "schedule": "daily" } },
+      "ctx": { "now": "2027-03-04T07:00:00-08:00" },
+      "expect": {
+        "events": [],
+        "records": [ { "collection": "plans", "id": "pl1", "body": { "date": "2028-03-03", "notified_for": "2027-03-03", "items": [ { "id": "c1", "done": false, "due": "2028-02-20" }, { "id": "c2", "done": false, "due": "2028-02-15" } ] } } ]
+      }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "schedule.event-planner.daily", "payload": { "schedule": "daily" } },
+      "ctx": { "now": "2028-02-11T07:00:00-08:00" },
+      "expect": { "events": [ { "topic": "event.birthday.upcoming", "payload": { "person": "p_1", "date": "2028-03-03", "turning": 12, "days_ahead": 21, "plan": "pl1" } } ] }
+    },
+    {
+      "call": "handle_event", "event": { "topic": "something.else", "payload": {} },
+      "expect": { "events": [] }
+    }
+  ]
+}

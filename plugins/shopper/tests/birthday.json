@@ -1,0 +1,61 @@
+{
+  "name": "a birthday event makes one private gift need and a generic task; a duplicate, an own birthday, a past date and a bad payload do nothing",
+  "ctx": { "viewer": "system", "subject": "m_parent1", "role": "system", "now": "2027-01-04T07:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "handle_event",
+      "event": { "id": "evt_01JBIRTH000000000000000001", "topic": "event.birthday.upcoming", "owner": "m_parent1", "source": "event-planner", "payload": { "person": "p_a1b2c3", "date": "2027-01-15", "turning": 11, "days_ahead": 11, "plan": "plan_7" } },
+      "expect": {
+        "records": [
+          { "collection": "needs", "id": "n1", "data_class": "personal", "private": true, "body": { "mode": "gift", "person": "p_a1b2c3", "plan": "plan_7", "occasion_date": "2027-01-15", "age": 11, "needed_by": "2027-01-15", "status": "open", "source": "birthday", "label": "" } }
+        ],
+        "tasks": [ { "source_ref": "need:n1", "title": "Choose a gift", "due": "2027-01-10", "data_class": "personal" } ],
+        "events": []
+      }
+    },
+    {
+      "call": "handle_event",
+      "event": { "id": "evt_01JBIRTH000000000000000002", "topic": "event.birthday.upcoming", "owner": "m_parent1", "source": "event-planner", "payload": { "person": "p_a1b2c3", "date": "2027-01-15", "turning": 11, "days_ahead": 10, "plan": "plan_7" } },
+      "ctx": { "now": "2027-01-05T07:00:00-08:00" },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "handle_event",
+      "event": { "topic": "event.birthday.upcoming", "owner": "m_parent1", "source": "event-planner", "payload": { "person": "m_parent1", "date": "2027-03-01" } },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "handle_event",
+      "event": { "topic": "event.birthday.upcoming", "owner": "m_parent1", "source": "event-planner", "payload": { "person": "p_old", "date": "2026-12-01" } },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "handle_event",
+      "event": { "topic": "event.birthday.upcoming", "owner": "m_parent1", "source": "event-planner", "payload": { "person": "Not A Ref!", "date": "soon" } },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "handle_event",
+      "event": { "topic": "event.birthday.upcoming", "owner": "m_parent1", "source": "event-planner", "payload": { "person": "m_kid1", "date": "2027-06-01", "turning": 9 } },
+      "expect": { "records": [ { "collection": "needs", "id": "n2", "private": true, "body": { "person": "m_kid1", "age": 9, "plan": null } } ] }
+    },
+    {
+      "call": "handle_event",
+      "event": { "topic": "something.else", "owner": "m_parent1" },
+      "expect": { "events": [] }
+    },
+    {
+      "call": "render", "view": "home",
+      "ctx": { "viewer": "m_parent1", "role": "adult" },
+      "expect": {
+        "contains": [ { "id": "n1", "title": "Gift", "subtitle": "For a 11-year-old · Needed by 15 January" } ]
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "ctx": { "viewer": "m_parent1", "role": "adult", "mode": "senior" },
+      "expect": { "contains": [ { "type": "section", "title": "Gifts", "hide_in": ["kid", "hub"] } ] }
+    }
+  ],
+  "expect": { "record_count": 3 }
+}

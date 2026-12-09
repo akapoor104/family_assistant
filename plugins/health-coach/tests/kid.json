@@ -1,0 +1,103 @@
+{
+  "name": "Kid and Senior: a child gets kid-suitable habits and friendly words, no measures, no free text, no settings; a guardian sets one up; Senior gets simple choices",
+  "ctx": { "viewer": "m_kid1", "subject": "m_kid1", "role": "child", "mode": "kid", "now": "2027-01-04T16:00:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "page", "title": "My healthy habits" },
+          { "type": "empty", "title": "No habits yet", "simple_text": "Pick something fun to start" },
+          { "id": "idea_play", "title": "Active play" },
+          { "id": "idea_water", "title": "Water" },
+          { "id": "idea_bedtime", "title": "Bedtime on time" },
+          { "type": "callout", "kind": "disclaimer", "simple_text": "These are fun habits. Ask a grown-up if you have questions about your body." },
+          { "type": "card", "title": "Tell the coach about you", "hide_in": [ "kid" ] },
+          { "type": "button", "label": "Settings", "hide_in": [ "kid", "senior" ] }
+        ],
+        "not_contains": [ { "id": "idea_strength" }, { "id": "idea_sleep" } ]
+      }
+    },
+    {
+      "call": "render", "view": "choose",
+      "expect": {
+        "contains": [ { "type": "card", "title": "Active play" }, { "type": "card", "title": "Water" }, { "type": "card", "title": "Bedtime on time" } ],
+        "not_contains": [ { "type": "card", "title": "Strength" }, { "type": "card", "title": "Sleep" }, { "type": "card", "title": "Walking" }, { "type": "form" } ]
+      }
+    },
+    { "call": "action", "name": "add_habit", "payload": { "kind": "custom", "name": "Anything" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_habit", "payload": { "kind": "sleep" }, "expect": { "error": "invalid" } },
+    { "call": "action", "name": "add_habit", "payload": { "kind": "strength" }, "expect": { "error": "invalid" } },
+    {
+      "call": "action", "name": "add_habit", "payload": { "kind": "play" },
+      "expect": {
+        "result": { "ok": true },
+        "records": [
+          { "collection": "habits", "id": "hb1", "data_class": "sensitive", "body": { "kind": "play", "target": 30, "schedule": "daily" } },
+          { "collection": "meta", "id": "settings", "data_class": "sensitive", "body": { "kid": true } }
+        ]
+      }
+    },
+    {
+      "call": "action", "name": "add_habit", "payload": { "kind": "water" },
+      "expect": { "records": [ { "collection": "habits", "id": "hb2", "body": { "kind": "water", "target": 4 } } ] }
+    },
+    {
+      "call": "action", "name": "checkin", "payload": { "habit": "hb1" },
+      "expect": { "result": { "ok": true } }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "stat", "label": "Days in a row", "value": "1 day", "simple_text": "1 day in a row" },
+          { "type": "progress", "label": "Stars this week", "value": 1, "max": 7 },
+          { "type": "callout", "kind": "tip", "text": "Hooray, you did it!" },
+          { "type": "button", "label": "Done today", "simple_text": "I did it!" },
+          { "type": "callout", "kind": "tip", "text": "Ready to start? Tap the star when you are done!" }
+        ],
+        "not_contains": [ { "type": "chart" }, { "type": "form" } ]
+      }
+    },
+    {
+      "call": "render", "view": "habit", "params": { "id": "hb1" },
+      "expect": {
+        "contains": [ { "type": "checklist", "action": "toggle_day" }, { "type": "button", "action": "remove_habit", "hide_in": [ "kid", "senior" ] } ],
+        "not_contains": [ { "type": "chart" }, { "type": "form" } ]
+      }
+    },
+    {
+      "call": "action", "name": "save_settings", "payload": { "missed_after": "1" },
+      "expect": { "error": "denied" }
+    },
+    {
+      "call": "intake", "text": "played 30 minutes",
+      "expect": { "result": { "type": "confirm", "payload": { "kind": "play", "amount": 30 } } }
+    },
+    { "call": "intake", "text": "slept 9 hours", "expect": { "result": { "claim": false } } },
+    { "call": "intake", "text": "walked 20 minutes", "expect": { "result": { "claim": false } } },
+    {
+      "call": "action", "name": "log_checkin", "payload": { "kind": "sleep", "amount": 9 },
+      "expect": { "error": "invalid" }
+    },
+    {
+      "call": "render", "view": "home", "ctx": { "viewer": "m_parent1", "role": "adult", "mode": "standard" },
+      "expect": {
+        "contains": [ { "type": "page", "title": "My healthy habits" }, { "type": "callout", "kind": "tip", "text": "Hooray, you did it!" } ],
+        "not_contains": [ { "type": "chart" } ]
+      }
+    },
+    {
+      "call": "action", "name": "save_settings", "payload": { "reminders": true, "missed_after": "3", "kid": true },
+      "ctx": { "viewer": "m_parent1", "role": "adult", "mode": "standard" },
+      "expect": { "result": { "ok": true }, "records": [ { "collection": "meta", "id": "settings", "body": { "missed_after": 3, "kid": true } } ] }
+    },
+    {
+      "call": "render", "view": "choose", "ctx": { "viewer": "m_parent1", "role": "adult", "mode": "standard" },
+      "expect": {
+        "contains": [ { "type": "card", "title": "Bedtime on time" } ],
+        "not_contains": [ { "type": "card", "title": "Strength" }, { "type": "card", "title": "My own habit" } ]
+      }
+    }
+  ]
+}

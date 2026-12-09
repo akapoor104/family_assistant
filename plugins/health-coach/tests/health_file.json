@@ -1,0 +1,101 @@
+{
+  "name": "health file: the interview saves version 1 and then 2, habits are suggested from it by rules, chosen, and the tone shapes the wording",
+  "ctx": { "viewer": "m_parent1", "subject": "m_parent1", "role": "adult", "now": "2027-01-04T08:15:00-08:00", "timezone": "America/Los_Angeles" },
+  "steps": [
+    {
+      "call": "render", "view": "health_interview",
+      "expect": { "contains": [ { "type": "interview", "action": "health_finish", "save_action": "health_save_step" } ] }
+    },
+    {
+      "call": "action", "name": "health_save_step",
+      "payload": { "step": "activity", "values": { "act_minutes": 60 } },
+      "expect": { "result": { "ok": true } }
+    },
+    {
+      "call": "action", "name": "health_finish",
+      "payload": {
+        "birth_year": 1950, "act_minutes": 60, "act_strength": 0, "act_mobility": "walks_unaided",
+        "sleep_hours": 5.5, "sleep_quality": "fair", "nut_rating": "good", "nut_water": 3,
+        "me_weight": "stable", "me_bp": "elevated", "me_hr": "normal",
+        "lim_1": "knee pain on stairs",
+        "hg_1": "Walk 20 minutes daily", "pref_time": "09:00", "pref_tone": "cheerful"
+      },
+      "expect": {
+        "result": { "ok": true, "message": "Saved as version 1.", "view": "health_versions" },
+        "records": [ { "collection": "summary_files", "id": "health-v1", "data_class": "sensitive", "private": true } ]
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "empty", "title": "No habits yet" },
+          { "type": "section", "title": "Ideas from your answers" },
+          { "id": "idea_walking", "title": "Walking" },
+          { "id": "idea_strength", "title": "Strength" },
+          { "id": "idea_sleep", "title": "Sleep" },
+          { "id": "idea_water", "title": "Water" },
+          { "type": "button", "label": "Your health answers", "view": "health_versions" }
+        ],
+        "not_contains": [ { "label": "Answer a few questions" } ]
+      }
+    },
+    {
+      "call": "action", "name": "add_habit", "payload": { "kind": "walking", "source": "suggestion" },
+      "expect": { "records": [ { "collection": "habits", "id": "hb1", "body": { "kind": "walking", "target": 20 } } ] }
+    },
+    {
+      "call": "action", "name": "add_habit", "payload": { "kind": "water", "source": "suggestion" },
+      "expect": { "records": [ { "collection": "habits", "id": "hb2", "body": { "kind": "water", "target": 6 } } ] }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [
+          { "id": "idea_strength" },
+          { "id": "idea_sleep" },
+          { "type": "callout", "kind": "tip", "text": "Ready when you are! Tap it off after today's go." }
+        ],
+        "not_contains": [ { "id": "idea_walking" }, { "id": "idea_water" } ]
+      }
+    },
+    {
+      "call": "render", "view": "choose",
+      "expect": {
+        "contains": [ { "type": "card", "title": "Sleep" }, { "type": "callout", "kind": "tip", "text": "A steady sleep routine can make nights easier." } ],
+        "not_contains": [ { "type": "card", "title": "Walking" }, { "type": "card", "title": "Water" } ]
+      }
+    },
+    {
+      "call": "action", "name": "health_finish",
+      "payload": {
+        "birth_year": 1950, "act_minutes": 200, "act_strength": 2, "act_mobility": "walks_unaided",
+        "sleep_hours": 8, "sleep_quality": "good", "nut_rating": "good", "nut_water": 8,
+        "pref_time": "08:00", "pref_tone": "direct"
+      },
+      "expect": {
+        "result": { "message": "Saved as version 2." },
+        "records": [
+          { "collection": "summary_files", "id": "health-v1", "data_class": "sensitive", "private": true },
+          { "collection": "summary_files", "id": "health-v2", "data_class": "sensitive", "private": true }
+        ]
+      }
+    },
+    {
+      "call": "render", "view": "home",
+      "expect": {
+        "contains": [ { "type": "callout", "kind": "tip", "text": "Do it today, then tap it off." } ],
+        "not_contains": [ { "id": "idea_strength" }, { "id": "idea_sleep" }, { "type": "section", "title": "Ideas" } ]
+      }
+    },
+    {
+      "call": "render", "view": "health_versions",
+      "expect": { "not_contains": [ { "type": "empty" } ] }
+    },
+    {
+      "call": "handle_event", "ctx": { "viewer": "system", "role": "system", "now": "2027-01-05T07:00:00-08:00" },
+      "event": { "topic": "schedule.health-coach.daily", "payload": { "schedule": "daily" } },
+      "expect": { "tasks": [ { "source_ref": "checkin:2027-01-05", "title": "Health check-in", "due": "2027-01-05T08:00:00-08:00" } ] }
+    }
+  ]
+}

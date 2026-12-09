@@ -1,0 +1,86 @@
+# Retirement and tax planner: a Planner and Advisor for the Money family
+# (docs/PLUGIN_SDK.md section 2; DECISIONS 610 to 649).
+id          = "retirement-tax-planner"
+contract    = "0.1"
+name        = "Retirement and Tax Planner"
+version     = "0.1.0"
+family      = "money"
+archetypes  = ["planner", "advisor"]
+# Adults only: a child never has a money plugin (DECISIONS 148).
+audience    = "adults"
+# Each household has its own plan.
+scope       = "household"
+description = "Reads the household's financial summary and works out retirement projections, contribution room, a federal tax estimate and a checklist of dated tax tasks, all on this server. Information only, not advice."
+
+# The minimum this plugin needs:
+#   store  the financial summary versions and drafts (through the summary
+#          file module), and the adults who opened the plugin
+#   files  reading an imported summary file (summary file module)
+#   tasks  dated tax reminders and the yearly "review the tax data pack"
+#          reminder, all sensitive tasks under a generic public title
+#   bus    finance.plan.updated, without any figure
+# It does not use decide (the arithmetic is rules in code and nothing here
+# needs a model), notify (task reminders already notify), web or peer.
+# Everything it stores is sensitive.
+[permissions]
+services       = ["store", "files", "tasks", "bus"]
+data_class_max = "sensitive"
+
+[events]
+publishes  = ["finance.plan.updated"]
+subscribes = ["schedule.retirement-tax-planner.daily"]
+
+[[schedules]]
+name = "daily"
+every = "1d"
+at    = "06:30"
+
+[[views]]
+id    = "home"
+title = "Retirement and tax"
+
+[[views]]
+id    = "projection"
+title = "Retirement projection"
+
+[[views]]
+id    = "room"
+title = "Contribution room"
+
+[[views]]
+id    = "withdrawal_order"
+title = "Withdrawal order"
+
+[[views]]
+id    = "tax_estimate"
+title = "Tax estimate"
+
+[[views]]
+id    = "checklist"
+title = "Tax checklist"
+
+# The financial summary file's screens (fa_plugin_sdk::summary_files).
+[[views]]
+id    = "financial_interview"
+title = "Financial summary interview"
+
+[[views]]
+id    = "financial_edit"
+title = "Edit the financial summary"
+
+[[views]]
+id    = "financial_import"
+title = "Import a financial summary"
+
+[[views]]
+id    = "financial_versions"
+title = "Financial summary versions"
+
+[[views]]
+id    = "financial_version"
+title = "One version of the financial summary"
+
+# What Summary-level sharing may show: a status and a plan state in words.
+# Never an amount, an account, an age or a date of birth.
+[summary]
+safe_fields = ["status", "plan_state"]

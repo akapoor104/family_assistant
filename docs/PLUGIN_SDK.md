@@ -216,6 +216,31 @@ An archetype is a pattern, not a base class: it tells an author which exports ma
 12. **Yearly figures come from a data pack.** Limits, brackets, intervals and similar figures live in `assets/` with a header naming the official source and the reviewer ([DATA_FORMATS.md](DATA_FORMATS.md) section 7). If the pack for the needed year is missing or unreviewed, say so instead of estimating.
 13. **Sensitive tasks need a safe public title.** Anything health or money related must not reveal detail in the title that leaves the server.
 
+## 7a. Summary files
+
+`fa_plugin_sdk::summary_files` is the shared machinery for the interview, manual edit, import and versions of a summary file (DATA_FORMATS section 1; DECISIONS 470-482). Everything it stores is `sensitive` and `private`, in the plugin's own store. The manifest needs the `store` and `files` services and `data_class_max = "sensitive"`, and declares the views.
+
+```rust
+use fa_plugin_sdk::summary_files::{Person, SummaryFiles};
+
+fn sf() -> SummaryFiles { SummaryFiles::health() }   // or SummaryFiles::financial(vec![Person::new("m_a1", "You")])
+
+// in Plugin::render
+if let Some(screen) = sf().render(cx, view, params)? { return Ok(screen); }
+// in Plugin::action
+if let Some(result) = sf().action(cx, name, payload)? { return Ok(result); }
+// reading, for an analysis: the newest version, or any other
+let latest = sf().latest_health()?;   // Option<Stored<HealthFile>>: .version, .file.data
+```
+
+- Views to declare: `<kind>_interview`, `_edit`, `_import`, `_versions`, `_version` (`kind` is `financial` or `health`); `sf.view_ids()` lists them. Link to `<kind>_versions` from the plugin's home. `<kind>_interview` takes `{ "restart": true }` to start again from the latest version.
+- Actions it answers: `<kind>_save_step`, `_finish`, `_edit_save`, `_import_read`, `_import_save`, `_import_cancel`, `_discard_draft` (`sf.action_names()`).
+- `list()`, `get(n)`, `latest()` and the typed `latest_financial()`, `latest_health()`, `get_financial(n)`, `get_health(n)` read versions; `save(cx, &file)` validates and writes the next version. The subject must be a household id for `financial` and a member id for `health`.
+- A file read from the store or an import is already validated. To build one yourself use `Envelope::new` and `SummaryFile::validate_for(subject, today)`.
+- Never copy figures from a file into an event, a log line, a summary card or a task title. Errors from this module never contain file content; keep your own messages the same.
+- Contract 0.1 has no list of household members: pass the people for the financial interview yourself.
+- Tests: implement `Host` in memory and use `SummaryFiles::with_host` (see `crates/fa-plugin-sdk/src/summary_files/tests.rs`).
+
 ## 8. Building and testing
 
 Commands (`fa-cli` is `cargo run -p fa-cli --` in a checkout):
