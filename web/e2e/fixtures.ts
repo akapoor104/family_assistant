@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from './harness/client.ts';
 import type { Behaviour, Call } from './harness/fakes.ts';
-import { CLOCK_URL, FAKES_URL, SERVER_URL } from './harness/ports.ts';
+import { CLOCK_URL, FAKES_URL, SERVER_URL, TIMEZONE } from './harness/ports.ts';
 import { PEOPLE, type Family, type PersonKey } from './harness/seed.ts';
 
 export { expect, PEOPLE };
@@ -28,6 +28,10 @@ export const fakes = {
 		const r = await fetch(`${FAKES_URL}/__control/calls${target ? `?target=${target}` : ''}`);
 		return (await r.json()) as Call[];
 	},
+	/** Forgets what was received and puts every behaviour back to its default. */
+	async reset(): Promise<void> {
+		await fetch(`${FAKES_URL}/__control/reset`, { method: 'POST' });
+	},
 	async set(b: Partial<Behaviour>): Promise<void> {
 		await fetch(`${FAKES_URL}/__control/set`, { method: 'POST', body: JSON.stringify(b) });
 	}
@@ -41,6 +45,17 @@ export const clock = {
 	/** Moves the fake clock on, running the bus, reminders and Google sync as time passes. */
 	async advance(minutes: number): Promise<void> {
 		await fetch(`${CLOCK_URL}/advance?minutes=${minutes}`, { method: 'POST' });
+	},
+	/** Moves the clock on to the next `hour:minute` in the family's time zone. */
+	async advanceToLocal(hour: number, minute: number, timeZone = TIMEZONE): Promise<void> {
+		const now = await clock.now();
+		const parts = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false })
+			.formatToParts(now);
+		const h = Number(parts.find((p) => p.type === 'hour')!.value) % 24;
+		const m = Number(parts.find((p) => p.type === 'minute')!.value);
+		let minutes = (hour * 60 + minute) - (h * 60 + m);
+		if (minutes <= 0) minutes += 24 * 60;
+		await clock.advance(minutes);
 	},
 	/** One pass of the workers at the current time. */
 	async tick(): Promise<void> {
