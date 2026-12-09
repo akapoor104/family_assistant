@@ -42,6 +42,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(crate::sharing_api::routes())
         .merge(crate::reviews_api::routes())
         .merge(crate::feed::routes())
+        .merge(crate::feedback::routes())
         .fallback(|| async { ApiError::NotFound })
 }
 
