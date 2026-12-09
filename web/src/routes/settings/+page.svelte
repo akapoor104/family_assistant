@@ -5,6 +5,7 @@
 	import Devices from '#lib/components/Devices.svelte';
 	import Enablement from '#lib/components/Enablement.svelte';
 	import GoogleSync from '#lib/components/GoogleSync.svelte';
+	import HubDisplays from '#lib/components/HubDisplays.svelte';
 	import Households from '#lib/components/Households.svelte';
 	import Members from '#lib/components/Members.svelte';
 	import NotificationSettings from '#lib/components/NotificationSettings.svelte';
@@ -69,6 +70,8 @@
 	<Households />
 
 	<Devices />
+
+	<HubDisplays />
 
 	<Delegates />
 
