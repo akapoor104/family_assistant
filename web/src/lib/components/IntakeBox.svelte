@@ -198,6 +198,8 @@
 				placeholder={tokens.intake.placeholder}
 				bind:this={textInput}
 				bind:value={text}
+				aria-invalid={error ? 'true' : undefined}
+				aria-describedby={error ? 'intake-problem' : undefined}
 				oninput={() => {
 					done = '';
 					if (result) reset();
@@ -215,13 +217,17 @@
 			<button type="submit" class="primary" disabled={busy || !text.trim()}>{tokens.intake.send}</button>
 		</form>
 		{#if phase === 'recording'}
-			<p class="status" role="status">{tokens.voice.recording} ({seconds} of {MAX_SECONDS} seconds)</p>
+			<p class="status" role="status">{tokens.voice.recording} <span aria-hidden="true">({seconds} of {MAX_SECONDS} seconds)</span></p>
 		{:else if phase === 'working'}
 			<p class="status" role="status">{tokens.voice.working}</p>
 		{/if}
 
-		{#if error}<p class="problem" role="alert">{error}</p>{/if}
+		{#if error}<p class="problem" id="intake-problem" role="alert">{error}</p>{/if}
 		{#if done}<p class="done" role="status">{done}</p>{/if}
+		<!-- Said aloud when a card or question appears below (nothing else moves focus there). -->
+		<p class="fa-visually-hidden" aria-live="polite">
+			{#if result?.kind === 'confirm'}Please check this before it is saved.{:else if result?.kind === 'ask'}There is a question for you.{:else if result?.kind === 'task'}Choose what to do with this.{/if}
+		</p>
 
 		{#if result?.kind === 'confirm'}
 			<div class="result">
@@ -283,7 +289,7 @@
 		border-radius: var(--fa-radius);
 		background: var(--fa-surface);
 		color: var(--fa-text);
-		font-size: var(--fa-text-base);
+		font-size: 1rem;
 	}
 	button {
 		min-height: var(--fa-touch);
@@ -293,7 +299,7 @@
 		border: 1px solid var(--fa-border);
 		background: var(--fa-surface);
 		color: var(--fa-text);
-		font-size: var(--fa-text-base);
+		font-size: 1rem;
 		cursor: pointer;
 	}
 	button.primary {

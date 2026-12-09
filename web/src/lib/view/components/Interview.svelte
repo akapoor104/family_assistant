@@ -36,6 +36,9 @@
 		)
 	);
 	let problem = $state('');
+	/** Labels of the fields the problem message names; they point at it. */
+	let problemLabels: string[] = $state([]);
+	const problemId = `fa-problem-${Math.random().toString(36).slice(2)}`;
 	const step = $derived(steps[index]);
 	const fields = $derived(step ? step.fields.filter((f) => fieldShown(f, ctx)) : []);
 	const last = $derived(index === steps.length - 1);
@@ -47,9 +50,11 @@
 		const empty = missing(fields, values);
 		if (empty.length) {
 			problem = `Please fill in: ${empty.join(', ')}.`;
+			problemLabels = empty;
 			return;
 		}
 		problem = '';
+		problemLabels = [];
 		const answers = collect(allShown, values);
 		if (last) {
 			await act.run(ctx.handlers, String(c.action), { ...base, ...answers });
@@ -72,10 +77,10 @@
 		{/if}
 		{#key index}
 			{#each fields as f (f.name)}
-				<Field field={f} bind:value={values[f.name]} disabled={act.busy} />
+				<Field field={f} bind:value={values[f.name]} disabled={act.busy} invalid={problemLabels.includes(f.label)} problemId={problemId} />
 			{/each}
 		{/key}
-		{#if problem}<p class="fa-error" role="alert">{problem}</p>{/if}
+		{#if problem}<p class="fa-error" id={problemId} role="alert">{problem}</p>{/if}
 		{#if act.error}<p class="fa-error" role="alert">{act.error}</p>{/if}
 		<div class="nav">
 			{#if index > 0}

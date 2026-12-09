@@ -88,6 +88,7 @@ describe.each(MODES)('axe, %s mode', (m: Mode) => {
 		applyMode(document.documentElement, m);
 		const { container } = render(component as never, props as never);
 		await settle();
+		console.log('LEN', _name, m, container.textContent?.length, container.textContent?.slice(0,60));
 		expect(await violations(container)).toEqual([]);
 		expect(headingProblems(container)).toEqual([]);
 	}, 30000);

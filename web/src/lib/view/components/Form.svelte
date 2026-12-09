@@ -19,15 +19,20 @@
 	// Seeded once from the fields as first rendered; a new screen re-creates the form.
 	let values: Payload = $state(untrack(() => initialValues((c.fields as FieldSpec[] | undefined) ?? [])));
 	let problem = $state('');
+	/** Labels of the fields the problem message names; they point at it. */
+	let problemLabels: string[] = $state([]);
+	const problemId = `fa-problem-${Math.random().toString(36).slice(2)}`;
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		const empty = missing(fields, values);
 		if (empty.length) {
 			problem = `Please fill in: ${empty.join(', ')}.`;
+			problemLabels = empty;
 			return;
 		}
 		problem = '';
+		problemLabels = [];
 		const payload = { ...((c.payload as Payload | undefined) ?? {}), ...collect(fields, values) };
 		await act.run(ctx.handlers, String(c.action), payload);
 	}
@@ -37,9 +42,9 @@
 	<form data-component="form" onsubmit={submit} novalidate>
 		{#if c.title}<svelte:element this={`h${level}`} class="title">{c.title}</svelte:element>{/if}
 		{#each fields as f (f.name)}
-			<Field field={f} bind:value={values[f.name]} disabled={act.busy} />
+			<Field field={f} bind:value={values[f.name]} disabled={act.busy} invalid={problemLabels.includes(f.label)} problemId={problemId} />
 		{/each}
-		{#if problem}<p class="fa-error" role="alert">{problem}</p>{/if}
+		{#if problem}<p class="fa-error" id={problemId} role="alert">{problem}</p>{/if}
 		{#if act.error}<p class="fa-error" role="alert">{act.error}</p>{/if}
 		<div>
 			<button type="submit" class="submit" disabled={act.busy} aria-busy={act.busy}>
