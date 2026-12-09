@@ -293,7 +293,7 @@ impl<'a> GoogleGrants<'a> {
 
     /// Deletes the grant, its token, its sync state and its mirrored items.
     pub async fn delete(&self, member: &MemberId) -> Result<(), StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         for table in ["google_sync_items", "google_sync_state", "google_grants"] {
             sqlx::query(sqlx::AssertSqlSafe(format!(
                 "DELETE FROM {table} WHERE member = ?"

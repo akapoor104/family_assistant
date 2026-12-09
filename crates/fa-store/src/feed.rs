@@ -396,7 +396,7 @@ impl<'a> Feed<'a> {
         event_id: &str,
         item: Option<&NewFeedItem>,
     ) -> Result<(), StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         sqlx::query("INSERT OR IGNORE INTO feed_seen_events (event_id) VALUES (?)")
             .bind(event_id)
             .execute(&mut *tx)

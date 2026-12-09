@@ -313,7 +313,7 @@ impl<'a> Plugins<'a> {
         version: &str,
         now: Timestamp,
     ) -> Result<(), StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         sqlx::query("DELETE FROM plugin_snapshots WHERE plugin = ? AND version = ?")
             .bind(plugin.as_str())
             .bind(version)
@@ -347,7 +347,7 @@ impl<'a> Plugins<'a> {
         plugin: &PluginId,
         version: &str,
     ) -> Result<(), StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         restore(&mut tx, plugin, version).await?;
         tx.commit().await?;
         Ok(())
@@ -407,7 +407,7 @@ impl<'a> Plugins<'a> {
     ) -> Result<(), StoreError> {
         let approved = serde_json::to_string(switch.approved_permissions)
             .map_err(|_| StoreError::Invalid("permissions"))?;
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         sqlx::query("UPDATE plugin_versions SET state = 'retired' WHERE plugin = ? AND state IN ('active', 'previous')")
             .bind(plugin.as_str())
             .execute(&mut *tx)
@@ -465,7 +465,7 @@ impl<'a> Plugins<'a> {
         if self.snapshot_size(plugin, &previous).await?.is_none() {
             return Err(StoreError::NotFound);
         }
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         restore(&mut tx, plugin, &previous).await?;
         sqlx::query(
             "UPDATE plugin_versions SET state = 'rolled_back' WHERE plugin = ? AND version = ?",

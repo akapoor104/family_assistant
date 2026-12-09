@@ -106,6 +106,21 @@ use crypto::FieldCipher;
 
 static MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
+/// Starts a transaction that will write. Every transaction in this crate
+/// writes, so every one starts here, never with `pool.begin()`.
+///
+/// `BEGIN IMMEDIATE` takes the write lock at once, so a second writer waits
+/// up to the busy timeout. A deferred `BEGIN` (sqlx's default) starts as a
+/// read: when another connection commits a write before its first write,
+/// SQLite fails that write with `SQLITE_BUSY_SNAPSHOT` (517) at once, and
+/// the busy timeout cannot help. Seen in the E2E suite (scenario 11); the
+/// tests below reproduce it.
+pub(crate) async fn begin_write(
+    pool: &SqlitePool,
+) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, sqlx::Error> {
+    pool.begin_with("BEGIN IMMEDIATE").await
+}
+
 /// Handle to the database. Cheap to clone; clones share one pool.
 #[derive(Clone)]
 pub struct Store {
@@ -445,5 +460,82 @@ mod tests {
                 "tasks"
             ]
         );
+    }
+
+    /// Two connections to a WAL file, as the server has.
+    async fn wal_pool(dir: &Path) -> SqlitePool {
+        let options = SqliteConnectOptions::new()
+            .filename(dir.join("busy.db"))
+            .create_if_missing(true)
+            .journal_mode(SqliteJournalMode::Wal)
+            .busy_timeout(Duration::from_secs(5));
+        let pool = SqlitePoolOptions::new()
+            .max_connections(2)
+            .connect_with(options)
+            .await
+            .unwrap();
+        sqlx::query("CREATE TABLE t (n INTEGER)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        pool
+    }
+
+    /// The failure seen in the E2E suite: a deferred transaction reads, another
+    /// connection commits a write, and the first one's write fails at once with
+    /// SQLITE_BUSY_SNAPSHOT (517) although the busy timeout is 5 s.
+    #[tokio::test]
+    async fn deferred_begin_fails_with_busy_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = wal_pool(dir.path()).await;
+        let mut slow = pool.begin().await.unwrap();
+        sqlx::query("SELECT count(*) FROM t")
+            .execute(&mut *slow)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO t VALUES (1)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let err = sqlx::query("INSERT INTO t VALUES (2)")
+            .execute(&mut *slow)
+            .await
+            .unwrap_err();
+        let code = err.as_database_error().and_then(|e| e.code()).unwrap();
+        assert_eq!(code, "517", "{err}");
+    }
+
+    /// With begin_write the second writer waits for the first, then succeeds
+    /// and sees its row.
+    #[tokio::test]
+    async fn begin_write_makes_the_second_writer_wait() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = wal_pool(dir.path()).await;
+        let mut first = begin_write(&pool).await.unwrap();
+        sqlx::query("INSERT INTO t VALUES (1)")
+            .execute(&mut *first)
+            .await
+            .unwrap();
+        let other = pool.clone();
+        let second = tokio::spawn(async move {
+            let mut tx = begin_write(&other).await?;
+            let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM t")
+                .fetch_one(&mut *tx)
+                .await?;
+            sqlx::query("INSERT INTO t VALUES (2)")
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+            Ok::<i64, sqlx::Error>(n)
+        });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!second.is_finished(), "the second writer should be waiting");
+        first.commit().await.unwrap();
+        assert_eq!(second.await.unwrap().unwrap(), 1);
+        let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM t")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 2);
     }
 }

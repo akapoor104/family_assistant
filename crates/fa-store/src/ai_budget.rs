@@ -216,7 +216,7 @@ impl<'a> AiBudget<'a> {
 
     /// Replaces the caps (all of them, in one transaction).
     pub async fn set_settings(&self, s: &BudgetSettings) -> Result<(), StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         sqlx::query(
             "INSERT INTO ai_budget_settings (id, family_cap_micro, research_cap_micro, \
              research_daily_limit) VALUES (1, ?, ?, ?) \

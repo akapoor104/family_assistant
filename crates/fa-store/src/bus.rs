@@ -197,7 +197,7 @@ impl<'a> Bus<'a> {
         subscribers: &[PluginId],
         now: Timestamp,
     ) -> Result<bool, StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         let stored = insert_event(&mut tx, event, subscribers, now).await?;
         tx.commit().await?;
         Ok(stored)
@@ -345,7 +345,7 @@ impl<'a> Bus<'a> {
         retry_at: Option<Timestamp>,
         now: Timestamp,
     ) -> Result<(), StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         sqlx::query(
             "INSERT INTO delivery_failures (subscriber, event_id, at, error) VALUES (?, ?, ?, ?)",
         )
@@ -429,7 +429,7 @@ impl<'a> Bus<'a> {
         subscriber: &PluginId,
         now: Timestamp,
     ) -> Result<bool, StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         let done = sqlx::query(
             "UPDATE event_deliveries SET state = 'pending', attempts = 0, next_attempt_at = ?, finished_at = NULL \
              WHERE event_id = ? AND subscriber = ? AND state = 'dead'",
@@ -454,7 +454,7 @@ impl<'a> Bus<'a> {
         event_id: &str,
         subscriber: &PluginId,
     ) -> Result<bool, StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         let done = sqlx::query(
             "UPDATE event_deliveries SET state = 'discarded' \
              WHERE event_id = ? AND subscriber = ? AND state = 'dead'",
@@ -520,7 +520,7 @@ impl<'a> Bus<'a> {
     /// the number of events removed.
     pub async fn prune(&self, before: Timestamp) -> Result<u64, StoreError> {
         let cutoff = to_db(&before);
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         let done = sqlx::query(
             "DELETE FROM events WHERE created_at < ? AND NOT EXISTS \
              (SELECT 1 FROM event_deliveries d WHERE d.event_id = events.id \
@@ -609,7 +609,7 @@ impl<'a> Bus<'a> {
         events: &[(Event, Vec<PluginId>)],
         now: Timestamp,
     ) -> Result<bool, StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         let done = sqlx::query(
             "UPDATE schedules SET next_fire_at = ?, last_fired_at = ? \
              WHERE plugin = ? AND name = ? AND next_fire_at = ?",
