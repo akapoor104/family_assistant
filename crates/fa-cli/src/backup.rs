@@ -56,6 +56,12 @@ pub async fn run(req: &Request<'_>) -> Result<Report> {
     if !db.is_file() {
         bail!("no database at {}", db.display());
     }
+    if fa_store::rotate::marker_exists(&db) {
+        bail!(
+            "a master key rotation was interrupted, so the data is in a mixed state: run \
+             `fa-cli key rotate` again to finish it before taking a backup"
+        );
+    }
     let config = req
         .config
         .iter()
