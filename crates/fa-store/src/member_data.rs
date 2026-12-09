@@ -267,6 +267,7 @@ impl Store {
         ));
         sections.push(("records", Value::Array(self.export_records(m).await?)));
         sections.push(("tasks", Value::Array(self.export_tasks(m).await?)));
+        sections.push(("feedback", Value::Array(self.export_feedback(m).await?)));
         sections.push((
             "notifications",
             Value::Array(self.export_notifications(m).await?),
@@ -424,6 +425,31 @@ impl Store {
         Ok(out)
     }
 
+    async fn export_feedback(&self, m: &str) -> Result<Vec<Value>, StoreError> {
+        let raws = rows(
+            self,
+            "SELECT id, plugin, view, subject, from_member, kind, text, text_sealed, data_class, created_at \
+             FROM feedback WHERE subject = ? OR from_member = ? ORDER BY seq",
+            &[m, m],
+        )
+        .await?;
+        let mut out = Vec::new();
+        for r in &raws {
+            let mut map = to_map(r);
+            let id: String = r.try_get("id")?;
+            let sealed: Option<Vec<u8>> = r.try_get("text_sealed")?;
+            map.remove("text_sealed");
+            if let Some(sealed) = sealed {
+                let opened = self.records.open(&sealed, &crate::feedback::aad(&id))?;
+                let text = String::from_utf8(opened.to_vec())
+                    .map_err(|_| StoreError::Corrupt("feedback.text_sealed"))?;
+                map.insert("text".into(), json!(text));
+            }
+            out.push(Value::Object(map));
+        }
+        Ok(out)
+    }
+
     async fn export_notifications(&self, m: &str) -> Result<Vec<Value>, StoreError> {
         let raws = rows(
             self,
@@ -541,6 +567,10 @@ impl Store {
                 "SELECT COUNT(*) FROM feed_reactions WHERE member = ?",
             ),
             (
+                "feedback_posted",
+                "SELECT COUNT(*) FROM feedback WHERE from_member = ?",
+            ),
+            (
                 "enablement",
                 "SELECT COUNT(*) FROM plugin_enablement WHERE subject = ?",
             ),
@@ -569,6 +599,7 @@ impl Store {
                 "feed_items_to",
                 "DELETE FROM feed_items WHERE to_target = ?",
             ),
+            ("feedback_about", "DELETE FROM feedback WHERE subject = ?"),
         ] {
             let mut q = sqlx::query(sql);
             for _ in 0..sql.matches('?').count() {
@@ -616,7 +647,9 @@ mod tests {
     use fa_core::{DataClass, HouseholdId, Mode, PluginId, Role};
 
     use super::*;
-    use crate::{FeedKind, MasterKey, NewFeedItem, NewFile, NewMember, PutOptions, RecordScope};
+    use crate::{
+        FeedKind, FeedbackRow, MasterKey, NewFeedItem, NewFile, NewMember, PutOptions, RecordScope,
+    };
 
     fn at() -> Timestamp {
         chrono::DateTime::parse_from_rfc3339("2026-12-08T10:00:00Z").unwrap()
@@ -915,6 +948,8 @@ mod tests {
             "INSERT INTO plugin_snapshots (plugin, version, taken_at) VALUES ('notes', '1', 'x')",
             "INSERT INTO plugin_snapshot_records (plugin, snapshot_version, subject, collection, id, data_class, private, schema, body, created_at, updated_at) VALUES ('notes', '1', 'm_ann', 'items', 'r2', 'sensitive', 0, 1, x'00', 'x', 'x')",
             "INSERT INTO decide_jobs (id, plugin, subject, kind, data_class, opts, prompt_sealed, state, created_at) VALUES ('job1', 'notes', 'm_ann', 'generate', 'sensitive', '{}', x'00', 'queued', 'x')",
+            "INSERT INTO feedback (id, plugin, view, subject, from_member, kind, text, data_class, created_at) VALUES ('fb_1', 'notes', 'v', 'm_ben', 'm_ann', 'comment', 'hi', 'personal', 'x')",
+            "INSERT INTO feedback (id, plugin, view, subject, from_member, kind, text, text_sealed, data_class, created_at) VALUES ('fb_2', 'notes', 'v', 'm_ann', 'm_ben', 'comment', '', x'00', 'sensitive', 'x')",
             "INSERT INTO audit (at, actor, action, subject, detail) VALUES ('x', 'm_ben', 'view', 'm_ann', 'home')",
         ];
         for sql in stmts {
@@ -1016,6 +1051,27 @@ mod tests {
             .await
             .unwrap();
         let files = unpack(&bytes);
+        let fb = FeedbackRow {
+            id: "fb_9".into(),
+            plugin: plugin(),
+            view: "v".into(),
+            subject: Subject::Member(mid("m_ann")),
+            from: mid("m_ben"),
+            kind: crate::FeedbackKind::Comment,
+            text: "the scan looked fine".into(),
+            data_class: DataClass::Sensitive,
+            at: at(),
+        };
+        store.feedback().insert(&fb).await.unwrap();
+        let mut bytes = Vec::new();
+        store
+            .export_member(&mid("m_ann"), None, at(), &mut bytes)
+            .await
+            .unwrap();
+        let files = unpack(&bytes);
+        let feedback = String::from_utf8_lossy(&files["data/feedback.json"]).into_owned();
+        assert!(feedback.contains("the scan looked fine"));
+        assert!(!feedback.contains("text_sealed"));
         let tasks = String::from_utf8_lossy(&files["data/tasks.json"]).into_owned();
         assert!(tasks.contains("see the cardiologist"));
         let notes = String::from_utf8_lossy(&files["data/notifications.json"]).into_owned();
