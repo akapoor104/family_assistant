@@ -619,7 +619,7 @@ async fn a_guardians_cheer_shows_in_the_childs_feed() {
     let (status, body) = env.cheer(&mom, "general", "m_kid").await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let expected = format!("mom cheered your progress in {NAME}");
-    assert_eq!(env.feed_texts(&kid).await, [expected.clone()]);
+    assert_eq!(env.feed_texts(&kid).await, std::slice::from_ref(&expected));
     // The other guardian sees the child's feed item too.
     assert!(env.feed_texts(&admin).await.contains(&expected));
     assert!(env.feed_texts(&mom).await.contains(&expected));
