@@ -561,13 +561,15 @@ mod tests {
         assert!(store.members().delete(&m("m_gran")).await.unwrap());
         assert!(c.for_owner(&s("m_mom")).await.unwrap().is_empty());
         assert!(c.for_owner(&s("m_gran")).await.unwrap().is_empty());
-        assert!(
+        // The audit log outlives the member (DECISIONS 820).
+        assert_eq!(
             store
                 .audit()
                 .for_subject(&s("m_gran"), None, 10)
                 .await
                 .unwrap()
-                .is_empty()
+                .len(),
+            1
         );
     }
 
