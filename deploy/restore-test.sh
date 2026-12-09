@@ -124,7 +124,7 @@ cmd_import() {
     out=$(cli restore --from "$backup" --data-dir "$WORK/data" \
         --key-file "$dir/master.key" --identity-file "$dir/identity") \
         || fail "fa-cli restore failed: $out"
-    sed 's/^/    /' <<<"$out"
+    while IFS= read -r line; do printf '    %s\n' "$line"; done <<<"$out"
     echo "$out" | grep -Eq 'database opened with the master key: 1 members, [1-9][0-9]* encrypted values checked' \
         || fail "restore did not find the member and the encrypted values"
     echo "ok  fa-cli restore on $to"
