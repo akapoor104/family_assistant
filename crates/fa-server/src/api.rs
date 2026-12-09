@@ -32,6 +32,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(crate::budget_api::routes())
         .merge(crate::notify_api::routes())
         .merge(crate::people::routes())
+        .merge(crate::member_data_api::routes())
         .merge(crate::devices_api::routes())
         .merge(crate::hub_api::routes())
         .merge(crate::delegates_api::routes())

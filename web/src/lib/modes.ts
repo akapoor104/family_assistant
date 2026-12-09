@@ -216,6 +216,7 @@ export function cssVars(mode: Mode): Record<string, string> {
 	const p = t.palette;
 	return {
 		'--fa-text-base': `${16 * t.textScale}px`,
+		'--fa-text-scale': String(t.textScale),
 		'--fa-space': `${8 * t.spaceScale}px`,
 		'--fa-touch': `${t.touchTarget}px`,
 		'--fa-radius': `${t.radius}px`,

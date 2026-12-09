@@ -7,7 +7,9 @@
 }
 
 html {
-	font-size: var(--fa-text-base, 16px);
+	/* A percentage, so the browser's own text-size setting still applies and
+	   Senior mode's 1.35 multiplies it (WCAG 1.4.4, text resizes to 200%). */
+	font-size: calc(var(--fa-text-scale, 1) * 100%);
 	background: var(--fa-bg);
 	color: var(--fa-text);
 	font-family:
@@ -30,6 +32,43 @@ a {
 :focus-visible {
 	outline: var(--fa-focus-width) solid var(--fa-accent);
 	outline-offset: 2px;
+}
+
+/* Moves focus past the header and navigation (WCAG 2.4.1). */
+.fa-skip {
+	position: absolute;
+	left: var(--fa-space);
+	top: var(--fa-space);
+	z-index: 10;
+	padding: var(--fa-space) calc(var(--fa-space) * 2);
+	background: var(--fa-surface);
+	color: var(--fa-text);
+	border: 2px solid var(--fa-text);
+	border-radius: var(--fa-radius);
+	transform: translateY(-300%);
+}
+
+.fa-skip:focus {
+	transform: none;
+}
+
+.fa-visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+main:focus {
+	outline: none;
+}
+
+/* Boxes and switches are small drawn controls; their label is the target. */
+label:has(> input[type='checkbox']),
+label:has(> input[type='radio']) {
+	min-height: var(--fa-touch);
 }
 
 button,
@@ -56,4 +95,9 @@ textarea {
 		transition: none !important;
 		animation: none !important;
 	}
+}
+
+::placeholder {
+	color: var(--fa-muted);
+	opacity: 1;
 }

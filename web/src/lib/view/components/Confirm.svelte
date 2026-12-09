@@ -4,18 +4,19 @@
 -->
 <script lang="ts">
 	import { ActionState } from '../action.svelte.ts';
-	import { viewContext } from '../context.ts';
+	import { nextHeading, viewContext } from '../context.ts';
 	import type { Component, Payload } from '../types.ts';
 
 	let { component: c }: { component: Component } = $props();
 	const ctx = viewContext();
+	const level = nextHeading();
 	const act = new ActionState();
 	const lines = $derived((c.lines as { label: string; value: string }[] | undefined) ?? []);
 	const edit = $derived(c.edit as { view: string; params?: Payload } | undefined);
 </script>
 
 <div class="confirm" data-component="confirm">
-	<h3>{c.title}</h3>
+	<svelte:element this={`h${level}`} class="title">{c.title}</svelte:element>
 	<dl>
 		{#each lines as line, i (i)}
 			<div class="line">
@@ -50,7 +51,7 @@
 		border-radius: var(--fa-radius);
 		padding: calc(var(--fa-space) * 2);
 	}
-	h3 {
+	.title {
 		margin: 0 0 var(--fa-space);
 		font-size: 1.15em;
 	}

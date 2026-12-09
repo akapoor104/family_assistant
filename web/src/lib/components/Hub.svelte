@@ -11,6 +11,7 @@
 	import SummaryCard from '#lib/components/SummaryCard.svelte';
 	import { REFRESH_MS, clockText, type HubPage } from '#lib/hub.ts';
 	import { TOKENS } from '#lib/modes.ts';
+	import { severityLabel, type Severity } from '#lib/notify.ts';
 
 	interface Props {
 		/** Test seam: how often to ask again. */
@@ -78,6 +79,7 @@
 	<p class="muted" role="status">{error || 'Loading…'}</p>
 {:else}
 	<div class="hub">
+		<h1 class="fa-visually-hidden">{data.household.name}: today</h1>
 		<header>
 			{#if clock}
 				<p class="time" aria-label="Time">{clock.time}</p>
@@ -95,7 +97,10 @@
 					{#each shownTasks as t, i (i)}
 						<li class="sev-{t.severity}">
 							<span class="title">{t.title}</span>
-							<span class="who muted">{t.assignee}</span>
+							<span class="who muted">
+								{#if t.severity !== 'info'}<strong class="sev">{severityLabel(t.severity as Severity)}</strong>{/if}
+								{t.assignee}
+							</span>
 						</li>
 					{/each}
 				</ul>
@@ -173,6 +178,11 @@
 
 	.tasks li.sev-urgent {
 		border-left-color: var(--fa-urgent);
+	}
+
+	.sev {
+		color: var(--fa-text);
+		margin-right: var(--fa-space);
 	}
 
 	.cards {

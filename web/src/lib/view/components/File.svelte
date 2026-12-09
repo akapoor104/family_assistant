@@ -36,7 +36,7 @@
 		{#if ctx.tokens.readOnly}
 			{file.name}
 		{:else}
-			<a {href} target="_blank" rel="noopener">{file.name}</a>
+			<a {href} target="_blank" rel="noopener">{file.name}{" "}<span class="fa-visually-hidden">(opens in a new tab)</span></a>
 		{/if}
 		<span class="fa-muted">{kind}, {formatSize(file.size)}</span>
 	</span>
