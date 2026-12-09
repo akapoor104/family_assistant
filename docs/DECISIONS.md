@@ -1047,7 +1047,7 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | The plugin-screen renderer root sets its text size in pixels (DECISIONS 844), so a browser text-size-only setting does not enlarge plugin screens, though page zoom does. Fixing it needs the root to know the page's mode; left as is because the gallery shows several modes at once (WP-6.3) | After release |
 | Admin: run deploy/README.md section 12 on a real Raspberry Pi: load the cross-built image, restore an H1 backup, sign in, and note the Pi model, OS, page size (`getconf PAGESIZE`) and start-up time. Only GitHub's arm64 runner has run the image (DECISIONS 897, 899) | Before moving to the Pi |
 | Admin: check the `DOCKER-USER` rules for the remote AI servers from a device other than the Pi (DECISIONS 894); they were written from Docker's documentation and not run | Before using step 2 from the Pi |
-| No Docker daemon was available while building WP-7.1: the Dockerfile cross-build, `restore-test.sh` and the CI jobs were first run in CI; `compose.yaml`, `compose.ai.yaml` and `compose.ai-host.yaml` were checked locally with `docker compose config` | M7 review |
+| No Docker daemon was available locally while building WP-7.1: the cross-build, smoke test and `restore-test.sh` (linux/amd64 to linux/arm64) were run only in CI, where all passed on PR #23; the Compose files were also checked locally with `docker compose config`. The README's `qemu-user-static` and `docker buildx create` steps on the Framework Desktop itself are not yet run | M7 review |
 
 ## What has and has not been checked
 
