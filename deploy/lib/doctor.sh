@@ -1,6 +1,6 @@
 # deploy/fa doctor: read-only checks of a host. Changes nothing.
 # Every check has an id; docs/operations/TROUBLESHOOTING.md explains each.
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2034  # variables are shared with the other files deploy/fa sources
 
 ONLINE=false
 

@@ -1,6 +1,6 @@
 # Shared by deploy/fa and deploy/lib/*.sh. Source it; it defines functions
 # and a few variables only.
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2034  # variables are shared with the other files deploy/fa sources
 
 umask 077 # every file these scripts create is private to its owner
 
@@ -17,7 +17,7 @@ FA_VERBOSE=${FA_VERBOSE:-false}
 if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
     C_RED=$'\e[31m' C_YEL=$'\e[33m' C_GRN=$'\e[32m' C_DIM=$'\e[2m' C_BOLD=$'\e[1m' C_OFF=$'\e[0m'
 else
-    C_RED= C_YEL= C_GRN= C_DIM= C_BOLD= C_OFF=
+    C_RED="" C_YEL="" C_GRN="" C_DIM="" C_BOLD="" C_OFF=""
 fi
 
 die() { printf '%serror:%s %s\n' "$C_RED" "$C_OFF" "$*" >&2; exit 1; }
@@ -66,6 +66,7 @@ mask() {
             i=$((i + 1))
         fi
     done
+    # shellcheck disable=SC2016  # an awk program: $0 and the like are awk's
     env "${env_args[@]}" FA_MASK_N=$i awk '
         BEGIN { n = ENVIRON["FA_MASK_N"]; for (i = 0; i < n; i++) s[i] = ENVIRON["FA_MASK_" i] }
         {

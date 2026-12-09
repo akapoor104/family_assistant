@@ -3,7 +3,7 @@
 # the right owner; the server then validates, waits for an admin's approval if
 # the version asks for new permissions, migrates and switches (ARCHITECTURE
 # section 3). Installing never turns a plugin on for anyone.
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2034  # variables are shared with the other files deploy/fa sources
 
 plugins_usage() {
     cat <<'EOF'

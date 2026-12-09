@@ -1,6 +1,6 @@
 # deploy/fa ai: the local language and speech servers (Compose profile "ai",
 # README section 11) and the AI keys.
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2034  # variables are shared with the other files deploy/fa sources
 
 ai_usage() {
     cat <<'EOF'

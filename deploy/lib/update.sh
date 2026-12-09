@@ -1,7 +1,7 @@
 # deploy/fa update: finds updates for everything a host runs, and applies
 # the ones you choose. `check` (the default) only reports; `apply` changes one
 # area at a time, each with its way back.
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2034  # variables are shared with the other files deploy/fa sources
 
 UPDATE_AREAS="app,plugins,os,docker,images,models"
 DOCKER_PKGS=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin)
@@ -79,8 +79,11 @@ update_app() {
         note "  To cross-build on the home server instead, answer no and follow README section 12."
         confirm "Build on this Pi?" || return 0
     fi
-    "$FA_DEPLOY/upgrade.sh" && ops_log "update: server upgraded to $(setting FA_IMAGE_TAG)" ||
+    if "$FA_DEPLOY/upgrade.sh"; then
+        ops_log "update: server upgraded to $(setting FA_IMAGE_TAG)"
+    else
         fail UPD-APP "upgrade did not finish healthy" "" "" "sudo deploy/fa rollback (restores the backup taken first)"
+    fi
 }
 
 # --- plugins --------------------------------------------------------------------
@@ -146,13 +149,17 @@ update_docker() {
     confirm "Upgrade ${todo[*]}? Docker restarts; the stack is down for about a minute" || return 0
     DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade "${todo[@]}"
     ops_log "update: Docker packages upgraded (${todo[*]})"
-    wait_server && pass UPD-DOCKER "the server is healthy again" || fail UPD-DOCKER "the server did not come back" "" "" "sudo deploy/fa start; deploy/fa logs"
+    if wait_server; then
+        pass UPD-DOCKER "the server is healthy again"
+    else
+        fail UPD-DOCKER "the server did not come back" "" "" "sudo deploy/fa start; deploy/fa logs"
+    fi
 }
 
 wait_server() {
-    local port i
+    local port
     port=$(setting FA_LOCAL_PORT 8080)
-    for i in $(seq 40); do
+    for _ in $(seq 40); do
         curl -fsS -o /dev/null --max-time 3 "http://127.0.0.1:$port/api/health" && return 0
         sleep 3
     done

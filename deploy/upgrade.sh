@@ -17,7 +17,6 @@
 # family-assistant/fa-server:rollback, which scripts/docker-tidy.sh --all
 # never removes.
 set -euo pipefail
-# shellcheck disable=SC2154  # prev_tag, new_tag, backup, started come from the state file
 
 here=$(cd "$(dirname "$0")" && pwd)
 env_file=${FA_ENV_FILE:-$here/.env}
@@ -103,6 +102,7 @@ case ${1:-} in
         ;;
     status)
         read_state
+        # shellcheck disable=SC2154  # prev_tag, new_tag, backup, started come from the state file
         printf 'previous tag: %s\nnew tag: %s\nbackup: %s\nstarted: %s\n' \
             "$prev_tag" "$new_tag" "$backup" "$started"
         exit 0

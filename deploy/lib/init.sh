@@ -1,6 +1,6 @@
 # deploy/fa init: prepares a host. Safe to run again: it skips what is done,
 # never overwrites deploy/.env values or a key, and asks before each change.
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2034  # variables are shared with the other files deploy/fa sources
 
 init_usage() {
     cat <<'EOF'
@@ -233,6 +233,7 @@ init_folders() {
     install -d -m 700 -o root -g root "$home/reports"
     if [[ -d $home/data ]]; then
         chown "$uid:$gid" "$home/data"; chmod 700 "$home/data"
+        # shellcheck disable=SC2016  # $f is the inner shell's loop variable
         find "$home/data" \( -not -user "$uid" -o -perm /077 \) -print0 2>/dev/null | xargs -0 -r sh -c '
             for f; do chown '"$uid:$gid"' "$f"; if [ -d "$f" ]; then chmod 700 "$f"; else chmod 600 "$f"; fi; done' sh
     else
@@ -310,7 +311,7 @@ init_checklist() {
     local kind=$1 local_mode=$2 url
     url=$(setting FA_PUBLIC_URL)
     heading "What only you can do"
-    local n=1 item
+    local n=1
     todo() { printf '  [%s] %d. %s\n' "$1" "$n" "$2"; n=$((n + 1)); }
     item() { [[ -n $(setting "$1") ]] && echo x || echo " "; }
     if ! $local_mode; then

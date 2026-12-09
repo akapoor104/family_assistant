@@ -26,7 +26,7 @@ digest() {
         token=$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
     else
         registry=registry-1.docker.io
-        [[ $repo == */* ]] || repo=library/$repo
+        [[ $repo == */* ]] || repo="library/$repo"
         token=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$repo:pull" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
     fi
     curl -fsSI -H "Authorization: Bearer $token" -H "Accept: $accept" \
