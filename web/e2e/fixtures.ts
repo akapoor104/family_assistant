@@ -1,7 +1,7 @@
 // Shared test helpers: the seeded family, the fakes' records, the fake clock,
 // and signing in through the browser.
 
-import { test as base, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { test as base, expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,6 +96,45 @@ export async function memberPage(browser: Browser, key: PersonKey): Promise<{ pa
 	const page = await context.newPage();
 	await signInWithGoogle(page, key);
 	return { page, context };
+}
+
+/**
+ * The family tablet: a parent enrols this browser as a shared device, signs
+ * out, and the child signs in with a PIN (kid mode). Returns the child's page.
+ */
+export async function childOnTablet(browser: Browser): Promise<{ page: Page; context: BrowserContext }> {
+	const { page, context } = await memberPage(browser, 'alex');
+	await page.goto('/settings');
+	const devices = page.getByRole('region', { name: 'Devices' });
+	await devices.getByLabel('Name').fill('Family tablet');
+	await devices.getByRole('button', { name: 'Enrol this device' }).click();
+	await expect(devices.getByText('Family tablet')).toBeVisible();
+	await page.getByRole('button', { name: 'Sign out' }).click();
+	await expect(page.getByRole('link', { name: 'Sign in with a PIN' })).toBeVisible();
+	await page.goto('/pin');
+	await page.getByRole('button', { name: PEOPLE.robin.name }).click();
+	for (const digit of PEOPLE.robin.pin) await page.getByRole('button', { name: digit, exact: true }).click();
+	await page.getByRole('button', { name: /^(Sign in|Go)$/ }).click();
+	await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
+	return { page, context };
+}
+
+/**
+ * Finds a task by title on the Tasks page, trying each tab in turn (what is
+ * "today" or "upcoming" depends on the due date and the browser's own date).
+ * `scope` picks a parent's view: Mine, Children or Made by me.
+ */
+export async function findTask(page: Page, title: string, scope?: RegExp | string): Promise<Locator> {
+	await page.goto('/tasks');
+	if (scope) await page.getByRole('group', { name: 'Whose tasks' }).getByRole('button', { name: scope }).click();
+	const tabs = [/^Today$/, /^(Upcoming|Coming up)$/, /^(Requests|Asks)$/, /^(Done|Finished)$/];
+	const item = page.getByRole('listitem').filter({ hasText: title });
+	for (const tab of tabs) {
+		await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: tab }).click();
+		const seen = await item.first().waitFor({ timeout: 1500 }).then(() => true, () => false);
+		if (seen) return item.first();
+	}
+	throw new Error(`task "${title}" not found on any tab`);
 }
 
 /** Calls the API from inside a browser context (cookies and CSRF token as the page has them). */
