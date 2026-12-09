@@ -247,7 +247,7 @@ impl Store {
     /// Comments and cheers left under shared screens.
     #[must_use]
     pub fn feedback(&self) -> Feedback<'_> {
-        Feedback::new(&self.pool)
+        Feedback::new(&self.pool, &self.records)
     }
 
     /// Plugin records.
