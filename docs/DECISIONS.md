@@ -1047,6 +1047,7 @@ The lead's review of the merged M7 work (PR #23) against DESIGN_SPEC, ARCHITECTU
 | Item | Needed by |
 |---|---|
 | Run `sudo deploy/fa init desktop` on a fresh Ubuntu machine and `init pi` on a physical Pi 5, and record what failed (DECISIONS 936) | Before the family's host is set up with it |
+| `fa-store`: write transactions open with sqlx's deferred `pool.begin()`; under WAL, a read that later writes fails with `SQLITE_BUSY_SNAPSHOT` (code 517) when another write committed in between, and the busy timeout does not retry it. Seen in the E2E suite on the M9 branch (scenario 11, a shopper store call while plugins were being turned on; failed 2 of 4 runs of the same code, passed on rerun). Start these transactions with `BEGIN IMMEDIATE`, as `rotate.rs` does, or retry on 517. Owner: the store package, not WP-9.1 | Before the family uses the app daily |
 | Admin: review `deploy/versions.env` against its sources and fill in its reviewer line; optionally pin `DOCKER_APT_FINGERPRINT` from a channel Docker publishes (DECISIONS 921, 925) | Before first use |
 | Contract change: add the member data routes to `api.openapi.yaml`: `POST /api/members/{id}/export` (tar download) and `POST /api/members/{id}/delete` with their errors (`name_mismatch`, `last_admin`, `recent_sign_in_required`) (DECISIONS 831) | M6 |
 | Contract change: DESIGN_SPEC section 10 or ARCHITECTURE section 11 should say that the audit log keeps entries about a deleted member (DECISIONS 820), and that export and delete also cover tasks, notifications and feed items | M6 |
