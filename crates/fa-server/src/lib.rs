@@ -55,6 +55,8 @@ mod pin;
 mod plugin_api;
 pub mod plugins;
 mod rate_limit;
+pub mod reviews;
+mod reviews_api;
 mod session;
 mod sharing_api;
 mod speech;

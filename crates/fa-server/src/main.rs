@@ -159,6 +159,22 @@ async fn main() -> anyhow::Result<()> {
         })
     };
 
+    // "Your review is ready" notices on the first day of a month, quarter and
+    // year. Frequent sweep; each member is told once per period (DECISIONS 710).
+    let review_notices = {
+        let store = store.clone();
+        let notifier = notifier.clone();
+        let clock = clock.clone();
+        let tz = settings.server.timezone;
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(600));
+            loop {
+                tick.tick().await;
+                fa_server::reviews::announce_due(&store, &notifier, clock(), tz).await;
+            }
+        })
+    };
+
     // Tasks: plugins and the routes share one service, which publishes
     // `task.*` events on the bus and sends reminders through the notifier
     // (set before the ticker starts: only the first `set_reminders` counts).
@@ -218,6 +234,7 @@ async fn main() -> anyhow::Result<()> {
 
     sweeper.abort();
     backup_watch.abort();
+    review_notices.abort();
     watcher.abort();
     bus_worker.abort();
     gateway_worker.abort();
