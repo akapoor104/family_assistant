@@ -50,6 +50,7 @@ pub mod health;
 mod hub_api;
 mod intake_api;
 pub mod keyfile;
+mod member_data_api;
 pub mod notify;
 mod notify_api;
 mod oidc;
