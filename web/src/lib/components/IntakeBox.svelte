@@ -168,6 +168,18 @@
 		reset();
 	}
 
+	/** `2027-01-14` as "Thursday 14 January 2027", read as a calendar date. */
+	function dueLabel(due: string): string {
+		const [y, m, d] = due.split('-').map(Number);
+		return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
+			timeZone: 'UTC',
+			weekday: 'long',
+			day: 'numeric',
+			month: 'long',
+			year: 'numeric'
+		});
+	}
+
 	async function keepTask(offer: TaskOffer) {
 		busy = true;
 		error = '';
@@ -175,7 +187,8 @@
 			await createTask({
 				title: offer.title,
 				data_class: offer.data_class,
-				...(offer.public_title ? { public_title: offer.public_title } : {})
+				...(offer.public_title ? { public_title: offer.public_title } : {}),
+				...(offer.due ? { due: offer.due } : {})
 			});
 			finish('Saved as a task.');
 		} catch (e) {
@@ -198,6 +211,8 @@
 				placeholder={tokens.intake.placeholder}
 				bind:this={textInput}
 				bind:value={text}
+				aria-invalid={error ? 'true' : undefined}
+				aria-describedby={error ? 'intake-problem' : undefined}
 				oninput={() => {
 					done = '';
 					if (result) reset();
@@ -215,13 +230,17 @@
 			<button type="submit" class="primary" disabled={busy || !text.trim()}>{tokens.intake.send}</button>
 		</form>
 		{#if phase === 'recording'}
-			<p class="status" role="status">{tokens.voice.recording} ({seconds} of {MAX_SECONDS} seconds)</p>
+			<p class="status" role="status">{tokens.voice.recording} <span aria-hidden="true">({seconds} of {MAX_SECONDS} seconds)</span></p>
 		{:else if phase === 'working'}
 			<p class="status" role="status">{tokens.voice.working}</p>
 		{/if}
 
-		{#if error}<p class="problem" role="alert">{error}</p>{/if}
+		{#if error}<p class="problem" id="intake-problem" role="alert">{error}</p>{/if}
 		{#if done}<p class="done" role="status">{done}</p>{/if}
+		<!-- Said aloud when a card or question appears below (nothing else moves focus there). -->
+		<p class="fa-visually-hidden" aria-live="polite">
+			{#if result?.kind === 'confirm'}Please check this before it is saved.{:else if result?.kind === 'ask'}There is a question for you.{:else if result?.kind === 'task'}Choose what to do with this.{/if}
+		</p>
 
 		{#if result?.kind === 'confirm'}
 			<div class="result">
@@ -254,6 +273,9 @@
 			<div class="result">
 				<p class="question">No helper took this. Save it as a task?</p>
 				<p class="offer"><strong>{result.task.title}</strong></p>
+				{#if result.task.due}
+					<p class="offer">Due {dueLabel(result.task.due)}</p>
+				{/if}
 				<div class="buttons">
 					<button type="button" class="primary" disabled={busy} onclick={() => keepTask((result as { task: TaskOffer }).task)}>
 						{tokens.intake.keep}
@@ -283,7 +305,7 @@
 		border-radius: var(--fa-radius);
 		background: var(--fa-surface);
 		color: var(--fa-text);
-		font-size: var(--fa-text-base);
+		font-size: 1rem;
 	}
 	button {
 		min-height: var(--fa-touch);
@@ -293,7 +315,7 @@
 		border: 1px solid var(--fa-border);
 		background: var(--fa-surface);
 		color: var(--fa-text);
-		font-size: var(--fa-text-base);
+		font-size: 1rem;
 		cursor: pointer;
 	}
 	button.primary {

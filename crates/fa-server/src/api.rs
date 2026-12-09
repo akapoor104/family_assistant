@@ -32,13 +32,18 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(crate::budget_api::routes())
         .merge(crate::notify_api::routes())
         .merge(crate::people::routes())
+        .merge(crate::member_data_api::routes())
         .merge(crate::devices_api::routes())
+        .merge(crate::hub_api::routes())
         .merge(crate::delegates_api::routes())
         .merge(crate::enablement::routes())
         .merge(crate::tasks_api::routes())
         .merge(crate::intake_api::routes())
         .merge(crate::speech::routes())
         .merge(crate::sharing_api::routes())
+        .merge(crate::reviews_api::routes())
+        .merge(crate::feed::routes())
+        .merge(crate::feedback::routes())
         .fallback(|| async { ApiError::NotFound })
 }
 

@@ -1,0 +1,17 @@
+id          = "reviewed"
+contract    = "0.1"
+name        = "Reviewed"
+version     = "0.1.0"
+family      = "growth"
+archetypes  = ["reporter"]
+audience    = "everyone"
+scope       = "member"
+description = "Answers report and summary with fixed text in fa-server's review tests."
+
+[permissions]
+services       = ["store"]
+data_class_max = "personal"
+
+[[views]]
+id    = "home"
+title = "Reviewed"

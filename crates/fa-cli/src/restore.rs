@@ -148,7 +148,7 @@ fn give_to_folder_owner(dir: &Path, files: &[PathBuf]) -> Result<()> {
     Ok(())
 }
 
-fn chown_tree(dir: &Path, owner: Owner) -> Result<()> {
+pub(crate) fn chown_tree(dir: &Path, owner: Owner) -> Result<()> {
     owner.apply(dir)?;
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;

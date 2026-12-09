@@ -1,0 +1,21 @@
+# A test plugin for fa-server's review tests (WP-6.1): its `report` and `summary` answer
+# with fixed text, or fail when the subject has a cfg/mode record. Built by tests/reviews.rs
+# for wasm32-wasip2; not part of the main workspace.
+[package]
+name = "fa-server-review-fixture"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "=0.64.0"
+
+[profile.release]
+opt-level = "s"
+debug = false
+strip = true
+
+[workspace]

@@ -13,6 +13,9 @@ use tracing_subscriber::EnvFilter;
 /// Expired sessions, unused attachments and old audit entries are swept this often.
 const SWEEP_EVERY: Duration = Duration::from_secs(3600);
 
+/// Old finished work is pruned this often (`fa-cli prune` does it by hand).
+const PRUNE_EVERY: Duration = Duration::from_secs(24 * 3600);
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
@@ -54,8 +57,19 @@ async fn main() -> anyhow::Result<()> {
         let clock = clock.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(SWEEP_EVERY);
+            let mut last_prune: Option<std::time::Instant> = None;
             loop {
                 tick.tick().await;
+                // Finished events, jobs and the like older than 90 days: once
+                // a day, and once at start-up (WP-6.8).
+                if last_prune.is_none_or(|t| t.elapsed() >= PRUNE_EVERY) {
+                    last_prune = Some(std::time::Instant::now());
+                    match fa_store::housekeeping::prune_all(&store, clock(), false).await {
+                        Ok(r) if r.total() > 0 => tracing::info!(?r, "old finished work removed"),
+                        Ok(_) => {}
+                        Err(e) => tracing::error!(error = %e, "daily pruning failed"),
+                    }
+                }
                 match store.sessions().delete_expired(clock()).await {
                     Ok(n) if n > 0 => tracing::info!(count = n, "expired sessions removed"),
                     Ok(_) => {}
@@ -159,6 +173,22 @@ async fn main() -> anyhow::Result<()> {
         })
     };
 
+    // "Your review is ready" notices on the first day of a month, quarter and
+    // year. Frequent sweep; each member is told once per period (DECISIONS 710).
+    let review_notices = {
+        let store = store.clone();
+        let notifier = notifier.clone();
+        let clock = clock.clone();
+        let tz = settings.server.timezone;
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(600));
+            loop {
+                tick.tick().await;
+                fa_server::reviews::announce_due(&store, &notifier, clock(), tz).await;
+            }
+        })
+    };
+
     // Tasks: plugins and the routes share one service, which publishes
     // `task.*` events on the bus and sends reminders through the notifier
     // (set before the ticker starts: only the first `set_reminders` counts).
@@ -200,6 +230,21 @@ async fn main() -> anyhow::Result<()> {
     state.set_notifier(notifier);
     state.set_tasks(tasks);
     state.set_plugins(plugins);
+
+    // Family feed: turn new `goal.milestone.reached` events into feed items
+    // within minutes, not only when someone opens the feed (DECISIONS 730).
+    let milestone_ticker = {
+        let state = state.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(120));
+            loop {
+                tick.tick().await;
+                if let Err(e) = fa_server::feed::ingest_milestones(&state).await {
+                    tracing::warn!(error = %e, "feed milestones were not read");
+                }
+            }
+        })
+    };
     let listener = tokio::net::TcpListener::bind(settings.listen)
         .await
         .with_context(|| format!("binding {}", settings.listen))?;
@@ -218,6 +263,8 @@ async fn main() -> anyhow::Result<()> {
 
     sweeper.abort();
     backup_watch.abort();
+    review_notices.abort();
+    milestone_ticker.abort();
     watcher.abort();
     bus_worker.abort();
     gateway_worker.abort();

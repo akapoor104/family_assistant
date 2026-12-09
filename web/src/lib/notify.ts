@@ -62,5 +62,7 @@ export function keyBytes(b64url: string): Uint8Array<ArrayBuffer> {
 export function linkHref(item: InboxItem): string | null {
 	const l = item.link;
 	if (!l || !l.plugin) return null;
+	// Core screens (the review-ready notice) are not plugins.
+	if (l.plugin === 'core') return l.view === 'reviews' ? '/reviews' : null;
 	return `/p/${encodeURIComponent(l.plugin)}`;
 }

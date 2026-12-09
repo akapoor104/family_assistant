@@ -136,7 +136,7 @@ describe('actions', () => {
 
 	it('submits form values over the form payload', async () => {
 		const { h } = show(everyComponent);
-		const form = screen.getByText('Add a vehicle', { selector: 'h3' }).closest('form')!;
+		const form = screen.getByRole('heading', { name: 'Add a vehicle' }).closest('form')!;
 		await fireEvent.input(within(form).getByLabelText(/Name/), { target: { value: '  Blue van ' } });
 		await fireEvent.input(within(form).getByLabelText('Odometer'), { target: { value: '1200' } });
 		await fireEvent.change(within(form).getByLabelText('Fuel'), { target: { value: 'electric' } });
@@ -153,7 +153,7 @@ describe('actions', () => {
 
 	it('does not submit with a required field empty', async () => {
 		const { h } = show(everyComponent);
-		const form = screen.getByText('Add a vehicle', { selector: 'h3' }).closest('form')!;
+		const form = screen.getByRole('heading', { name: 'Add a vehicle' }).closest('form')!;
 		await fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
 		expect(h.action).not.toHaveBeenCalled();
 		expect(within(form).getByRole('alert')).toHaveTextContent('Please fill in: Name.');
@@ -239,7 +239,7 @@ describe('safety', () => {
 				]
 			})
 		);
-		const good = screen.getByRole('link', { name: 'Good' });
+		const good = screen.getByRole('link', { name: /^Good/ });
 		expect(good).toHaveAttribute('href', 'https://example.org/a');
 		expect(good).toHaveAttribute('rel', expect.stringContaining('noopener'));
 		expect(screen.queryByText('Bad')).not.toBeInTheDocument();
@@ -260,6 +260,6 @@ describe('safety', () => {
 
 	it('opens attachments through the server', () => {
 		show(everyComponent);
-		expect(screen.getByRole('link', { name: 'warranty.pdf' })).toHaveAttribute('href', '/api/files/fil_01JEXAMPLE');
+		expect(screen.getByRole('link', { name: /^warranty.pdf/ })).toHaveAttribute('href', '/api/files/fil_01JEXAMPLE');
 	});
 });

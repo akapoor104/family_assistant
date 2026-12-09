@@ -656,7 +656,12 @@ impl Registry {
                 previous: installed.and_then(|i| i.previous_version.clone()),
                 versions: Vec::new(),
             });
-            if let Some(m) = &manifest {
+            // The name shown is the live version's; until one is live, the
+            // first readable manifest's (DECISIONS 885).
+            let is_live = entry.active.as_deref() == Some(v.version.as_str());
+            if let Some(m) = &manifest
+                && (is_live || entry.name.is_empty())
+            {
                 entry.name = m.name.clone();
             }
             entry.versions.push(VersionStatus {

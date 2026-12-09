@@ -1,0 +1,51 @@
+name: E2E
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add wasm32-wasip2
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - name: Install Chromium only
+        run: npx playwright install --with-deps chromium
+        working-directory: web
+      - name: Build plugins, test server and web app
+        run: bash web/e2e/build.sh
+      - name: Type-check the suite
+        run: npm run e2e:check
+        working-directory: web
+      - name: Run the scenarios
+        run: npm run e2e
+        working-directory: web
+      - name: Keep the report and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            web/e2e/playwright-report
+            web/e2e/test-results
+          retention-days: 7

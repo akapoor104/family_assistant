@@ -11,6 +11,8 @@
 		{ href: '/tasks', label: 'Tasks' },
 		{ href: '/inbox', label: 'Inbox' },
 		{ href: '/family', label: 'Family' },
+		{ href: '/reviews', label: 'Reviews' },
+		{ href: '/feed', label: 'Feed' },
 		{ href: '/settings', label: 'Settings' }
 	];
 

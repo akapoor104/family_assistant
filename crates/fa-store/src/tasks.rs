@@ -179,7 +179,7 @@ const COLUMNS: &str = "id, owner, source, source_ref, occurrence, assignee, requ
 const SOURCE_ON: &str = "(tasks.source = 'core' OR EXISTS (SELECT 1 FROM plugin_enablement e \
      WHERE e.plugin = tasks.source AND e.subject = tasks.owner))";
 
-fn aad(id: &str, owner: &str) -> Vec<u8> {
+pub(crate) fn aad(id: &str, owner: &str) -> Vec<u8> {
     format!("task\0{id}\0{owner}").into_bytes()
 }
 

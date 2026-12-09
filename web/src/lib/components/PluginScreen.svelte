@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { ApiError, explain, getJson, postForm, postJson, pluginHref } from '#lib/api.ts';
 	import { mode } from '#lib/mode.svelte.ts';
+	import FeedbackStrip from '#lib/components/FeedbackStrip.svelte';
 	import SummaryCard, { type Card } from '#lib/components/SummaryCard.svelte';
 	import View from '#lib/view/View.svelte';
 	import type { Component, Field, FileRef, Payload, ViewHandlers } from '#lib/view/types.ts';
@@ -139,6 +140,8 @@
 <p class="status" role="status" aria-live="polite">{message}</p>
 {#if screen}
 	<View view={screen} mode={mode.current} {handlers} />
+	<!-- Only Full gives a screen, so only Full gets the strip (WP-6.7). -->
+	<FeedbackStrip {plugin} {view} {subject} />
 {:else if card}
 	<SummaryCard {card} label="Summary" />
 {:else if paused}

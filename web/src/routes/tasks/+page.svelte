@@ -26,6 +26,8 @@
 	let isPrivate = $state(false);
 	let saving = $state(false);
 	let formError = $state('');
+	/** Said aloud by screen readers after a task is added. */
+	let added = $state('');
 
 	const simple = $derived(mode.tokens.wording === 'simple');
 	const children = $derived(me?.children ?? []);
@@ -66,6 +68,7 @@
 		if (!title.trim()) return;
 		saving = true;
 		formError = '';
+		added = '';
 		const body: NewTask = { title: title.trim() };
 		if (due) body.due = due;
 		if (assignee) body.assignee = assignee;
@@ -73,6 +76,7 @@
 		if (isPrivate) body.data_class = 'sensitive';
 		try {
 			await createTask(body);
+			added = simple ? 'Added.' : 'Task added.';
 			title = '';
 			due = '';
 			askToCheck = false;
@@ -100,7 +104,14 @@
 		<h2 id="add-heading">{simple ? 'Add a task' : 'New task'}</h2>
 		<label>
 			{simple ? 'What needs doing?' : 'Title'}
-			<input type="text" bind:value={title} maxlength="200" required />
+			<input
+				type="text"
+				bind:value={title}
+				maxlength="200"
+				required
+				aria-invalid={formError ? 'true' : undefined}
+				aria-describedby={formError ? 'task-form-error' : undefined}
+			/>
 		</label>
 		<label>
 			{simple ? 'By when?' : 'Due date'}
@@ -131,10 +142,12 @@
 			{simple ? 'Add' : 'Add task'}
 		</button>
 		{#if formError}
-			<p class="error" role="alert">{formError}</p>
+			<p class="error" id="task-form-error" role="alert">{formError}</p>
 		{/if}
 	</form>
 {/if}
+
+<p class="fa-visually-hidden" role="status">{added}</p>
 
 <section class="card" aria-label="Task list">
 	<div class="tabs" role="group" aria-label="Show">
@@ -177,9 +190,9 @@
 	{/if}
 
 	{#if tasks === null}
-		<p class="muted">Loading…</p>
+		<p class="muted" role="status">Loading…</p>
 	{:else if error}
-		<p class="muted">{error}</p>
+		<p class="muted" role="alert">{error}</p>
 	{:else if tasks.length === 0}
 		<p class="muted">{simple ? 'Nothing here.' : 'No tasks in this list.'}</p>
 	{:else}

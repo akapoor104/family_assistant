@@ -22,18 +22,25 @@ mod devices;
 mod drive_backup;
 mod enablement;
 mod error;
+mod feed;
+mod feedback;
 mod files;
 mod filter;
 mod gateway;
 mod google;
 mod health;
 mod households;
+pub mod housekeeping;
+mod hub;
+mod member_data;
 mod members;
 mod notify;
 mod pins;
 mod plugins;
 mod records;
 mod relations;
+mod reviews;
+pub mod rotate;
 mod secrets;
 mod sessions;
 mod snapshot;
@@ -59,6 +66,14 @@ pub use devices::{Device, DeviceKind, DeviceToken, Devices, NewDevice};
 pub use drive_backup::{DriveBackup, DriveBackupState, DriveFailure};
 pub use enablement::{Enablement, Erased};
 pub use error::StoreError;
+pub use feed::{
+    AskState, Feed, FeedKind, FeedRow, MAX_PAGE as MAX_FEED_PAGE, MAX_TEXT as MAX_FEED_TEXT,
+    MilestoneEvent, NewFeedItem,
+};
+pub use feedback::{
+    Feedback, FeedbackKind, FeedbackRow, MAX_PAGE as MAX_FEEDBACK_PAGE,
+    MAX_TEXT as MAX_FEEDBACK_TEXT,
+};
 pub use files::{
     Files, MAX_FILE_BYTES, MAX_NAME_CHARS, NewFile, PENDING_HOURS, StoredFile, clean_name, sniff,
 };
@@ -67,6 +82,8 @@ pub use gateway::{DecideJob, JobKind, JobResult, JobSource, JobState, Jobs, NewJ
 pub use google::{GoogleGrant, GoogleGrants, GoogleScope, GrantStatus, SyncItem, SyncState};
 pub use health::{Health, Suspension};
 pub use households::{Household, Households};
+pub use hub::{HubDisplay, HubToken, Hubs, NewHubDisplay};
+pub use member_data::{DeleteSummary, ExportSummary, LAST_ADMIN};
 pub use members::{Member, Members, NewMember};
 pub use notify::{
     DeliveryRow, DeliverySlot, DeliveryState as NotifyDeliveryState, NewNotification,
@@ -79,6 +96,7 @@ pub use records::{
     Records, Visibility,
 };
 pub use relations::Relations;
+pub use reviews::ReviewNotices;
 pub use secrets::Secrets;
 pub use sessions::{NewSession, Session, SessionToken, Sessions};
 pub use snapshot::{check_database, snapshot_database};
@@ -110,6 +128,12 @@ impl Store {
     /// Opens (creating if needed) the database file at `path` and runs
     /// pending migrations.
     pub async fn open(path: &Path, master_key: &MasterKey) -> Result<Self, StoreError> {
+        // A key rotation that was interrupted must be finished first.
+        if rotate::marker_exists(path) {
+            return Err(StoreError::Conflict(
+                "a master key rotation was interrupted: run `fa-cli key rotate` again",
+            ));
+        }
         let options = SqliteConnectOptions::new()
             .filename(path)
             .create_if_missing(true)
@@ -168,6 +192,12 @@ impl Store {
         &self.pool
     }
 
+    /// Review-ready notices already sent (WP-6.1).
+    #[must_use]
+    pub fn review_notices(&self) -> ReviewNotices<'_> {
+        ReviewNotices::new(&self.pool)
+    }
+
     /// Family members.
     #[must_use]
     pub fn members(&self) -> Members<'_> {
@@ -208,6 +238,18 @@ impl Store {
     #[must_use]
     pub fn drive_backup(&self) -> DriveBackup<'_> {
         DriveBackup::new(&self.pool)
+    }
+
+    /// The family feed's items, cheers and discovery choices.
+    #[must_use]
+    pub fn feed(&self) -> Feed<'_> {
+        Feed::new(&self.pool)
+    }
+
+    /// Comments and cheers left under shared screens.
+    #[must_use]
+    pub fn feedback(&self) -> Feedback<'_> {
+        Feedback::new(&self.pool, &self.records)
     }
 
     /// Plugin records.
@@ -275,6 +317,12 @@ impl Store {
     #[must_use]
     pub fn devices(&self) -> Devices<'_> {
         Devices::new(&self.pool)
+    }
+
+    /// Hub displays.
+    #[must_use]
+    pub fn hubs(&self) -> Hubs<'_> {
+        Hubs::new(&self.pool)
     }
 
     /// PIN lockout state and the "PIN allowed" flag.
@@ -361,6 +409,11 @@ mod tests {
                 "drive_backup_state",
                 "event_deliveries",
                 "events",
+                "feed_discoverable",
+                "feed_items",
+                "feed_reactions",
+                "feed_seen_events",
+                "feedback",
                 "file_links",
                 "files",
                 "google_grants",
@@ -369,6 +422,7 @@ mod tests {
                 "guardianships",
                 "household_members",
                 "households",
+                "hub_displays",
                 "members",
                 "notification_deliveries",
                 "notification_prefs",
@@ -384,6 +438,7 @@ mod tests {
                 "plugins",
                 "push_subscriptions",
                 "records",
+                "review_notices",
                 "schedules",
                 "secrets",
                 "sessions",

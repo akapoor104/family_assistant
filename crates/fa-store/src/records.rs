@@ -179,7 +179,7 @@ fn class_str(class: DataClass) -> &'static str {
     }
 }
 
-fn aad(plugin: &str, subject: &str, collection: &str, id: &str) -> Vec<u8> {
+pub(crate) fn aad(plugin: &str, subject: &str, collection: &str, id: &str) -> Vec<u8> {
     let mut aad = b"record\0".to_vec();
     for part in [plugin, subject, collection, id] {
         aad.extend_from_slice(part.as_bytes());

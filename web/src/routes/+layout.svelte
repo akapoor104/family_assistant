@@ -10,11 +10,15 @@
 	let { children } = $props();
 	/** The intake box is for signed-in members only. */
 	let signedIn = $state(false);
+	/** A hub display (WP-6.2): its own look, no navigation, no intake, no member. */
+	const isHub = $derived(page.url.pathname === '/hub' || page.url.pathname.startsWith('/hub/'));
+	const onHub = typeof location !== 'undefined' && /^\/hub(\/|$)/.test(location.pathname);
 
 	mode.load();
 	// The member's own mode, kept on the server (a guardian sets a child's), wins
 	// over what this browser remembered. Signed out, the remembered mode stays.
-	getMe()
+	// A hub display holds no session, so it asks nothing of `/api/me`.
+	(onHub ? Promise.reject(new Error('hub')) : getMe())
 		.then((me) => {
 			signedIn = true;
 			if (isMode(me.member.mode)) mode.set(me.member.mode);
@@ -22,22 +26,30 @@
 		.catch(() => {});
 
 	$effect(() => {
-		applyMode(document.documentElement, mode.current);
+		applyMode(document.documentElement, isHub ? 'hub' : mode.current);
 	});
 </script>
 
-<header>
-	<span class="title">Family Assistant</span>
-	<Nav path={page.url.pathname} />
-</header>
+<a class="fa-skip" href="#main">Skip to main content</a>
 
-{#if signedIn}
-	<IntakeBox />
+{#if isHub}
+	<main id="main" tabindex="-1" class="hub">
+		{@render children()}
+	</main>
+{:else}
+	<header>
+		<span class="title">Family Assistant</span>
+		<Nav path={page.url.pathname} />
+	</header>
+
+	{#if signedIn}
+		<IntakeBox />
+	{/if}
+
+	<main id="main" tabindex="-1">
+		{@render children()}
+	</main>
 {/if}
-
-<main>
-	{@render children()}
-</main>
 
 <style>
 	header {
@@ -59,5 +71,10 @@
 		max-width: 60rem;
 		margin: 0 auto;
 		padding: calc(var(--fa-space) * 2);
+	}
+
+	main.hub {
+		max-width: none;
+		min-height: 100vh;
 	}
 </style>

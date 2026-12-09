@@ -122,7 +122,7 @@ pub struct Notifications<'a> {
     cipher: &'a FieldCipher,
 }
 
-fn aad(kind: &str, id: &str) -> Vec<u8> {
+pub(crate) fn aad(kind: &str, id: &str) -> Vec<u8> {
     format!("fa-store/notify/{kind}/{id}").into_bytes()
 }
 

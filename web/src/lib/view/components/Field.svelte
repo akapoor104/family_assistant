@@ -13,12 +13,19 @@
 		field: Field;
 		value: unknown;
 		disabled?: boolean;
+		/** This field is one the form says is missing. */
+		invalid?: boolean;
+		/** Id of the form's message about it, read after the field's own help. */
+		problemId?: string;
 	}
 
-	let { field: f, value = $bindable(), disabled = false }: Props = $props();
+	let { field: f, value = $bindable(), disabled = false, invalid = false, problemId }: Props = $props();
 	const ctx = viewContext();
 	const id = `fa-field-${Math.random().toString(36).slice(2)}`;
 	const help = $derived(f.help ? words(f, f.help, ctx) : undefined);
+	const describedby = $derived(
+		[help ? `${id}-help` : '', invalid && problemId ? problemId : ''].filter(Boolean).join(' ') || undefined
+	);
 	let uploading = $state(false);
 	let uploadError = $state('');
 
@@ -44,32 +51,32 @@
 <div class="field" data-kind={f.kind}>
 	{#if f.kind === 'toggle'}
 		<label class="toggle" for={id}>
-			<input {id} type="checkbox" role="switch" checked={value === true} {disabled} onchange={(e) => (value = e.currentTarget.checked)} />
+			<input {id} type="checkbox" role="switch" checked={value === true} {disabled} aria-describedby={describedby} onchange={(e) => (value = e.currentTarget.checked)} />
 			{f.label}
 		</label>
 	{:else}
 		<label for={id}>{f.label}{#if f.required}<span aria-hidden="true"> *</span>{/if}</label>
 		{#if f.kind === 'longtext'}
-			<textarea {id} rows="4" required={f.required} maxlength={f.max_length} placeholder={f.placeholder} {disabled} aria-describedby={help ? `${id}-help` : undefined} value={typeof value === 'string' ? value : ''} oninput={(e) => (value = e.currentTarget.value)}></textarea>
+			<textarea {id} rows="4" required={f.required} maxlength={f.max_length} placeholder={f.placeholder} {disabled} aria-describedby={describedby} aria-invalid={invalid ? 'true' : undefined} value={typeof value === 'string' ? value : ''} oninput={(e) => (value = e.currentTarget.value)}></textarea>
 		{:else if f.kind === 'select'}
-			<select {id} required={f.required} {disabled} value={typeof value === 'string' ? value : ''} onchange={(e) => (value = e.currentTarget.value)} aria-describedby={help ? `${id}-help` : undefined}>
+			<select {id} required={f.required} {disabled} value={typeof value === 'string' ? value : ''} onchange={(e) => (value = e.currentTarget.value)} aria-describedby={describedby} aria-invalid={invalid ? 'true' : undefined}>
 				<option value="" disabled={f.required}>Choose…</option>
 				{#each f.options ?? [] as o (o.value)}
 					<option value={o.value}>{o.label}</option>
 				{/each}
 			</select>
 		{:else if f.kind === 'number' || f.kind === 'money'}
-			<input {id} type="number" inputmode="decimal" required={f.required} min={f.min} max={f.max} step={f.step ?? (f.kind === 'money' ? 0.01 : 'any')} placeholder={f.placeholder} {disabled} aria-describedby={help ? `${id}-help` : undefined} value={typeof value === 'number' ? value : ''} oninput={(e) => setNumber(e.currentTarget.value)} />
+			<input {id} type="number" inputmode="decimal" required={f.required} min={f.min} max={f.max} step={f.step ?? (f.kind === 'money' ? 0.01 : 'any')} placeholder={f.placeholder} {disabled} aria-describedby={describedby} aria-invalid={invalid ? 'true' : undefined} value={typeof value === 'number' ? value : ''} oninput={(e) => setNumber(e.currentTarget.value)} />
 		{:else if f.kind === 'slider'}
 			<div class="slider">
-				<input {id} type="range" min={f.min ?? 0} max={f.max ?? 10} step={f.step ?? 1} {disabled} aria-describedby={help ? `${id}-help` : undefined} value={typeof value === 'number' ? value : (f.min ?? 0)} oninput={(e) => setNumber(e.currentTarget.value)} />
+				<input {id} type="range" min={f.min ?? 0} max={f.max ?? 10} step={f.step ?? 1} {disabled} aria-describedby={describedby} aria-invalid={invalid ? 'true' : undefined} value={typeof value === 'number' ? value : (f.min ?? 0)} oninput={(e) => setNumber(e.currentTarget.value)} />
 				<output for={id}>{typeof value === 'number' ? value : (f.min ?? 0)}</output>
 			</div>
 		{:else if f.kind === 'date'}
-			<input {id} type="date" required={f.required} {disabled} aria-describedby={help ? `${id}-help` : undefined} value={typeof value === 'string' ? value : ''} oninput={(e) => (value = e.currentTarget.value || undefined)} />
+			<input {id} type="date" required={f.required} {disabled} aria-describedby={describedby} aria-invalid={invalid ? 'true' : undefined} value={typeof value === 'string' ? value : ''} oninput={(e) => (value = e.currentTarget.value || undefined)} />
 		{:else if f.kind === 'upload'}
 			{#if ctx.handlers.upload}
-				<input {id} type="file" accept={f.accept?.join(',')} required={f.required && !value} disabled={disabled || uploading} aria-describedby={help ? `${id}-help` : undefined} onchange={(e) => upload(e.currentTarget.files)} />
+				<input {id} type="file" accept={f.accept?.join(',')} required={f.required && !value} disabled={disabled || uploading} aria-describedby={describedby} aria-invalid={invalid ? 'true' : undefined} onchange={(e) => upload(e.currentTarget.files)} />
 				{#if uploading}<span class="fa-muted" role="status">Uploading…</span>{/if}
 				{#if value && typeof value === 'object'}
 					{@const ref = value as FileRef}
@@ -80,7 +87,7 @@
 				<span class="fa-muted">Uploads are not available here.</span>
 			{/if}
 		{:else}
-			<input {id} type="text" required={f.required} maxlength={f.max_length} placeholder={f.placeholder} {disabled} aria-describedby={help ? `${id}-help` : undefined} value={typeof value === 'string' ? value : ''} oninput={(e) => (value = e.currentTarget.value)} />
+			<input {id} type="text" required={f.required} maxlength={f.max_length} placeholder={f.placeholder} {disabled} aria-describedby={describedby} aria-invalid={invalid ? 'true' : undefined} value={typeof value === 'string' ? value : ''} oninput={(e) => (value = e.currentTarget.value)} />
 		{/if}
 	{/if}
 	{#if help}<span id="{id}-help" class="fa-muted help">{help}</span>{/if}

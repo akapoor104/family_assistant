@@ -16,7 +16,7 @@
 	<ul>
 		{#each items as s, i (i)}
 			<li>
-				<a href={s.url} target="_blank" rel="noopener noreferrer external">{s.title}</a>
+				<a href={s.url} target="_blank" rel="noopener noreferrer external">{s.title}{" "}<span class="fa-visually-hidden">(opens in a new tab)</span></a>
 				<span class="fa-muted host">({new URL(s.url).hostname})</span>
 			</li>
 		{/each}
