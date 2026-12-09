@@ -42,11 +42,15 @@
 		try {
 			const me = await getMe();
 			isChild = me.member.role === 'child';
-			const page = await getJson<FeedPage>('/api/feed');
+			const [page, who, disc] = await Promise.all([
+				getJson<FeedPage>('/api/feed'),
+				getJson<FeedPeople>('/api/feed/people'),
+				getJson<{ plugins: DiscoveryPlugin[] }>('/api/feed/discovery')
+			]);
 			entries = page.entries;
 			next = page.next_before;
-			people = await getJson<FeedPeople>('/api/feed/people');
-			discovery = (await getJson<{ plugins: DiscoveryPlugin[] }>('/api/feed/discovery')).plugins;
+			people = who;
+			discovery = disc.plugins;
 		} catch (e) {
 			error = explain(e);
 		} finally {

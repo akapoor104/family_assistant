@@ -586,7 +586,9 @@ async fn people(
         .into_iter()
         .map(|h| json!({ "id": h.id, "name": h.name }))
         .collect();
-    Ok(Json(json!({ "members": members, "households": households })))
+    Ok(Json(
+        json!({ "members": members, "households": households }),
+    ))
 }
 
 #[derive(Debug, Deserialize)]

@@ -684,6 +684,11 @@ async fn notes_reach_recipients_and_a_childs_guardians_only() {
 async fn notes_are_checked() {
     let env = setup().await;
     let mom = env.sign_in("m_mom", true).await;
+    // The composer's recipients: everyone else, and the households.
+    let (status, body) = env.get(&mom, "/api/feed/people").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["members"].as_array().unwrap().len(), 4);
+    assert_eq!(body["households"].as_array().unwrap().len(), 2);
     assert_eq!(
         env.note(&mom, "m_gran", "").await.0,
         StatusCode::BAD_REQUEST
@@ -764,8 +769,8 @@ async fn approving_sets_the_level_and_declining_does_not() {
     assert_eq!(inbox[0].title, "gramps asked to see more");
 
     // Only the asker and the owner see it; nothing changed yet.
-    assert_eq!(env.ids(&mom).await, [id.clone()]);
-    assert_eq!(env.ids(&gramps).await, [id.clone()]);
+    assert_eq!(env.ids(&mom).await, std::slice::from_ref(&id));
+    assert_eq!(env.ids(&gramps).await, std::slice::from_ref(&id));
     assert!(env.ids(&gran).await.is_empty());
     assert!(env.ids(&admin).await.is_empty());
     assert_eq!(env.feed(&mom).await[0]["can_decide"], true);
@@ -892,8 +897,8 @@ async fn a_request_about_a_child_goes_to_its_guardians() {
         env.answer(&kid, &id, "approve").await.0,
         StatusCode::NOT_FOUND
     );
-    assert_eq!(env.ids(&mom).await, [id.clone()]);
-    assert_eq!(env.ids(&admin).await, [id.clone()]);
+    assert_eq!(env.ids(&mom).await, std::slice::from_ref(&id));
+    assert_eq!(env.ids(&admin).await, std::slice::from_ref(&id));
     assert_eq!(env.answer(&admin, &id, "approve").await.0, StatusCode::OK);
     assert_eq!(
         env.explicit("m_kid", "general", "m_gramps").await,
@@ -920,7 +925,7 @@ async fn a_household_plugin_request_goes_to_the_households_adults() {
     let (status, body) = env.ask(&mom, "h_gran", "home", "summary").await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let id = body["item"]["id"].as_str().unwrap().to_owned();
-    assert_eq!(env.ids(&gran).await, [id.clone()]);
+    assert_eq!(env.ids(&gran).await, std::slice::from_ref(&id));
     assert_eq!(env.inbox("m_gran").await.len(), 1);
     assert_eq!(env.inbox("m_gramps").await.len(), 1);
     assert_eq!(env.answer(&gramps, &id, "approve").await.0, StatusCode::OK);
