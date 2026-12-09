@@ -903,6 +903,7 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 |---|---|---|
 | 880 | The server reads new `goal.milestone.reached` events into the feed every two minutes (`fa_server::feed::ingest_milestones`, started in `main.rs` after the state is built), as well as when the feed is opened | Closes the WP-6.6 open item (DECISIONS 730): a milestone reaches the feed within minutes |
 | 881 | Turning a plugin off for a member (`PUT /api/enablement/{plugin}`) also clears that member's discoverable listing for it, in the same request; the lazy check at read time stays as a second guard | Closes the WP-6.6 open item (DECISIONS 743): turning the plugin on again never brings the listing back |
+| 882 | Household events reach member-scope subscribers: when an event's owner is a household and the subscriber's scope is `member`, the bus admits it if the plugin is on for at least one adult (admin or adult role) of that household, and `HostDeliver` runs `handle-event` once for each such adult, with that adult as `ctx.subject` (`consent::delivery_subjects`). No consent check beyond enablement: household data is owned jointly by its adults. Children are not included. Delivery stays one row per (event, plugin); a failure for one adult retries the whole delivery, which at-least-once delivery already allows. Tested in `tests/birthday_gift.rs`: a household birthday plan gives each adult with `shopper` on one gift task | Closes the M6 open item from DECISIONS 463 without a bus schema change |
 
 ## Open items
 
@@ -924,7 +925,6 @@ Agreed during design on 2026-12-06. Add new entries at the bottom with a date; d
 | Contract change: add the Google routes (`GET /api/google`, `POST /api/google/connect`, `DELETE /api/google/{feature}`), their error codes and the `?google=` and `?google_error=` return of `/auth/google/callback` to `api.openapi.yaml` (DECISIONS 271) | M3 |
 | Contract change: add the Drive backup additions to `api.openapi.yaml`: `drive` in `GET /api/google` for admins, `drive_backup` in `GET /api/admin/system`, `features:["drive"]` and `DELETE /api/google/drive`, error `drive_connected_by_another_admin` (409), and the `/settings/system?drive=` return (DECISIONS 297) | M3 |
 | Before Drive backup is turned on: enable the Google Drive API in the Cloud project (`drive.file` itself is non-sensitive, checked 2026-12-06; see below) | Before first Drive backup |
-| Fan out household-owned events to that household's adults for member-scope subscribers, so a household birthday plan reaches `shopper` (DECISIONS 463) | M6 |
 | A person reviews the health-coach starting numbers and the thresholds that offer a habit (DECISIONS 553) before the plugin is turned on for the family | Before first use |
 | Nothing in `fa-server` notifies anyone on `health.checkin.missed`; PLUGIN_CATALOG section 4 says "notifies per consent". A later package or the M5 integration needs to subscribe the core to it and send a generic notification to the people the member shares with (DECISIONS 556) | M5 integration |
 | The original idea list has no items 9 and 10; nothing was added for them | — |

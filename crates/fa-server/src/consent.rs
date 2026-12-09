@@ -28,7 +28,7 @@
 //! guardians: other viewers' calls run with [`Visibility::OthersView`]
 //! ([`Access::visibility`], DECISIONS 78).
 
-use fa_contract::Manifest;
+use fa_contract::{Manifest, Scope};
 use fa_core::{Audience, ConsentLevel, Group, Role, Subject};
 use fa_host::{CallContext, PeerError, PeerRequest, Registry, Viewer};
 use fa_store::{AuditAction, AuditVia, Member, NewAuditEntry, Store, StoreError, Visibility};
@@ -481,6 +481,37 @@ pub(crate) async fn delivery_allowed(
         return Ok(false);
     };
     Ok(level(store, &member, owner, subscriber).await?.level == ConsentLevel::Full)
+}
+
+/// The subjects a delivery of an event owned by `owner` runs `subscriber`
+/// for; empty means the event is refused. Usually the owner itself, if the
+/// plugin is on for it ([`delivery_allowed`]). A household-owned event that
+/// reaches a member-scope subscriber runs once for each adult of that
+/// household who has the plugin on: household data is owned jointly by its
+/// adults (DESIGN_SPEC section 2), so a household birthday plan reaches each
+/// adult's `shopper` (DECISIONS 463, 882).
+pub(crate) async fn delivery_subjects(
+    store: &Store,
+    subscriber: &Manifest,
+    owner: &Subject,
+) -> Result<Vec<Subject>, StoreError> {
+    if let (Scope::Member, Subject::Household(household)) = (&subscriber.scope, owner) {
+        let mut out = Vec::new();
+        for adult in store.relations().adults_of_household(household).await? {
+            let run_for = Subject::Member(adult);
+            if is_on(store, subscriber, &run_for).await? {
+                out.push(run_for);
+            }
+        }
+        return Ok(out);
+    }
+    Ok(
+        if delivery_allowed(store, subscriber, owner, owner).await? {
+            vec![owner.clone()]
+        } else {
+            Vec::new()
+        },
+    )
 }
 
 /// Answers a plugin's `peer.summary` (ARCHITECTURE section 4): the peer's

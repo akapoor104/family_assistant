@@ -22,7 +22,7 @@ use fa_host::{CallContext, CallError, PluginErrorKind, Registry};
 use fa_store::Store;
 
 use crate::clock::Clock;
-use crate::consent::delivery_allowed;
+use crate::consent::delivery_subjects;
 use crate::enablement::is_on;
 
 /// Live manifests from the plugin registry.
@@ -46,9 +46,13 @@ impl PluginDirectory for HostDirectory {
 }
 
 /// Delivers by calling the live version's `handle_event` as the system, with
-/// the event's owner as subject.
+/// the event's owner as subject, or, for a household-owned event and a
+/// member-scope plugin, once for each of the household's adults who has it
+/// on ([`delivery_subjects`]). A failure for one adult retries the whole
+/// delivery: at-least-once, as for every event.
 #[derive(Clone)]
 pub struct HostDeliver {
+    store: Store,
     registry: Registry,
     timezone: chrono_tz::Tz,
     /// Adds the text to `decide.result` payloads just before the plugin sees
@@ -67,7 +71,9 @@ impl Deliver for HostDeliver {
             let Some(active) = self.registry.active(plugin).await else {
                 return Err(DeliveryError::retry("plugin has no live version"));
             };
-            let ctx = CallContext::system(event.owner().clone(), now, self.timezone.name());
+            let subjects = delivery_subjects(&self.store, active.manifest(), event.owner())
+                .await
+                .map_err(|e| DeliveryError::retry(format!("could not list subjects: {e}")))?;
             let full;
             let event = match &self.gateway {
                 Some(gateway) if event.topic().as_str() == crate::decide::RESULT_TOPIC => {
@@ -76,11 +82,15 @@ impl Deliver for HostDeliver {
                 }
                 _ => event,
             };
-            self.registry
-                .runtime()
-                .handle_event(&active, &ctx, event)
-                .await
-                .map_err(delivery_error)
+            for subject in subjects {
+                let ctx = CallContext::system(subject, now, self.timezone.name());
+                self.registry
+                    .runtime()
+                    .handle_event(&active, &ctx, event)
+                    .await
+                    .map_err(delivery_error)?;
+            }
+            Ok(())
         })
     }
 }
@@ -111,11 +121,10 @@ pub struct ConsentFilter {
 impl DeliveryFilter for ConsentFilter {
     fn admit<'a>(&'a self, subscriber: &'a Manifest, event: &'a Event) -> BoxFuture<'a, Admission> {
         Box::pin(async move {
-            // The subject `HostDeliver` runs the subscriber for.
-            let run_for = event.owner();
-            match delivery_allowed(&self.store, subscriber, event.owner(), run_for).await {
-                Ok(true) => Admission::Allow,
-                Ok(false) => Admission::Refuse(
+            // The subjects `HostDeliver` runs the subscriber for.
+            match delivery_subjects(&self.store, subscriber, event.owner()).await {
+                Ok(subjects) if !subjects.is_empty() => Admission::Allow,
+                Ok(_) => Admission::Refuse(
                     "plugin is not on for the event's owner, or consent does not allow it".into(),
                 ),
                 // Cannot tell: refuse, do not guess.
@@ -212,6 +221,7 @@ pub fn build_with_gateway(
             registry: registry.clone(),
         }),
         deliver: Arc::new(HostDeliver {
+            store: store.clone(),
             registry: registry.clone(),
             timezone,
             gateway,
