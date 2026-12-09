@@ -30,6 +30,7 @@ mod google;
 mod health;
 mod households;
 mod hub;
+mod member_data;
 mod members;
 mod notify;
 mod pins;
@@ -75,6 +76,7 @@ pub use google::{GoogleGrant, GoogleGrants, GoogleScope, GrantStatus, SyncItem, 
 pub use health::{Health, Suspension};
 pub use households::{Household, Households};
 pub use hub::{HubDisplay, HubToken, Hubs, NewHubDisplay};
+pub use member_data::{DeleteSummary, ExportSummary, LAST_ADMIN};
 pub use members::{Member, Members, NewMember};
 pub use notify::{
     DeliveryRow, DeliverySlot, DeliveryState as NotifyDeliveryState, NewNotification,
