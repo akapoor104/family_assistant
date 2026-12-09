@@ -21,7 +21,6 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 env_file=${FA_ENV_FILE:-$here/.env}
-compose=(docker compose -f "$here/compose.yaml")
 image_repo=family-assistant/fa-server
 
 setting() {
@@ -35,6 +34,12 @@ setting() {
 
 [[ -r $env_file ]] || { echo "error: $env_file not found (copy .env.example to .env first)" >&2; exit 1; }
 
+# compose.yaml (with the tunnel), or compose.cloud.yaml on a cloud VM with
+# Caddy (README section 13).
+compose_file=$(setting FA_COMPOSE_FILE compose.yaml)
+[[ $compose_file == compose.yaml || $compose_file == compose.cloud.yaml ]] ||
+    { echo "error: FA_COMPOSE_FILE=$compose_file: use compose.yaml or compose.cloud.yaml" >&2; exit 1; }
+compose=(docker compose -f "$here/$compose_file")
 home=$(setting FA_HOME /srv/family-assistant)
 port=$(setting FA_LOCAL_PORT 8080)
 state=$home/upgrade-state

@@ -50,6 +50,7 @@ Deploy (Docker Compose; settings in `deploy/.env`, copied from `deploy/.env.exam
 - Start or upgrade: `docker compose -f deploy/compose.yaml up -d --build`
 - Image smoke test (needs a Docker daemon; CI runs it): `deploy/smoke-test.sh`
 - Raspberry Pi (ARM64, H2): cross-build with `docker buildx build --platform linux/arm64 -f deploy/Dockerfile …`, see `deploy/README.md` section 12; cross-architecture restore test (CI runs it on an arm64 runner): `IMAGE=… deploy/restore-test.sh export|import DIR`
+- Cloud VM (H3) without a tunnel: `docker compose -f deploy/compose.cloud.yaml up -d` (Caddy serves HTTPS; set `FA_COMPOSE_FILE=compose.cloud.yaml` for `upgrade.sh`), see `deploy/README.md` section 13; move test (CI runs it in the `image` job): `deploy/restore-test.sh export DIR` then `deploy/cloud-test.sh DIR`
 - Free this project's Docker space (untagged images, leftover smoke containers, build cache over 10 GB; `--all` also drops unused fa-server images): `scripts/docker-tidy.sh`
 - Setup keys, back up, restore (runs `fa-cli` from the image): `sudo deploy/fa-cli.sh setup|backup|restore|key restore`; see `deploy/README.md` sections 2, 9 and 10. Locally: `cargo run -p fa-cli -- --help`
 

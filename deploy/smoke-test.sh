@@ -42,6 +42,10 @@ echo "ok  compose.yaml validates with the ai profile (no images pulled)"
 FA_AI_LAN_ADDR=127.0.0.1 docker compose -f deploy/compose.ai-host.yaml --env-file /dev/null config -q \
     || fail "compose.ai-host.yaml does not validate"
 echo "ok  compose.ai-host.yaml validates on its own"
+# The cloud VM file (README section 13) must not need the tunnel token.
+docker compose -f deploy/compose.cloud.yaml --env-file deploy/.env.example config -q \
+    || fail "compose.cloud.yaml does not validate"
+echo "ok  compose.cloud.yaml validates without a tunnel token"
 
 if [[ -z ${SKIP_BUILD:-} ]]; then
     docker build -f deploy/Dockerfile -t "$IMAGE" .
