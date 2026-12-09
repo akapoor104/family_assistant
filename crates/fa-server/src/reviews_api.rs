@@ -138,11 +138,7 @@ async fn review(
                 None => viewer.id.clone(),
                 Some(text) => fa_core::MemberId::parse(text).map_err(|_| ApiError::NotFound)?,
             };
-            let member = store
-                .members()
-                .get(&id)
-                .await?
-                .ok_or(ApiError::NotFound)?;
+            let member = store.members().get(&id).await?.ok_or(ApiError::NotFound)?;
             subjects.push((Subject::Member(member.id.clone()), member.name.clone()));
             for h in store.relations().households_of(&member.id).await? {
                 if let Some(household) = store.households().get(&h).await? {
@@ -180,14 +176,15 @@ async fn review(
             });
             match access.level {
                 ConsentLevel::Private => continue,
-                ConsentLevel::Summary => match summary_card(&state, &active, viewer, subject, &access).await
-                {
-                    Ok(card) => entry["summary"] = card,
-                    Err(e) => {
-                        tracing::info!(plugin = %id, error = %e, "summary for a review failed");
-                        continue;
+                ConsentLevel::Summary => {
+                    match summary_card(&state, &active, viewer, subject, &access).await {
+                        Ok(card) => entry["summary"] = card,
+                        Err(e) => {
+                            tracing::info!(plugin = %id, error = %e, "summary for a review failed");
+                            continue;
+                        }
                     }
-                },
+                }
                 ConsentLevel::Full => {
                     let ctx = call_context(&state, viewer, subject.clone(), &access);
                     let section = match plugins

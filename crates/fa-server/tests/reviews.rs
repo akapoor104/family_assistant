@@ -70,9 +70,18 @@ fn plugin_wasm() -> &'static Path {
 fn install(data: &Path, id: &str, family: &str, scope: &str) {
     let manifest = std::fs::read_to_string(fixture_dir().join("manifest.toml"))
         .unwrap()
-        .replace("id          = \"reviewed\"", &format!("id          = \"{id}\""))
-        .replace("family      = \"growth\"", &format!("family      = \"{family}\""))
-        .replace("scope       = \"member\"", &format!("scope       = \"{scope}\""));
+        .replace(
+            "id          = \"reviewed\"",
+            &format!("id          = \"{id}\""),
+        )
+        .replace(
+            "family      = \"growth\"",
+            &format!("family      = \"{family}\""),
+        )
+        .replace(
+            "scope       = \"member\"",
+            &format!("scope       = \"{scope}\""),
+        );
     let dir = data.join("plugins").join(id).join("0.1.0");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("manifest.toml"), manifest).unwrap();
@@ -355,7 +364,11 @@ fn has_plugin(review: &Value, plugin: &str) -> bool {
 /// Makes `flaky`, `badsec` and `blank` misbehave for `m_mom`.
 async fn break_plugins(env: &Env) {
     let now = chrono::DateTime::parse_from_rfc3339(NOW).unwrap();
-    for (plugin, mode) in [("flaky", "error"), ("badsec", "invalid"), ("blank", "empty")] {
+    for (plugin, mode) in [
+        ("flaky", "error"),
+        ("badsec", "invalid"),
+        ("blank", "empty"),
+    ] {
         env.store
             .records()
             .put(
@@ -444,7 +457,9 @@ async fn someone_elses_review_follows_their_sharing() {
     assert!(env.last_audit("m_mom").await.is_none());
 
     // Mom shares general in full with her: the section, and an audit entry.
-    let (status, _) = env.share(&mom_g, "general", "m_mom", "m_gran", "full").await;
+    let (status, _) = env
+        .share(&mom_g, "general", "m_mom", "m_gran", "full")
+        .await;
     assert_eq!(status, StatusCode::OK);
     let (_, review) = env
         .get(&gran, "/api/reviews?period=2026-12&subject=m_mom")
@@ -462,14 +477,16 @@ async fn someone_elses_review_follows_their_sharing() {
     assert_eq!(audit.plugin.as_deref(), Some("general"));
 
     // Money at Summary: the card only; at Private again: gone.
-    env.share(&mom_g, "money", "m_mom", "m_gran", "summary").await;
+    env.share(&mom_g, "money", "m_mom", "m_gran", "summary")
+        .await;
     let (_, review) = env
         .get(&gran, "/api/reviews?period=2026-12&subject=m_mom")
         .await;
     let money = find(&review, "money", "m_mom").unwrap();
     assert_eq!(money["level"], "summary");
     assert!(money.get("section").is_none());
-    env.share(&mom_g, "money", "m_mom", "m_gran", "private").await;
+    env.share(&mom_g, "money", "m_mom", "m_gran", "private")
+        .await;
     let (_, review) = env
         .get(&gran, "/api/reviews?period=2026-12&subject=m_mom")
         .await;
@@ -501,7 +518,7 @@ async fn a_guardian_sees_the_childs_review_in_full_and_it_is_audited() {
     // The child has no money plugin at all.
     assert!(!has_plugin(&review, "money"));
     let audit = env.last_audit("m_kid").await.unwrap();
-    assert_eq!(audit.via.as_ref().map(|v| v.as_str()), Some("guardian"));
+    assert_eq!(audit.via.as_deref(), Some("guardian"));
     assert_eq!(audit.detail, "review 2026-Q4");
 }
 
@@ -512,7 +529,8 @@ async fn a_child_never_gets_money_above_status_words() {
     // Mom shares her money plugin in full with everyone.
     let (status, _) = env.share(&mom, "money", "m_mom", "everyone", "full").await;
     assert_eq!(status, StatusCode::OK);
-    env.share(&mom, "general", "m_mom", "everyone", "full").await;
+    env.share(&mom, "general", "m_mom", "everyone", "full")
+        .await;
 
     let kid = env.sign_in("m_kid", false).await;
     let (_, review) = env
@@ -623,12 +641,10 @@ async fn lists_periods_and_who_to_pick() {
 async fn members_are_told_once_per_period_with_no_content() {
     let env = setup().await;
     let tz = chrono_tz::America::Los_Angeles;
-    let first = chrono::DateTime::parse_from_rfc3339("2027-01-01T20:00:00Z")
-        .unwrap();
+    let first = chrono::DateTime::parse_from_rfc3339("2027-01-01T20:00:00Z").unwrap();
     // Not the first day: nothing.
     assert_eq!(
-        fa_server::reviews::announce_due(&env.store, &env.notifier, (env.clock)(), tz)
-            .await,
+        fa_server::reviews::announce_due(&env.store, &env.notifier, (env.clock)(), tz).await,
         0
     );
     // January 1st: month, quarter and year, for each of five members.

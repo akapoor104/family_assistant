@@ -106,11 +106,17 @@ impl Period {
         match self {
             Self::Month(y, m) => {
                 let n = y * 12 + (i32::try_from(m).unwrap_or(1) - 1) - back_i;
-                Self::Month(n.div_euclid(12), u32::try_from(n.rem_euclid(12)).unwrap_or(0) + 1)
+                Self::Month(
+                    n.div_euclid(12),
+                    u32::try_from(n.rem_euclid(12)).unwrap_or(0) + 1,
+                )
             }
             Self::Quarter(y, q) => {
                 let n = y * 4 + (i32::try_from(q).unwrap_or(1) - 1) - back_i;
-                Self::Quarter(n.div_euclid(4), u32::try_from(n.rem_euclid(4)).unwrap_or(0) + 1)
+                Self::Quarter(
+                    n.div_euclid(4),
+                    u32::try_from(n.rem_euclid(4)).unwrap_or(0) + 1,
+                )
             }
             Self::Year(y) => Self::Year(y - back_i),
         }
@@ -232,8 +238,21 @@ mod tests {
         assert_eq!(Period::parse("2026-Q4"), Some(Period::Quarter(2026, 4)));
         assert_eq!(Period::parse("2026"), Some(Period::Year(2026)));
         for bad in [
-            "", "26", "2026-13", "2026-00", "2026-Q5", "2026-Q0", "2026-1", "2026-q1", "2026-11-01",
-            "20266", "abcd", " 2026", "1999", "2026-Q", "+026",
+            "",
+            "26",
+            "2026-13",
+            "2026-00",
+            "2026-Q5",
+            "2026-Q0",
+            "2026-1",
+            "2026-q1",
+            "2026-11-01",
+            "20266",
+            "abcd",
+            " 2026",
+            "1999",
+            "2026-Q",
+            "+026",
         ] {
             assert_eq!(Period::parse(bad), None, "{bad}");
         }
@@ -254,8 +273,14 @@ mod tests {
         assert_eq!(all[0].1[0], Period::Month(2027, 1));
         assert_eq!(all[0].1[1], Period::Month(2026, 12));
         assert_eq!(all[0].1.len(), 12);
-        assert_eq!(all[1].1[..2], [Period::Quarter(2027, 1), Period::Quarter(2026, 4)]);
-        assert_eq!(all[2].1, [Period::Year(2027), Period::Year(2026), Period::Year(2025)]);
+        assert_eq!(
+            all[1].1[..2],
+            [Period::Quarter(2027, 1), Period::Quarter(2026, 4)]
+        );
+        assert_eq!(
+            all[2].1,
+            [Period::Year(2027), Period::Year(2026), Period::Year(2025)]
+        );
     }
 
     #[test]
@@ -268,7 +293,11 @@ mod tests {
         );
         assert_eq!(
             just_ended(d(2027, 1, 1)),
-            [Period::Month(2026, 12), Period::Quarter(2026, 4), Period::Year(2026)]
+            [
+                Period::Month(2026, 12),
+                Period::Quarter(2026, 4),
+                Period::Year(2026)
+            ]
         );
     }
 }
