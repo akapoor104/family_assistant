@@ -666,3 +666,20 @@ async fn members_are_told_once_per_period_with_no_content() {
     );
     assert!(all.contains("\"view\":\"reviews\""));
 }
+
+#[tokio::test]
+async fn a_kid_mode_viewer_gets_no_money_figures_even_for_their_own_data() {
+    let env = setup().await;
+    let now = (env.clock)();
+    env.store
+        .members()
+        .set_mode(&mid("m_mom"), Mode::Kid, now)
+        .await
+        .unwrap();
+    let mom = env.sign_in("m_mom", false).await;
+    let (_, review) = env.get(&mom, "/api/reviews?period=2026-12").await;
+    let money = find(&review, "money", "m_mom").unwrap();
+    assert!(money.get("section").is_none());
+    assert_eq!(money["summary"]["headline"], "On track");
+    assert!(find(&review, "general", "m_mom").unwrap()["section"].is_object());
+}
