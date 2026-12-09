@@ -9,10 +9,12 @@ mod archive;
 mod backup;
 mod drive;
 mod fsutil;
+mod key_rotate;
 mod keyfile;
 mod member;
 mod owner;
 mod plugin;
+mod prune;
 mod remote;
 mod restore;
 mod retention;
@@ -185,6 +187,36 @@ enum Command {
     /// One member's data: export it or delete it.
     #[command(subcommand)]
     Member(MemberCommand),
+    /// Deletes finished work older than 90 days (delivered events and jobs,
+    /// read inbox items, expired sessions and codes) and audit entries older
+    /// than two years. The server does this daily; this runs it now. Pending
+    /// events, tasks, records and files are never touched.
+    Prune {
+        /// Only count what would be removed.
+        #[arg(long)]
+        dry_run: bool,
+        /// The server's data folder.
+        #[arg(long, env = "FA_DATA_DIR", default_value = "./data")]
+        data_dir: PathBuf,
+        /// The master key file.
+        #[arg(long, env = "FA_MASTER_KEY_FILE")]
+        key_file: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum DriveCommand {
+    /// Lists the backups in the Google Drive folder, oldest first.
+    List {
+        /// The server's data folder (its database holds the Drive connection).
+        #[arg(long, env = "FA_DATA_DIR", default_value = "./data")]
+        data_dir: PathBuf,
+        /// The master key file.
+        #[arg(long, env = "FA_MASTER_KEY_FILE")]
+        key_file: PathBuf,
+        #[command(flatten)]
+        google: GoogleArgs,
+    },
 }
 
 #[derive(Subcommand)]
@@ -223,21 +255,6 @@ enum MemberCommand {
         /// The master key file.
         #[arg(long, env = "FA_MASTER_KEY_FILE")]
         key_file: PathBuf,
-    },
-}
-
-#[derive(Subcommand)]
-enum DriveCommand {
-    /// Lists the backups in the Google Drive folder, oldest first.
-    List {
-        /// The server's data folder (its database holds the Drive connection).
-        #[arg(long, env = "FA_DATA_DIR", default_value = "./data")]
-        data_dir: PathBuf,
-        /// The master key file.
-        #[arg(long, env = "FA_MASTER_KEY_FILE")]
-        key_file: PathBuf,
-        #[command(flatten)]
-        google: GoogleArgs,
     },
 }
 
@@ -306,6 +323,40 @@ enum KeyCommand {
     },
     /// Prints the backup public key for the backup secret key on the sheet.
     Recipient,
+    /// Replaces the MASTER key and re-encrypts everything sealed under it
+    /// (sensitive records, secrets, attachments, sensitive task titles,
+    /// inbox items, cached AI answers). Stop the server first. A backup is
+    /// taken first. The old key file is kept as `<key file>.old`; replace
+    /// section 1 of the recovery sheet with the new key (printed at the end)
+    /// and take a new backup: backups made before the rotation need the OLD
+    /// master key. If it is interrupted, run it again. The backup key pair
+    /// (the age key in section 2 of the sheet, FA_BACKUP_RECIPIENT) is a
+    /// different key and is not changed.
+    Rotate {
+        /// The master key file to replace.
+        #[arg(long, env = "FA_MASTER_KEY_FILE")]
+        key_file: PathBuf,
+        /// The server's data folder.
+        #[arg(long, env = "FA_DATA_DIR", default_value = "./data")]
+        data_dir: PathBuf,
+        /// The backup folder, for the backup taken first.
+        #[arg(long = "to", env = "FA_BACKUP_DIR")]
+        backup_dir: Option<PathBuf>,
+        /// Backup public key (`age1pq1...`).
+        #[arg(long, env = "FA_BACKUP_RECIPIENT", hide_env_values = true)]
+        recipient: Option<String>,
+        /// A configuration file to include in that backup. Repeatable.
+        #[arg(
+            long = "config",
+            value_name = "FILE",
+            env = "FA_BACKUP_CONFIG",
+            value_delimiter = ','
+        )]
+        config: Vec<PathBuf>,
+        /// Owner of the new key file and rewritten data, as UID:GID.
+        #[arg(long, env = "FA_OWNER")]
+        owner: Option<Owner>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -515,6 +566,47 @@ async fn run(command: Command) -> Result<()> {
             );
             Ok(())
         }
+        Command::Key(KeyCommand::Rotate {
+            key_file,
+            data_dir,
+            backup_dir,
+            recipient,
+            config,
+            owner,
+        }) => {
+            let recipient: Option<age::pq::Recipient> = recipient
+                .filter(|r| !r.trim().is_empty())
+                .map(|r| {
+                    r.trim().parse().map_err(|e| {
+                        anyhow::anyhow!("FA_BACKUP_RECIPIENT is not a backup public key: {e}")
+                    })
+                })
+                .transpose()?;
+            let report = key_rotate::run(&key_rotate::Request {
+                data_dir: &data_dir,
+                key_file: &key_file,
+                backup_dir: backup_dir.as_deref(),
+                recipient: recipient.as_ref(),
+                config: &config,
+                owner,
+                now: chrono::Utc::now(),
+            })
+            .await?;
+            print_rotation(&report, &key_file);
+            Ok(())
+        }
+        Command::Prune {
+            dry_run,
+            data_dir,
+            key_file,
+        } => {
+            let now = chrono::Utc::now().fixed_offset();
+            let report = prune::run(&data_dir, &key_file, now, dry_run).await?;
+            for line in prune::lines(&report, dry_run) {
+                println!("{line}");
+            }
+            Ok(())
+        }
         Command::Key(KeyCommand::Recipient) => {
             let identity = sheet::read_identity(&mut std::io::stdin().lock(), prompt)?;
             println!("FA_BACKUP_RECIPIENT={}", identity.to_public());
@@ -649,6 +741,42 @@ fn setup(key_file: &Path, owner: Option<Owner>, sheet_stored: bool) -> Result<()
     );
     println!("FA_BACKUP_RECIPIENT={}", identity.to_public());
     Ok(())
+}
+
+fn print_rotation(report: &key_rotate::Report, key_file: &Path) {
+    if report.only_cleaned_up {
+        println!("an earlier rotation had finished; the unfinished-rotation marker is cleared");
+    } else {
+        if let Some(path) = &report.backup {
+            println!("backup taken first: {}", path.display());
+        }
+        println!(
+            "re-encrypted {} of {} sealed values under the new master key",
+            report.resealed, report.values
+        );
+        if report.missing_files > 0 {
+            println!(
+                "warning: {} attachment(s) are listed in the database but missing on disk",
+                report.missing_files
+            );
+        }
+    }
+    println!("new master key file: {}", key_file.display());
+    println!("old master key kept as: {}", report.old_key_file.display());
+    println!();
+    println!("What to do now:");
+    println!("  1. Start the server.");
+    println!("  2. Update the recovery sheet. Replace section 1 (MASTER KEY) with the text");
+    println!("     below and destroy the old section 1. Section 2 (BACKUP SECRET KEY) is a");
+    println!("     different key and does not change.");
+    println!("  3. Take a new backup now (`fa-cli.sh backup`). Backups made before this");
+    println!("     rotation can only be restored with the OLD master key: keep the old sheet");
+    println!(
+        "     section until they are gone, then delete {}.",
+        report.old_key_file.display()
+    );
+    println!();
+    print!("{}", *report.sheet_section);
 }
 
 fn print_restore(report: &restore::Report, data_dir: &Path) {

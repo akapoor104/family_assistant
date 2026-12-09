@@ -11,6 +11,8 @@
 #   sudo deploy/fa-cli.sh restore --drive --grant-data-dir DIR   # fetch the newest from Drive, then restore
 #   sudo deploy/fa-cli.sh key restore           # master key file from the sheet
 #   sudo deploy/fa-cli.sh admin grant EMAIL     # make EMAIL an admin when every admin is locked out
+#   sudo deploy/fa-cli.sh key rotate            # new master key, re-encrypts all data (server stopped; README section 2)
+#   sudo deploy/fa-cli.sh prune [--dry-run]     # delete finished work older than 90 days (the server also does it daily)
 #   sudo deploy/fa-cli.sh member export m_ID --out DIR/file.tar   # DIR inside FA_HOME or FA_BACKUP_DIR; unencrypted
 #   sudo deploy/fa-cli.sh member delete m_ID    # asks for the member's name
 #   sudo deploy/fa-cli.sh --help

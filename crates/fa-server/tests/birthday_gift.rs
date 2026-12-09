@@ -366,3 +366,64 @@ async fn a_birthday_plan_becomes_a_gift_need_in_the_planners_shopper() {
         .count();
     assert_eq!(gift_tasks, 1, "one gift task only");
 }
+
+/// A household plan's birthday reaches each adult of the household who has
+/// `shopper` on, and nobody else (DECISIONS 463, 882).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_household_birthday_reaches_each_adults_shopper() {
+    let env = setup().await;
+    let start = chrono::DateTime::parse_from_rfc3339(START).unwrap();
+    let enable = |plugin: &'static str, subject: &'static str| {
+        let store = env.store.clone();
+        async move {
+            store
+                .enablement()
+                .enable(
+                    &PluginId::parse(plugin).unwrap(),
+                    &Subject::parse(subject).unwrap(),
+                    &mid("m_admin"),
+                    start,
+                )
+                .await
+                .unwrap();
+        }
+    };
+    enable("event-planner", "h_home").await;
+    enable("shopper", "m_admin").await;
+    let mom = env.sign_in("m_mom").await;
+    let admin = env.sign_in("m_admin").await;
+
+    let (status, body) = env
+        .send(
+            &mom,
+            "/api/plugins/event-planner/action/add_plan?subject=h_home",
+            json!({ "payload": {
+                "kind": "birthday",
+                "title": "Zephyrine's party",
+                "who": "Zephyrine",
+                "date": "2027-02-01",
+                "birth_year": 2016,
+                "lead_days": 21
+            } }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for _ in 0..24 {
+        env.advance_hours(1);
+        env.bus.tick().await.unwrap();
+    }
+
+    let events = env.birthday_events().await;
+    assert_eq!(events.len(), 1, "one birthday event: {events:?}");
+    assert_eq!(events[0].0, "h_home");
+    assert!(!events[0].2.contains("Zephyrine"));
+    for who in [&mom, &admin] {
+        let gifts = env
+            .task_titles(who)
+            .await
+            .into_iter()
+            .filter(|t| t.contains("Choose a gift"))
+            .count();
+        assert_eq!(gifts, 1, "one gift task for each adult with shopper on");
+    }
+}

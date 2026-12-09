@@ -128,7 +128,7 @@ macro_rules! select {
     };
 }
 
-fn aad(id: &str, subject: &str) -> Vec<u8> {
+pub(crate) fn aad(id: &str, subject: &str) -> Vec<u8> {
     format!("decide_jobs\u{1f}{id}\u{1f}{subject}").into_bytes()
 }
 
