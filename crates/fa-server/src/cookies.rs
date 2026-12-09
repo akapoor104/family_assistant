@@ -144,3 +144,14 @@ mod tests {
         assert_eq!(get(&h, "fa_session"), None);
     }
 }
+
+/// The hub display cookie (`__Host-fa_hub` over HTTPS): the opaque token of a
+/// hub display (WP-6.2). Same attributes as the device cookie. Only the hub
+/// routes read it; no other route looks at it, so it is no session.
+pub(crate) fn hub_name(secure: bool) -> &'static str {
+    if secure { "__Host-fa_hub" } else { "fa_hub" }
+}
+
+pub(crate) fn set_hub(token: &str, max_age: i64, secure: bool) -> HeaderValue {
+    build_with(hub_name(secure), token, "/", max_age, "Strict", secure)
+}
