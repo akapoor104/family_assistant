@@ -104,7 +104,7 @@ check_host() {
 
     if command -v ss >/dev/null; then
         local open
-        open=$(ss -Htln 2>/dev/null | awk '{print $4}' | grep -Ev '^(127\.|\[::1\]|::1)' | sed 's/.*://' | sort -un | tr '\n' ' ')
+        open=$(ss -Htln 2>/dev/null | awk '{print $4}' | grep -Ev '^(127\.|\[::1\]|::1)' | sed 's/.*://' | sort -un | tr '\n' ' ' || true)
         local allowed=" 22 "
         [[ $(host_kind) == cloud ]] && allowed=" 22 80 443 "
         local extra="" p
@@ -420,13 +420,14 @@ check_files() {
 
     if [[ $EUID -eq 0 ]]; then
         local leaks
+        # A whole key on one line (a saved key file), or a recovery sheet (its
+        # heading; the key itself is printed in groups). Not the bare prefix,
+        # which scripts that check for a key contain. grep finding nothing is
+        # the good case, hence || true (set -e and pipefail are on).
         leaks=$( { find "$home" -maxdepth 2 -type f -size -1M -print0 2>/dev/null;
                    find "$FA_DEPLOY" -maxdepth 1 -type f -print0; } |
-                 # A whole key on one line (a saved key file), or a recovery sheet
-                 # (its heading; the key itself is printed in groups). Not the
-                 # bare prefix, which scripts that check for a key contain.
                  xargs -0 -r grep -lE '^2\. BACKUP SECRET KEY|AGE-SECRET-KEY-PQ-1[0-9A-Z]{50}' 2>/dev/null |
-                 head -n3 | tr '\n' ' ')
+                 head -n3 | tr '\n' ' ' || true)
         if [[ -n $leaks ]]; then
             fail FILES-006 "backup secret key found on disk" "$leaks" "anyone with this machine can open every backup" "check the recovery sheet holds it, then shred -u the file"
         else
@@ -563,7 +564,7 @@ check_backup() {
         fi
     fi
     local drill
-    drill=$(grep -h 'restore drill passed' "$(setting FA_HOME /srv/family-assistant)/ops.log" 2>/dev/null | tail -n1 | cut -d' ' -f1)
+    drill=$(grep -h 'restore drill passed' "$(setting FA_HOME /srv/family-assistant)/ops.log" 2>/dev/null | tail -n1 | cut -d' ' -f1 || true)
     if [[ -z $drill ]]; then
         warn BACKUP-003 "no restore drill recorded" "" "an untested backup may not restore" "sudo deploy/fa backup drill (monthly: docs/operations/MAINTENANCE.md); restore into a scratch folder"
     elif (( ($(date +%s) - $(date -d "$drill" +%s)) / 86400 > 100 )); then

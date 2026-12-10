@@ -169,12 +169,21 @@ jobs:
       - name: doctor finds nothing failing in files, run, backup, plugins
         run: |
           sudo NO_COLOR=1 deploy/fa doctor --verbose --report | tee "$RUNNER_TEMP/doctor.out" || true
+          # It must reach the end: every area, then the summary (a check that
+          # stops early under set -e must not pass for a clean report).
+          for area in Host Docker Settings Folders Running Backups Plugins 'Local and hosted AI'; do
+            grep -q "^== $area" "$RUNNER_TEMP/doctor.out" || { echo "doctor stopped before: $area"; exit 1; }
+          done
+          grep -qE '^[0-9]+ passed, [0-9]+ warnings, [0-9]+ failed' "$RUNNER_TEMP/doctor.out"
           if grep -E '^FAIL (FILES|RUN|BACKUP|PLUGIN)-' "$RUNNER_TEMP/doctor.out"; then exit 1; fi
+          grep -q '^PASS BACKUP-003' "$RUNNER_TEMP/doctor.out" # the drill above is seen
           sudo sh -c 'ls /srv/family-assistant/reports/*' >/dev/null
           if grep -q 'admin@example.org' "$RUNNER_TEMP/doctor.out"; then echo "doctor printed an unmasked email"; exit 1; fi
       - name: update check, ai status, restart, stop
         run: |
-          sudo deploy/fa update --only plugins,images,models
+          sudo deploy/fa update --only plugins,images,models | tee "$RUNNER_TEMP/update.out"
+          grep -qE '^[0-9]+ passed, [0-9]+ warnings, [0-9]+ failed' "$RUNNER_TEMP/update.out"
+          grep -q '^PASS UPD-PLUGINS' "$RUNNER_TEMP/update.out"
           sudo deploy/fa ai status || true
           sudo deploy/fa restart
           sudo deploy/fa stop

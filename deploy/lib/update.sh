@@ -94,7 +94,7 @@ update_plugins() {
     local out
     out=$(in_server fa-cli plugin list --data-dir /data 2>&1) || { warn UPD-PLUGINS "cannot list plugins" "$(tail -n1 <<<"$out")" "" ""; return; }
     local todo
-    todo=$(grep -E 'not installed|in the image: ' <<<"$out" | awk '{print $1}' | tr '\n' ' ')
+    todo=$(grep -E 'not installed|in the image: ' <<<"$out" | awk '{print $1}' | tr '\n' ' ' || true)
     if [[ -z $todo ]]; then
         pass UPD-PLUGINS "installed plugins match the image"
         return
