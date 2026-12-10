@@ -126,10 +126,18 @@ jobs:
       - name: plugins list, install from the image, list again
         run: |
           sudo deploy/fa plugins list
-          sudo deploy/fa plugins install --yes
-          sleep 5
-          sudo deploy/fa plugins list | tee "$RUNNER_TEMP/plugins.out"
-          if grep -q 'not installed' "$RUNNER_TEMP/plugins.out"; then echo "a plugin was not installed"; exit 1; fi
+          sudo deploy/fa plugins install --yes | tee "$RUNNER_TEMP/install.out"
+          n=$(sudo docker exec family-assistant-fa-server-1 sh -c 'ls -d /app/plugins/*/*/' | wc -l)
+          grep -q "^$n plugin version(s) installed" "$RUNNER_TEMP/install.out" || { echo "expected $n installed"; exit 1; }
+          # The server registers copied versions within a minute.
+          for _ in $(seq 24); do
+            sudo deploy/fa plugins list >"$RUNNER_TEMP/plugins.out"
+            grep -qE 'not installed|copied' "$RUNNER_TEMP/plugins.out" || break
+            sleep 5
+          done
+          cat "$RUNNER_TEMP/plugins.out"
+          if grep -E 'not installed|copied|failed' "$RUNNER_TEMP/plugins.out"; then echo "not every plugin registered"; exit 1; fi
+          sudo deploy/fa plugins install --yes | grep -q 'nothing to install'
       - name: backup, then a restore drill with the key from the sheet
         run: |
           sudo deploy/fa backup

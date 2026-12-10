@@ -192,7 +192,7 @@ update_images() {
     local mode=$1
     heading "Third-party images"
     local svc ref pinned_digest live_digest newest var
-    while read -r svc ref; do
+    while read -r -u 3 svc ref; do
         [[ -z $svc || $ref == "$IMAGE_REPO"* ]] && continue
         var=$(image_setting "$svc")
         pinned_digest=${ref#*@}; [[ $ref == *@* ]] || pinned_digest=""
@@ -207,7 +207,7 @@ update_images() {
         else
             pass UPD-IMAGE "$svc ${ref%@*}${pinned_digest:+ (pinned)}"
         fi
-    done < <(dc config 2>/dev/null | awk '
+    done 3< <(dc config 2>/dev/null | awk '
         /^[a-z]/ { in_services = ($0 == "services:") }
         in_services && /^  [A-Za-z0-9_.-]+:$/ { svc = substr($1, 1, length($1) - 1) }
         in_services && /^    image: / { print svc, $2 }')

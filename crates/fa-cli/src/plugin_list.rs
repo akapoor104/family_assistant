@@ -71,6 +71,9 @@ pub struct Row {
     pub available: bool,
     /// How many members or households have it on.
     pub on_for: usize,
+    /// The image's version is copied into the data folder but the server has
+    /// not registered it yet (it scans within a minute).
+    pub copied: bool,
     /// What the admin can do next, in words.
     pub next: String,
 }
@@ -108,7 +111,26 @@ pub async fn rows(data_dir: &Path, key_file: &Path, bundle: Option<&Path>) -> Re
     drop(key);
     let out = collect(&store, &bundled).await;
     store.close().await;
-    out
+    let mut rows = out?;
+    for row in &mut rows {
+        mark_copied(row, data_dir);
+    }
+    Ok(rows)
+}
+
+/// Sets `copied` when the image's version sits in the data folder's plugin
+/// directory but is neither live nor pending, and recomputes `next`.
+fn mark_copied(row: &mut Row, data_dir: &Path) {
+    let Some(version) = &row.bundled else { return };
+    let known = row.live.as_ref() == Some(version) || row.pending.contains(version);
+    row.copied = !known
+        && data_dir
+            .join("plugins")
+            .join(&row.id)
+            .join(version)
+            .join("plugin.wasm")
+            .is_file();
+    row.next = next_step(row);
 }
 
 async fn collect(store: &Store, bundled: &[Bundled]) -> Result<Vec<Row>> {
@@ -156,6 +178,9 @@ async fn collect(store: &Store, bundled: &[Bundled]) -> Result<Vec<Row>> {
 pub fn next_step(row: &Row) -> String {
     if !row.pending.is_empty() {
         return "approve in Settings, System".into();
+    }
+    if row.copied && row.bundled.as_ref().is_none_or(|b| !row.failed.contains(b)) {
+        return "copied; the server picks it up within a minute".into();
     }
     match (&row.bundled, &row.live) {
         (Some(_), None) if row.failed.is_empty() => {
@@ -238,6 +263,31 @@ mod tests {
         let mut pending = row(Some("0.2.0"), Some("0.1.0"));
         pending.pending.push("0.2.0".into());
         assert_eq!(next_step(&pending), "approve in Settings, System");
+        let mut copied = row(Some("0.1.0"), None);
+        copied.copied = true;
+        assert!(next_step(&copied).starts_with("copied"));
+        copied.failed.push("0.1.0".into());
+        assert!(next_step(&copied).starts_with("install failed"));
+    }
+
+    #[test]
+    fn a_copied_version_waiting_for_the_server_is_not_offered_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut r = row(Some("0.1.0"), None);
+        r.id = "car-care".into();
+        mark_copied(&mut r, dir.path());
+        assert!(!r.copied);
+        assert!(r.next.starts_with("not installed"));
+        let folder = dir.path().join("plugins/car-care/0.1.0");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("plugin.wasm"), b"\0asm").unwrap();
+        mark_copied(&mut r, dir.path());
+        assert!(r.copied);
+        assert!(r.next.starts_with("copied"));
+        // Once live, it is no longer "copied".
+        r.live = Some("0.1.0".into());
+        mark_copied(&mut r, dir.path());
+        assert!(!r.copied);
     }
 
     #[test]

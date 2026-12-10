@@ -57,16 +57,18 @@ plugins_install() {
         return 0
     fi
     local id ver n=0
-    while read -r id ver; do
+    # The list comes in on fd 3: stdin stays the terminal for confirm, and
+    # docker compose exec (given /dev/null) cannot swallow the remaining rows.
+    while read -r -u 3 id ver; do
         [[ -z $id ]] && continue
         confirm "Install $id $ver from the image?" || continue
-        if in_server fa-cli plugin install "/app/plugins/$id/$ver" --data-dir /data; then
+        if in_server fa-cli plugin install "/app/plugins/$id/$ver" --data-dir /data </dev/null; then
             ops_log "plugins: installed $id $ver from the image"
             n=$((n + 1))
         else
             warn PLUGIN-INSTALL "$id $ver was not installed" "" "" "see the lines above; fa-cli validates before copying"
         fi
-    done <<<"$rows"
+    done 3<<<"$rows"
     note "$n plugin version(s) installed. Approve new permissions in Settings, System; turn plugins on in Settings, Plugins."
 }
 
