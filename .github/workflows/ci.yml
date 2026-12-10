@@ -141,11 +141,31 @@ jobs:
       - name: backup, then a restore drill with the key from the sheet
         run: |
           sudo deploy/fa backup
-          sudo awk '/^2\. BACKUP SECRET KEY/ {on = 1; next}
-              on && /^[[:space:]]*$/ {if (got) exit; next}
-              on {gsub(/[[:space:]]/, ""); printf "%s", $0; got = 1}
-              END {print ""}' "$RUNNER_TEMP/sheet.txt" | sudo deploy/fa backup drill
+          # The backup secret key, as an admin types it from the sheet.
+          sudo sh -c "umask 077; awk '/^2\. BACKUP SECRET KEY/ {on = 1; next}
+              on && /^[[:space:]]*\$/ {if (got) exit; next}
+              on {gsub(/[[:space:]]/, \"\"); printf \"%s\", \$0; got = 1}
+              END {print \"\"}' '$RUNNER_TEMP/sheet.txt' >'$RUNNER_TEMP/identity'"
+          sudo grep -q '^AGE-SECRET-KEY-' "$RUNNER_TEMP/identity"
+          sudo cat "$RUNNER_TEMP/identity" | sudo deploy/fa backup drill
           sudo grep -q 'restore drill passed' /srv/family-assistant/ops.log
+      # deploy/README section 8 (DECISIONS open item: upgrade and rollback
+      # never run). The built image under a new tag stands in for a new version.
+      - name: upgrade to a new tag, then roll back to the previous image and its backup
+        run: |
+          sudo docker tag family-assistant/fa-server:local family-assistant/fa-server:ci-next
+          sudo deploy/fa upgrade ci-next
+          sudo grep -q '^FA_IMAGE_TAG=ci-next$' deploy/.env
+          sudo deploy/fa status | tee "$RUNNER_TEMP/status.out"
+          grep -q '^new tag: ci-next' "$RUNNER_TEMP/status.out"
+          sudo cat "$RUNNER_TEMP/identity" | sudo deploy/fa rollback
+          sudo grep -q '^FA_IMAGE_TAG=local$' deploy/.env
+          [[ $(sudo docker inspect -f '{{.Config.Image}}' family-assistant-fa-server-1) == family-assistant/fa-server:local ]]
+          curl -fsS http://127.0.0.1:8080/api/health
+          # The restored data still has every plugin registered.
+          sudo deploy/fa plugins list | tee "$RUNNER_TEMP/plugins-after.out"
+          if grep -E 'not installed|copied|failed' "$RUNNER_TEMP/plugins-after.out"; then exit 1; fi
+          sudo sh -c 'ls -d /srv/family-assistant/data.failed-*' # the failed version's data kept aside
       - name: doctor finds nothing failing in files, run, backup, plugins
         run: |
           sudo NO_COLOR=1 deploy/fa doctor --verbose --report | tee "$RUNNER_TEMP/doctor.out" || true

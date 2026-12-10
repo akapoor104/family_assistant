@@ -127,3 +127,61 @@ Tick each one: `[x] 2026-12-.. by <name>`.
   `sudo deploy/fa start`, then `sudo deploy/fa doctor --online`. Expect:
   RUN-003 (the public address answers with a valid certificate) and RUN-004
   (tunnel connected) pass, and HOST-010 lists no public ports except SSH.
+
+## Accounts, data reviews and manual checks (from earlier milestones)
+
+These come from the open items in `docs/DECISIONS.md` that need a person:
+an account, a judgement, or a device this work could not use. They are
+listed here so there is one checklist. When one is done, tick it here and
+remove its row from the open items with a decision entry saying so.
+
+### Before the first family member signs in
+
+- [ ] Domain name, email sending method, backup disk (DECISIONS open item, M0).
+- [ ] Google Cloud project: user type "Personal" if offered when you create
+  it, otherwise External, published to production (M0).
+- [ ] While adding the Calendar and Tasks scopes to the consent screen, note
+  whether the Cloud Console marks them sensitive. Google's API pages
+  (Calendar and Tasks "Choose scopes", read 2026-12-10) do not say; the
+  console does, when the scope is added (M3).
+- [ ] Before turning on the Drive backup copy: enable the Google Drive API in
+  the Cloud project.
+- [ ] After enrolling a hub display: in Settings, Sharing, share with the
+  household only what belongs on a wall.
+
+### AI accounts
+
+- [ ] The cloud LLM key (Anthropic by default, DECISIONS 307), and its web
+  search price against the $8 research share in the pricing data pack (M4).
+- [ ] The TypeSafe (Jev) key from console.typesafe.ai; its homepage still
+  said "early access" when checked (M4).
+
+### Data packs: a person reviews the figures, then records their id and date
+
+- [ ] `plugins/home-maintenance/assets/default-intervals.json`, against its
+  sources' exact pages (before the plugin is turned on).
+- [ ] The health-coach starting numbers and the thresholds that offer a habit
+  (DECISIONS 553).
+- [ ] `plugins/retirement-tax-planner/assets/us-federal-tax-2026.json`
+  (`reviewed_by`, `reviewed_on`); until then the plugin refuses the tax
+  estimate (DECISIONS 618). Also confirm with the IRS the 2026 IRA and
+  employer-plan contribution deadlines and the filing date, then add them
+  (DECISIONS 617).
+
+### Raspberry Pi extras
+
+- [ ] On the desktop, the `qemu-user-static` and `docker buildx create` steps
+  of deploy/README section 12, then the cross-build.
+- [ ] If the Pi uses the desktop's AI: test the `DOCKER-USER` firewall rules
+  from a device other than the Pi; the AI ports must answer the Pi only
+  (DECISIONS 894).
+
+### Before release: accessibility, by hand
+
+- [ ] A real screen reader (VoiceOver on iOS and macOS, TalkBack, NVDA or
+  JAWS) over each screen in Senior and Standard mode: reading order, live
+  regions spoken once (DECISIONS 848), the skip link and form error links.
+- [ ] In a real browser: colour contrast as drawn (DECISIONS 842); text-only
+  zoom and page zoom to 200% on a phone-width screen; a keyboard-only walk
+  through each screen; touch target sizes in Senior mode; Windows
+  high-contrast mode.
