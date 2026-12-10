@@ -466,6 +466,8 @@ check_run() {
     health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid")
     if [[ $health == healthy ]]; then
         pass RUN-001 "fa-server healthy"
+    elif [[ $health == starting ]]; then
+        warn RUN-001 "fa-server is still starting" "" "" "wait a minute, then run doctor again"
     else
         fail RUN-001 "fa-server is $health" "" "requests fail" "deploy/fa logs; then the RUN-005 lines below"
     fi
@@ -508,7 +510,9 @@ check_run() {
 
     # Known error patterns in the server's recent log, each with its fix.
     local log n=0
-    log=$(dc logs --tail 400 fa-server 2>/dev/null | mask)
+    # Warnings and errors only: the server's INFO lines name settings such as
+    # FA_SMTP_HOST when a feature is simply off.
+    log=$(dc logs --tail 400 fa-server 2>/dev/null | grep -E ' (WARN|ERROR) |Error:' | mask || true)
     scan() {
         local pattern=$1 title=$2 fix=$3 hits
         hits=$(grep -ciE "$pattern" <<<"$log" || true)
@@ -524,7 +528,7 @@ check_run() {
     scan 'invalid_grant|google sync needs' "a Google connection was revoked" "the member reconnects in Settings, Google"
     scan 'suspend' "a plugin was suspended after failures" "Settings, System: resume or roll back"
     scan 'smtp|mail.*(fail|error)' "email sending fails" "check FA_SMTP_*; doctor --online tests the mail server"
-    ((n == 0)) && pass RUN-005 "no known problems in the recent server log"
+    if ((n == 0)); then pass RUN-005 "no known problems in the recent server log"; fi
 
     # Image older than the checkout?
     local created head img
@@ -594,9 +598,11 @@ check_plugins() {
     newer=$(grep -c 'in the image: deploy/fa plugins install' <<<"$out" || true)
     ((missing)) && warn PLUGIN-001 "plugins in the image but not installed" "$missing" "the family cannot turn them on" "sudo deploy/fa plugins install"
     ((newer)) && warn PLUGIN-002 "newer plugin versions in the image" "$newer" "" "sudo deploy/fa plugins install"
-    ((pending)) && warn PLUGIN-003 "plugin versions waiting for approval" "$pending" "they stay on the old version" "an admin approves in Settings, System"
+    if ((pending)); then
+        warn PLUGIN-003 "plugin versions waiting for approval" "$pending" "they do not run until approved (an upgrade keeps the old version meanwhile)" "an admin approves in Settings, System"
+    fi
     ((failed)) && fail PLUGIN-004 "plugin installs failed" "$failed" "" "Settings, System shows why"
-    ((missing + pending + failed + newer == 0)) && pass PLUGIN-001 "plugins up to date ($(($(wc -l <<<"$out") - 1)) listed)"
+    if ((missing + pending + failed + newer == 0)); then pass PLUGIN-001 "plugins up to date ($(($(wc -l <<<"$out") - 1)) listed)"; fi
     return 0
 }
 

@@ -87,11 +87,11 @@ whoever helps you.
 
 | Id | Means | Fix |
 |---|---|---|
-| RUN-001 | `fa-server` not running or not healthy | `sudo deploy/fa start`; `deploy/fa logs` |
+| RUN-001 | `fa-server` not running or not healthy (a warning while it is still starting, for a minute after start, restart or rollback) | `sudo deploy/fa start`; `deploy/fa logs`; if starting, run doctor again in a minute |
 | RUN-002 | No answer on `127.0.0.1:FA_LOCAL_PORT` | Port in use by something else? `ss -tlnp` |
 | RUN-003 | Public address not answering, or certificate invalid | Tunnel: RUN-004. Caddy: DNS points here, 80/443 open |
 | RUN-004 | Tunnel not connected, or Caddy has no certificate | Token correct? `deploy/fa logs cloudflared` / `deploy/fa logs caddy` |
-| RUN-005 | A known problem in the server's recent log | The line names it: wrong master key, permissions, disk, Google grant revoked, plugin suspended, mail |
+| RUN-005 | A known problem in the server's recent warning and error lines | The line names it: wrong master key, permissions, disk, Google grant revoked, plugin suspended, mail |
 | RUN-006 | The checkout is newer than the running image | `sudo deploy/fa upgrade` |
 
 ## Backups (BACKUP-)

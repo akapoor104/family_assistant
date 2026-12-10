@@ -101,6 +101,8 @@ Tick each one: `[x] 2026-12-.. by <name>`.
   5 default; whether the image runs on it is part of this check).
 - [ ] The image: either build on the Pi (slow), or cross-build on the
   desktop and load it (deploy/README section 12). Then `sudo deploy/fa start`.
+  Record in `docs/DECISIONS.md` the Pi model, the OS, the page size
+  (`getconf PAGESIZE`) and how long the server takes to answer after start.
 - [ ] Moving the desktop's data to the Pi: backup on the desktop, restore on
   the Pi (GETTING_STARTED section 6). Expect: the family signs in and sees
   their data. CI does this with test data, not real data.
@@ -117,6 +119,8 @@ Tick each one: `[x] 2026-12-.. by <name>`.
 - [ ] `sudo deploy/fa start`, then `sudo deploy/fa doctor --online`. Expect:
   RUN-003 and RUN-004 pass: a Let's Encrypt certificate and no Caddy
   certificate errors (CI only sees Caddy's local certificate).
+- [ ] Move the home server's data there: backup at home, restore on the VM
+  (GETTING_STARTED section 6), then sign in and see the family's data.
 - [ ] The provider's firewall allows only 22, 80 and 443.
 - [ ] Backups go to the second (block storage) disk, and the Drive copy
   works if it is on.
