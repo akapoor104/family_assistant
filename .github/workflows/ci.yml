@@ -102,13 +102,13 @@ jobs:
             grep -q "^$id" "$RUNNER_TEMP/init.out" || { echo "missing: $id"; exit 1; }
           done
           sudo test -f /etc/cron.d/family-assistant
-          check() { [[ $(sudo stat -c '%a %U' "$1") == "$2" ]] || { echo "$1 is $(sudo stat -c '%a %U' "$1"), expected $2"; exit 1; }; }
-          check deploy/.env '600 root'
-          check /srv/family-assistant '700 root'
+          check() { [[ $(sudo stat -c '%a %u' "$1") == "$2" ]] || { echo "$1 is $(sudo stat -c '%a %u' "$1"), expected $2"; exit 1; }; }
+          check deploy/.env '600 0'
+          check /srv/family-assistant '700 0'
           check /srv/family-assistant/data '700 10001'
           check /srv/family-assistant/secrets/master.key '400 10001'
-          check /srv/family-assistant-backups '700 root'
-          check "$RUNNER_TEMP/sheet.txt" '600 root'
+          check /srv/family-assistant-backups '700 0'
+          check "$RUNNER_TEMP/sheet.txt" '600 0'
           sudo grep -q '^FA_BACKUP_RECIPIENT=age1pq1' deploy/.env
           sudo grep -q '^FA_COMPOSE_FILE=compose.server.yaml' deploy/.env
           echo "init: every step passed; modes and owners as documented"

@@ -7,9 +7,9 @@ Guide: [roles/security.md](../roles/security.md).
 ```sh
 sudo deploy/fa doctor --only host,docker,env,files      # modes, owners, firewall, SSH, Docker exposure
 sudo deploy/fa doctor --online --only run,ai            # public URL certificate, AI keys (free check), mail TLS
-sudo stat -c '%a %U %n' deploy/.env /srv/family-assistant /srv/family-assistant/data \
+sudo stat -c '%a %u %n' deploy/.env /srv/family-assistant /srv/family-assistant/data \
      /srv/family-assistant/secrets/master.key /srv/family-assistant-backups
-# expect: 600 root · 700 root · 700 10001 · 400 10001 · 700 root
+# expect: 600 0 · 700 0 · 700 10001 · 400 10001 · 700 0   (0 is root; 10001 the server, no account)
 sudo ss -tlnp                                            # only 127.0.0.1:8080 (and 80/443 with Caddy)
 getent group docker                                      # each member is root-equivalent
 ```
