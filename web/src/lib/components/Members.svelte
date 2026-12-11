@@ -1,6 +1,6 @@
 <!--
-	Members: admins invite people, set roles and PIN permission, link
-	parents to children; a parent sets a child's mode and PIN and unlocks the
+	Members: admins invite people, set roles, generation and PIN permission,
+	link parents to children; a parent sets a child's mode and PIN and unlocks the
 	profile; everyone sees themselves. What each person may do is decided by
 	the server; this screen only offers the controls that will work.
 -->
@@ -9,7 +9,14 @@
 	import { mode } from '#lib/mode.svelte.ts';
 	import { MODES, TOKENS, isMode } from '#lib/modes.ts';
 	import MemberData from './MemberData.svelte';
-	import { ROLE_LABELS, wording, type Member, type Role } from '#lib/people.ts';
+	import {
+		GENERATION_LABELS,
+		ROLE_LABELS,
+		generationsFor,
+		wording,
+		type Member,
+		type Role
+	} from '#lib/people.ts';
 
 	let me = $state<Me | null>(null);
 	let members = $state<Member[] | null>(null);
@@ -92,6 +99,9 @@
 		return post(m, 'mode', { mode: value });
 	}
 
+	const setGeneration = (m: Member, value: string) =>
+		post(m, 'generation', { generation: value === '' ? null : value });
+
 	const addGuardian = (m: Member, guardian: string) =>
 		post(m, 'guardians', { guardian_id: guardian });
 	const removeGuardian = (m: Member, guardian: string) =>
@@ -113,6 +123,14 @@
 	{#if members === null}
 		{#if !error}<p class="muted">Loading…</p>{/if}
 	{:else}
+		{#if isAdmin}
+			<p id="generation-help" class="muted">
+				{wording(
+					'Generation decides who a plugin shared with "parents" or "grandparents" reaches. Not set, it is worked out from who is whose parent.',
+					'Generation says who are the parents and grandparents.'
+				)}
+			</p>
+		{/if}
 		<ul class="people">
 			{#each members as m (m.id)}
 				<li>
@@ -157,6 +175,23 @@
 									onchange={(e) => post(m, 'pin-allowed', { allowed: e.currentTarget.checked })}
 								/>
 								{wording('Allow PIN sign-in on enrolled devices', 'Can use a PIN')}
+							</label>
+						{/if}
+
+						{#if isAdmin}
+							<label>
+								{wording('Generation', 'Who they are')}
+								<select
+									disabled={busy}
+									value={m.generation ?? ''}
+									aria-describedby="generation-help"
+									onchange={(e) => setGeneration(m, e.currentTarget.value)}
+								>
+									<option value="">Not set</option>
+									{#each generationsFor(m.role) as g (g)}
+										<option value={g}>{GENERATION_LABELS[g]}</option>
+									{/each}
+								</select>
 							</label>
 						{/if}
 

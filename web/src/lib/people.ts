@@ -5,6 +5,9 @@ import { mode } from './mode.svelte.ts';
 
 export type Role = 'admin' | 'adult' | 'child';
 
+/** Who a member is in the family, when an admin has said (DECISIONS 952). */
+export type Generation = 'parent' | 'grandparent' | 'child' | 'other';
+
 export interface PinInfo {
 	allowed: boolean;
 	set: boolean;
@@ -17,6 +20,8 @@ export interface Member {
 	role: Role;
 	mode: string;
 	birth_year: number | null;
+	/** `null` until an admin sets it; then it decides the parents and grandparents audiences. */
+	generation?: Generation | null;
 	/** Only admins see emails. */
 	email?: string | null;
 	guardians: string[];
@@ -48,6 +53,17 @@ export interface Delegation {
 	owner?: { id: string; name: string };
 	created_at: string;
 }
+
+export const GENERATION_LABELS: Record<Generation, string> = {
+	parent: 'Parent',
+	grandparent: 'Grandparent',
+	child: 'Child',
+	other: 'Other'
+};
+
+/** The generations that fit a role: `child` for a child profile, the others for adults. */
+export const generationsFor = (role: Role): Generation[] =>
+	role === 'child' ? ['child'] : ['parent', 'grandparent', 'other'];
 
 export const ROLE_LABELS: Record<Role, string> = {
 	admin: 'Admin',
