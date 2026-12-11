@@ -69,7 +69,8 @@ pub use error::{Error, Result};
 pub use filter::Filter;
 pub use serde_json::{Value, json};
 pub use services::{
-    DataClass, Put, Record, Severity, bus, decide, files, log, notify, peer, store, tasks, web,
+    DataClass, Put, Record, Severity, bus, decide, files, log, members, notify, packs, peer, store,
+    tasks, web,
 };
 pub use ui::Status;
 
@@ -77,7 +78,7 @@ pub use ui::Status;
 pub mod prelude {
     pub use crate::{
         Ctx, DataClass, Error, Event, Filter, Plugin, Put, Record, Result, Severity, Status, Value,
-        bus, decide, files, json, log, notify, peer, store, tasks, ui, web,
+        bus, decide, files, json, log, members, notify, packs, peer, store, tasks, ui, web,
     };
 }
 

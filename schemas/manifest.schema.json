@@ -47,7 +47,7 @@
         "services": {
           "type": "array",
           "uniqueItems": true,
-          "items": { "enum": ["store", "bus", "tasks", "notify", "decide", "peer", "web", "log", "files"] }
+          "items": { "enum": ["store", "bus", "tasks", "notify", "decide", "peer", "web", "log", "files", "packs", "members"] }
         },
         "web_hosts": {
           "description": "Host names the web service may reach. No schemes, paths or ports.",

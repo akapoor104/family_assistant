@@ -122,6 +122,7 @@ mod tests {
                 role: Role::Adult,
                 mode: Mode::Standard,
                 birth_year: None,
+                generation: None,
                 email: None,
                 google_subject: None,
                 pin_hash: None,

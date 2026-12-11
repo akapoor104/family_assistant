@@ -1,0 +1,359 @@
+{
+  "name": "guardian approval: a guardian declared in the scenario turns approval on, and the child's practice waits for them",
+  "ctx": {
+    "viewer": "m_kid1",
+    "subject": "m_kid1",
+    "role": "child",
+    "mode": "kid",
+    "now": "2027-01-04T16:30:00-08:00",
+    "timezone": "America/Los_Angeles"
+  },
+  "members": [
+    {
+      "id": "m_kid1",
+      "name": "Sam",
+      "role": "child",
+      "generation": "child",
+      "guardians": [
+        "m_parent1"
+      ]
+    },
+    {
+      "id": "m_parent1",
+      "name": "Alex",
+      "role": "adult",
+      "generation": "parent"
+    }
+  ],
+  "households": [
+    {
+      "id": "h_home",
+      "name": "Home",
+      "members": [
+        "m_parent1",
+        "m_kid1"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "call": "render",
+      "view": "home",
+      "expect": {
+        "contains": [
+          {
+            "type": "empty",
+            "title": "No skill plan yet",
+            "simple_text": "Pick something to practise",
+            "button": {
+              "params": {
+                "path": "child"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "call": "render",
+      "view": "interview",
+      "params": {
+        "path": "adult"
+      },
+      "expect": {
+        "contains": [
+          {
+            "type": "interview",
+            "payload": {
+              "path": "child"
+            }
+          },
+          {
+            "id": "pick",
+            "title": "Pick a skill",
+            "simple_text": "What do you want to get better at?"
+          },
+          {
+            "name": "skill",
+            "options": [
+              {
+                "value": "typing",
+                "label": "Typing"
+              },
+              {
+                "value": "coding",
+                "label": "Coding"
+              },
+              {
+                "value": "instrument",
+                "label": "Music"
+              },
+              {
+                "value": "sport",
+                "label": "Sport"
+              }
+            ]
+          },
+          {
+            "name": "age",
+            "kind": "number",
+            "min": 5,
+            "max": 17
+          }
+        ],
+        "not_contains": [
+          {
+            "name": "target"
+          },
+          {
+            "name": "role"
+          },
+          {
+            "name": "approval"
+          }
+        ]
+      }
+    },
+    {
+      "call": "action",
+      "name": "finish_interview",
+      "payload": {
+        "path": "adult",
+        "skill": "leadership",
+        "age": "7",
+        "target": "ignored"
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "call": "action",
+      "name": "finish_interview",
+      "payload": {
+        "path": "child",
+        "skill": "typing",
+        "age": "4"
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "call": "action",
+      "name": "finish_interview",
+      "payload": {
+        "path": "adult",
+        "skill": "typing",
+        "age": "7",
+        "level": "new",
+        "day": "sat",
+        "target": "ignored",
+        "role": "ignored"
+      },
+      "expect": {
+        "result": {
+          "ok": true,
+          "view": "plan",
+          "params": {
+            "id": "p1"
+          }
+        },
+        "records": [
+          {
+            "collection": "plans",
+            "id": "p1",
+            "body": {
+              "skill": "typing",
+              "path": "child",
+              "age": 7,
+              "target": "",
+              "day": 5,
+              "approver": null,
+              "practice": [
+                {
+                  "title": "Typing lesson",
+                  "minutes": 10
+                },
+                {
+                  "title": "Typing game",
+                  "minutes": 10
+                }
+              ],
+              "milestones": [
+                {
+                  "id": "m1"
+                },
+                {
+                  "id": "m2"
+                },
+                {
+                  "id": "m3"
+                },
+                {
+                  "id": "m4",
+                  "custom": false
+                }
+              ]
+            }
+          }
+        ],
+        "absent_records": [
+          {
+            "collection": "profile",
+            "id": "me"
+          }
+        ],
+        "tasks": [
+          {
+            "source_ref": "practice:p1:1",
+            "title": "Typing lesson (10 min)",
+            "due": "2027-01-09",
+            "recurrence": "weekly",
+            "approver": null
+          },
+          {
+            "source_ref": "practice:p1:2",
+            "title": "Typing game (10 min)",
+            "due": "2027-01-09",
+            "recurrence": "weekly"
+          }
+        ]
+      }
+    },
+    {
+      "call": "render",
+      "view": "home",
+      "expect": {
+        "contains": [
+          {
+            "type": "card",
+            "title": "Typing"
+          },
+          {
+            "type": "stat",
+            "label": "Weeks in a row",
+            "value": 0,
+            "simple_text": "Weeks in a row"
+          },
+          {
+            "type": "progress",
+            "label": "Milestones",
+            "simple_text": "How far you are"
+          },
+          {
+            "type": "button",
+            "action": "log_practice",
+            "label": "I practised",
+            "simple_text": "I practised!"
+          },
+          {
+            "type": "callout",
+            "kind": "disclaimer",
+            "simple_text": "These are ideas to try. Ask a grown-up if you are not sure."
+          }
+        ]
+      }
+    },
+    {
+      "call": "render",
+      "view": "plan",
+      "params": {
+        "id": "p1"
+      },
+      "expect": {
+        "contains": [
+          {
+            "type": "callout",
+            "kind": "tip",
+            "text": "Ready when you are! One short practice gets you started."
+          },
+          {
+            "type": "checklist",
+            "action": "milestone_reached"
+          },
+          {
+            "type": "button",
+            "action": "log_practice",
+            "simple_text": "I practised!"
+          }
+        ],
+        "not_contains": [
+          {
+            "action": "request_research"
+          },
+          {
+            "action": "remove_plan"
+          },
+          {
+            "action": "set_approval"
+          },
+          {
+            "type": "callout",
+            "text": "Your target: "
+          }
+        ]
+      }
+    },
+    {
+      "call": "action",
+      "name": "request_research",
+      "payload": {
+        "plan": "p1"
+      },
+      "expect": {
+        "error": "denied"
+      }
+    },
+    {
+      "call": "action",
+      "name": "set_approval",
+      "payload": {
+        "plan": "p1",
+        "on": true
+      },
+      "ctx": {
+        "viewer": "m_parent1",
+        "role": "adult",
+        "mode": "standard"
+      },
+      "expect": {
+        "result": {
+          "ok": true
+        },
+        "records": [
+          {
+            "collection": "plans",
+            "id": "p1",
+            "body": {
+              "approver": "m_parent1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "call": "action",
+      "name": "log_practice",
+      "payload": {
+        "plan": "p1",
+        "minutes": "10"
+      },
+      "expect": {
+        "result": {
+          "ok": true,
+          "message": "Great job! A grown-up will say yes soon."
+        },
+        "records": [
+          {
+            "collection": "plans",
+            "id": "p1",
+            "body": {
+              "streak_weeks": 0
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

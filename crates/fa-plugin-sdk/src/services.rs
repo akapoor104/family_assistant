@@ -304,6 +304,53 @@ pub mod peer {
     }
 }
 
+/// The plugin's own data packs (`assets/<name>.json`). Always allowed.
+pub mod packs {
+    use super::*;
+
+    /// The pack, checked against its schema by the host, with `reviewed`
+    /// added (`false` until a person has checked the figures). Say so, or
+    /// refuse what depends on the figures, when it is `false` (CLAUDE.md
+    /// rule 10).
+    pub fn get(name: &str) -> Result<Value> {
+        Ok(serde_json::from_str(&wit::packs::get(name)?)?)
+    }
+
+    /// Whether a pack from [`get`] has been checked by a person.
+    #[must_use]
+    pub fn is_reviewed(pack: &Value) -> bool {
+        pack.get("reviewed").and_then(Value::as_bool) == Some(true)
+    }
+}
+
+/// The family's members as far as `ctx.subject` concerns them. Needs
+/// `members` under `[permissions] services`.
+pub mod members {
+    use super::*;
+
+    /// One member as a plugin sees them.
+    #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+    pub struct Member {
+        /// `m_...`.
+        pub id: String,
+        /// Display name.
+        pub name: String,
+        /// `admin`, `adult` or `child`.
+        pub role: String,
+        /// `parent`, `grandparent`, `child` or `other`, when an admin set it.
+        pub generation: Option<String>,
+        /// Member ids of their guardians (for a child).
+        pub guardians: Vec<String>,
+    }
+
+    /// For a household subject, its members; for a member, the member,
+    /// their guardians and the members of their households. Use a
+    /// guardian's id as a task's `approver` to have them approve it.
+    pub fn list() -> Result<Vec<Member>> {
+        Ok(serde_json::from_str(&wit::members::list()?)?)
+    }
+}
+
 /// Requests to allow-listed hosts, public data only.
 pub mod web {
     use super::*;

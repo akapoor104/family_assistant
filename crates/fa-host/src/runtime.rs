@@ -642,7 +642,7 @@ impl Runtime {
             now: ctx.now,
             actor: match &ctx.viewer {
                 Viewer::Member { id, .. } => Some(id.clone()),
-                Viewer::System => None,
+                Viewer::System | Viewer::Display { .. } => None,
             },
             log_lines_left: self.inner.limits.log_lines_per_call,
             viewer: ctx.viewer.clone(),
@@ -722,6 +722,7 @@ fn wit_ctx(ctx: &CallContext) -> WitCtx {
     let (viewer, role, mode) = match &ctx.viewer {
         Viewer::Member { id, role, mode } => (id.to_string(), role_str(*role), mode_str(*mode)),
         Viewer::System => ("system".to_owned(), "system", "standard"),
+        Viewer::Display { .. } => ("display".to_owned(), "child", "hub"),
     };
     WitCtx {
         viewer,

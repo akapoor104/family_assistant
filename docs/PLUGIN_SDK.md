@@ -18,7 +18,7 @@ contract    = "0.1"               # contract version this plugin was built again
 name        = "Car Care"
 version     = "0.1.0"
 family      = "vehicles"
-category    = "general"           # "money" | "health" | "general"; optional, read from family when absent
+category    = "general"           # optional: "money" | "health" | "general"; read from family when absent
 archetypes  = ["scheduler", "tracker"]
 audience    = "adults"            # "everyone" | "adults" | "guardian-managed"
 scope       = "household"         # "member" | "household" | "both": who owns this plugin's data
@@ -70,9 +70,9 @@ package family:assistant@0.1.0;
 
 interface types {
   record ctx {
-    viewer: string,        // member id of who is acting; "system" for events and schedules
+    viewer: string,        // member id of who is acting; "system" for events and schedules; "display" for a hub display
     subject: string,       // member id or household id whose data this call concerns
-    role: string,          // admin | adult | child
+    role: string,          // admin | adult | child (a hub display is "child", the strictest)
     mode: string,          // standard | kid | senior | hub
     now: string,           // ISO 8601, from the host
     timezone: string,
@@ -128,10 +128,12 @@ The SDK provides defaults for `intake` (does not claim), `report` (empty section
 | `web` | `fetch(url, opts)` | Allow-listed hosts only; requests must carry no personal or sensitive data. Credentials named in the manifest are attached by the host. |
 | `log` | `info(msg)`, `warn(msg)` | No sensitive data. |
 | `files` | `info(id)`, `text(id)`, `delete(id)` | Attachments arrive through an `upload` field; the action receives the file id. `text` returns extracted text where the host can produce it locally. |
+| `packs` | `get(name)` | The plugin's own data pack `assets/<name>.json`, checked against `data-pack.schema.json`, with `reviewed` added. Always allowed. A pack with `reviewed: false` has not been checked by a person: say so, or refuse what depends on its figures. Use this instead of compiling the pack in. |
+| `members` | `list()` | The members `ctx.subject` concerns, as `{id, name, role, generation, guardians}`: a household's members, or a member with their guardians and the members of their households. No emails. To have a child's guardian approve a task, put a guardian's id in the task's `approver`. |
 
 ### Asynchronous results
 
-`generate` and `research` take an optional `tag` (any short string the plugin chooses) and return a request id immediately. The plugin should save a pending marker and show a `pending` component. Later the host calls `handle-event` with topic `decide.result`:
+`generate` and `research` take an optional `tag` (any short string the plugin chooses) and return a request id immediately. The plugin should save a pending marker and show a `pending` component. Later the host calls `handle-event` with topic `decide.result`, which the plugin receives only if it lists `decide.result` under `[events] subscribes` (DECISIONS 317):
 
 ```json
 { "request": "req_01J...", "tag": "gift-ideas:b_42", "ok": true,
@@ -258,7 +260,7 @@ fa-cli plugin install plugins/my-plugin         # copies into <FA_DATA_DIR>/plug
 
 The commands find the component as `plugin.wasm` in the folder, the workspace's release build, or the file given with `--wasm`. An installed version goes live once an admin approves any new permissions (DECISIONS 90, 94).
 
-**Scenario tests** are JSON files in `plugins/<id>/tests/`: a starting set of records, a sequence of calls (`action`, `handle-event`, `render`), and the expected records, tasks, events and view fragments. They run without a server, which keeps plugin work cheap to verify.
+**Scenario tests** are JSON files in `plugins/<id>/tests/`: a starting set of records, a sequence of calls (`action`, `handle-event`, `render`), and the expected records, tasks, events and view fragments. They run without a server, which keeps plugin work cheap to verify. A scenario may declare `members` (role, name, generation, guardians) and `households` (with their members), so approvals by a guardian and household screens can be tested; any other member id it mentions is an adult. The plugin is on for everyone in the scenario, so its tasks can be listed and ticked, and an adult of the subject household sees its private records, as on the server.
 
 ## 9. Template contents
 

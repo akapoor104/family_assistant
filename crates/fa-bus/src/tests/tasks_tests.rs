@@ -704,21 +704,37 @@ async fn plain_task_edit_and_delete() {
 }
 
 #[tokio::test]
-async fn events_carry_ids_never_titles() {
+async fn events_carry_ids_never_titles_and_go_only_to_the_tasks_plugin() {
     let w = world().await;
-    w.rig.set_plugins(vec![manifest(
-        "watcher",
-        &[
-            "task.created",
-            "task.completed",
-            "task.awaiting-approval",
-            "task.approved",
-            "task.requested",
-        ],
-        None,
-        "personal",
-    )]);
+    let topics = [
+        "task.created",
+        "task.completed",
+        "task.awaiting-approval",
+        "task.approved",
+        "task.requested",
+    ];
+    w.rig.set_plugins(vec![
+        manifest("car-care", &topics, None, "sensitive"),
+        manifest("watcher", &topics, None, "personal"),
+    ]);
     let mom = mid(MOM);
+    let owner = Subject::parse(MOM).unwrap();
+    // A plugin's task: its events go to that plugin.
+    let s = src(&owner, None, DataClass::Sensitive);
+    let own = w
+        .tasks
+        .plugin_upsert(
+            &s,
+            &json!({ "source_ref": "c1", "title": "Colonoscopy prep", "public_title": "Appointment", "data_class": "sensitive" }),
+            t(NOW),
+        )
+        .await
+        .unwrap();
+    w.tasks
+        .plugin_complete(&s, own.as_str(), t(NOW))
+        .await
+        .unwrap();
+    // Plain tasks: their events go to no plugin.
     let t1 = w
         .tasks
         .create_plain(
@@ -733,29 +749,26 @@ async fn events_carry_ids_never_titles() {
         .await
         .unwrap();
     w.tasks.approve(&mom, t1.id.as_str(), t(NOW)).await.unwrap();
-    w.tasks
-        .create_plain(
-            &mom,
-            &json!({ "title": "Ask gran", "assignee": GRAN }),
-            t(NOW),
-        )
-        .await
-        .unwrap();
     w.rig.bus.process_due().await.unwrap();
-    let topics: Vec<String> = w.rig.delivered().into_iter().map(|d| d.1).collect();
-    for want in [
-        "task.created",
-        "task.awaiting-approval",
-        "task.approved",
-        "task.completed",
-        "task.requested",
-    ] {
-        assert!(topics.contains(&want.to_owned()), "{want} in {topics:?}");
-    }
+    let delivered = w.rig.delivered();
+    // Events at the same instant have no fixed order.
+    let mut to_car_care: Vec<&str> = delivered
+        .iter()
+        .filter(|d| d.0 == "car-care")
+        .map(|d| d.1.as_str())
+        .collect();
+    to_car_care.sort_unstable();
+    assert_eq!(
+        to_car_care,
+        ["task.completed", "task.created"],
+        "{delivered:?}"
+    );
+    assert!(delivered.iter().all(|d| d.0 == "car-care"), "{delivered:?}");
     let payloads = w.rig.fakes.payloads.lock().unwrap().clone();
     let text = serde_json::to_string(&payloads).unwrap();
     assert!(!text.contains("Colonoscopy"), "{text}");
-    assert!(text.contains(t1.id.as_str()));
+    assert!(!text.contains("Appointment"), "{text}");
+    assert!(text.contains(own.as_str()));
 }
 
 #[derive(Default)]

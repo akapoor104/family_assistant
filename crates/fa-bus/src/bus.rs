@@ -149,19 +149,44 @@ impl Bus {
         data_class: DataClass,
         payload: serde_json::Value,
     ) -> Result<fa_core::EventId, BusError> {
+        let event = self.core_event(topic, owner, data_class, payload)?;
+        self.publish(&event).await?;
+        Ok(event.id().clone())
+    }
+
+    /// Publishes a core event for exactly these plugins, such as a task's
+    /// event for the plugin that made the task. Each still receives it only
+    /// if its manifest subscribes to the topic and the filter allows it.
+    pub async fn publish_core_to(
+        &self,
+        topic: &str,
+        owner: Subject,
+        data_class: DataClass,
+        payload: serde_json::Value,
+        subscribers: &[PluginId],
+    ) -> Result<fa_core::EventId, BusError> {
+        let event = self.core_event(topic, owner, data_class, payload)?;
+        self.publish_to(&event, subscribers).await?;
+        Ok(event.id().clone())
+    }
+
+    fn core_event(
+        &self,
+        topic: &str,
+        owner: Subject,
+        data_class: DataClass,
+        payload: serde_json::Value,
+    ) -> Result<Event, BusError> {
         let now = self.now();
-        let id = new_event_id(now)?;
-        let event = Event::new(
-            id.clone(),
+        Ok(Event::new(
+            new_event_id(now)?,
             Topic::parse(topic)?,
             owner,
             PluginId::parse(CORE_SOURCE)?,
             data_class,
             now,
             payload,
-        )?;
-        self.publish(&event).await?;
-        Ok(id)
+        )?)
     }
 
     // ----- delivery -------------------------------------------------------

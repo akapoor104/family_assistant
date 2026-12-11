@@ -680,7 +680,7 @@ async fn members_are_told_once_per_period_with_no_content() {
             .iter()
             .all(|i| i.data_class == DataClass::Public && i.source == "core")
     );
-    assert!(all.contains("\"view\":\"reviews\""));
+    assert!(all.contains("\"app\":\"/reviews\""), "{all}");
 }
 
 #[tokio::test]

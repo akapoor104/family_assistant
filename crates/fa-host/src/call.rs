@@ -1,6 +1,6 @@
 //! Who a call is for, and how it can fail.
 
-use fa_core::{MemberId, Mode, Role, Subject, Timestamp};
+use fa_core::{HouseholdId, MemberId, Mode, Role, Subject, Timestamp};
 use fa_store::Visibility;
 use thiserror::Error;
 
@@ -18,6 +18,13 @@ pub enum Viewer {
     },
     /// The core itself: events, schedules, migrations.
     System,
+    /// A hub display: a wall screen enrolled for a household, not a member.
+    /// Plugins see `ctx.viewer = "display"`, role `child` (the strictest)
+    /// and mode `hub`.
+    Display {
+        /// The household it was enrolled for.
+        household: HouseholdId,
+    },
 }
 
 /// The context of one plugin call, decided by the server (who may see what)

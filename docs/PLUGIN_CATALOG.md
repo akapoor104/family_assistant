@@ -103,7 +103,7 @@ Plugins interoperate by publishing and subscribing to these topics. Payloads car
 |---|---|---|---|
 | `event.birthday.upcoming` | event-planner | shopper | `person` (the plan's own `p_` reference, never a name), `date`, `turning` (only when a birth year is known), `days_ahead`, `plan` |
 | `event.trip.planned` | event-planner | shopper, savings-goals, car-care | `plan`, `destination`, `start`, `end` (when set), `travel_mode` (`car`, `plane`, `train`, `bus`, `boat`, `other` or `unknown`) |
-| `purchase.planned` | shopper, car-care, home-maintenance | spend-bills, savings-goals | item, category, estimate band, needed by |
+| `purchase.planned` | shopper, car-care, home-maintenance | spend-bills, savings-goals | item, category, needed by, and an estimate band when the publisher has one |
 | `purchase.made` | shopper | spend-bills, warranty | item, category, date |
 | `home.task.due` / `home.task.done` | home-maintenance | reviewer | item, task |
 | `vehicle.service.due` / `vehicle.service.done` | car-care | reviewer | vehicle ref, service |

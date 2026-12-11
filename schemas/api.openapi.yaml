@@ -252,10 +252,14 @@ components:
         role: { $ref: "common.schema.json#/$defs/role" }
         mode: { $ref: "common.schema.json#/$defs/mode" }
         birth_year: { type: [integer, "null"] }
+        generation: { oneOf: [{ $ref: "#/components/schemas/Generation" }, { type: "null" }], description: "Set by an admin; decides the `parents` and `grandparents` sharing audiences. When null they are read from guardian links (DECISIONS 197)." }
         email: { type: [string, "null"], description: Only shown to admins; null for children. }
         guardians: { type: array, items: { $ref: "common.schema.json#/$defs/member_id" } }
         households: { type: array, items: { $ref: "common.schema.json#/$defs/household_id" } }
         pin: { $ref: "#/components/schemas/PinInfo" }
+    Generation:
+      enum: [parent, grandparent, child, other]
+      description: "`child` for a child profile only; any other for an adult."
     Household:
       type: object
       required: [id, name, members]
@@ -417,6 +421,15 @@ components:
             available: { type: boolean }
             reason: { type: [string, "null"], description: "`not_configured`, a pricing problem, or `monthly_cap`." }
         cache_entries: { type: integer }
+    LadderStep:
+      type: object
+      description: One step of the decision ladder on the System screen (DECISIONS 323). Only `state` when not configured.
+      required: [state]
+      properties:
+        state: { enum: [not_configured, configured, ok, unreachable], description: "`configured` until its first call; then how the last call went." }
+        provider: { type: string }
+        model: { type: string }
+        last_call_at: { type: [string, "null"], format: date-time }
     DriveFailure:
       enum: [not_connected, grant_broken, unreachable, upload_failed]
       description: Why the last Drive backup copy failed.
@@ -720,6 +733,7 @@ paths:
                 email: { type: string }
                 mode: { $ref: "common.schema.json#/$defs/mode" }
                 birth_year: { type: integer }
+                generation: { $ref: "#/components/schemas/Generation" }
                 guardians: { type: array, items: { $ref: "common.schema.json#/$defs/member_id" } }
       responses:
         "201": { description: The new member., content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }
@@ -754,6 +768,23 @@ paths:
         "200": { description: The member., content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }
         "403": { description: "`forbidden` or `guardian_only`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { description: Not visible to this viewer., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/members/{member}/generation:
+    post:
+      summary: Set or clear a member's generation (admins)
+      description: |
+        Decides who is in the `parents` and `grandparents` sharing audiences.
+        `null` clears it, and the reading from guardian links applies again.
+        `child` fits a child profile only, the others an adult only.
+      parameters:
+        - { name: member, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/member_id" } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [generation], additionalProperties: false, properties: { generation: { oneOf: [{ $ref: "#/components/schemas/Generation" }, { type: "null" }] } } } } }
+      responses:
+        "200": { description: The member., content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such member., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /api/members/{member}/pin-allowed:
     post:
       summary: Allow or stop PIN login for an adult (admins)
@@ -1009,9 +1040,10 @@ paths:
       summary: System health summary (admins; WP-2.8)
       description: |
         Plugin states with recent failure counts, event queue counts, last
-        backup, free disk space and database size. `ai_spend`, `local_model`
-        and `speech` are `{"state": "not_configured"}` until M4. Anyone who is
-        not an admin gets `404`, as if the route did not exist.
+        backup, Drive backup, free disk space and database size; the AI
+        budget (`ai_spend`), the decision ladder's hosted and local steps
+        (`local_model`, `jev`, `cloud_model`) and the speech server. Anyone
+        who is not an admin gets `404`, as if the route did not exist.
       responses:
         "200":
           description: The summary.
@@ -1019,7 +1051,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [now, suspension_rule, plugins, bus, backup, disk, database, ai_spend, local_model, speech]
+                required: [now, suspension_rule, plugins, bus, backup, drive_backup, disk, database, ai_spend, local_model, jev, cloud_model, speech]
                 properties:
                   now: { type: string, format: date-time }
                   suspension_rule:
@@ -1062,9 +1094,28 @@ paths:
                     type: object
                     properties:
                       size_bytes: { type: [integer, "null"] }
-                  ai_spend: { type: object, properties: { state: { type: string } } }
-                  local_model: { type: object, properties: { state: { type: string } } }
-                  speech: { type: object, properties: { state: { type: string } } }
+                  ai_spend:
+                    type: object
+                    description: The AI budget (WP-4.3; DECISIONS 363). Only `state` when not configured. Amounts only.
+                    required: [state]
+                    properties:
+                      state: { enum: [not_configured, unavailable, ok, warning] }
+                      reason: { type: [string, "null"], description: "Why hosted steps cannot be used: a pricing problem or `monthly_cap`." }
+                      month: { type: string }
+                      spent_usd: { type: number }
+                      cap_usd: { type: number }
+                      percent: { type: number }
+                      pricing: { enum: [reviewed, unreviewed] }
+                      summary: { type: string, description: "For example `$1.20 of $8.00`." }
+                  local_model: { $ref: "#/components/schemas/LadderStep" }
+                  jev: { $ref: "#/components/schemas/LadderStep" }
+                  cloud_model: { $ref: "#/components/schemas/LadderStep" }
+                  speech:
+                    type: object
+                    required: [state]
+                    properties:
+                      state: { enum: [not_configured, ok, unreachable] }
+                      model: { type: string }
                   drive_backup:
                     type: object
                     description: Drive backup (WP-3.4). A failure is a code, never Google's message.
