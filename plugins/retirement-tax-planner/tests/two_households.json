@@ -1,5 +1,5 @@
 {
-  "name": "two households keep separate people, files, tasks and summaries (file steps run as system: see README)",
+  "name": "two households keep separate people, files, tasks and summaries (file steps run as system: see README); each also notes that its adults were added once",
   "ctx": { "viewer": "system", "subject": "h_home1", "role": "system", "now": "2026-12-08T10:00:00-08:00", "timezone": "America/Los_Angeles" },
   "records": [
     { "subject": "h_home1", "collection": "people", "id": "m_parent1", "data_class": "sensitive", "body": { "label": "You" } },
@@ -78,5 +78,5 @@
       "expect": { "result": { "headline": "Plan up to date" } }
     }
   ],
-  "expect": { "record_count": 4 }
+  "expect": { "record_count": 6 }
 }

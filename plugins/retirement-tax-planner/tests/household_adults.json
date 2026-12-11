@@ -1,0 +1,49 @@
+{
+  "name": "household adults: the plan starts with the household's adults from members.list, named, never a child; someone taken out is not added back",
+  "ctx": {
+    "viewer": "m_parent1",
+    "subject": "h_home1",
+    "role": "adult",
+    "now": "2026-12-08T10:00:00-08:00",
+    "timezone": "America/Los_Angeles"
+  },
+  "members": [
+    { "id": "m_parent1", "name": "Alex", "role": "admin", "generation": "parent" },
+    { "id": "m_parent2", "name": "Jo-Ann", "role": "adult", "generation": "parent" },
+    { "id": "m_kid1", "name": "Sam", "role": "child", "generation": "child", "guardians": ["m_parent1", "m_parent2"] }
+  ],
+  "households": [
+    { "id": "h_home1", "name": "Home", "members": ["m_parent1", "m_parent2", "m_kid1"] }
+  ],
+  "steps": [
+    {
+      "call": "render",
+      "view": "home",
+      "expect": {
+        "contains": [
+          { "type": "form", "action": "set_label", "payload": { "member": "m_parent1" } },
+          { "type": "form", "action": "set_label", "payload": { "member": "m_parent2" } }
+        ],
+        "records": [
+          { "collection": "people", "id": "m_parent1", "data_class": "sensitive", "body": { "label": "Alex" } },
+          { "collection": "people", "id": "m_parent2", "data_class": "sensitive", "body": { "label": "Jo-Ann" } }
+        ],
+        "absent_records": [ { "collection": "people", "id": "m_kid1" } ]
+      }
+    },
+    {
+      "call": "action",
+      "name": "remove_person",
+      "payload": { "member": "m_parent2" },
+      "expect": { "absent_records": [ { "collection": "people", "id": "m_parent2" } ] }
+    },
+    {
+      "call": "render",
+      "view": "home",
+      "expect": {
+        "records": [ { "collection": "people", "id": "m_parent1", "body": { "label": "Alex" } } ],
+        "absent_records": [ { "collection": "people", "id": "m_parent2" } ]
+      }
+    }
+  ]
+}

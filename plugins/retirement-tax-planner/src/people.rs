@@ -1,10 +1,12 @@
 //! The adults in the plan.
 //!
-//! Contract 0.1 gives a plugin no list of household members (DECISIONS 477,
-//! 610), only `ctx.viewer`. So the plugin remembers each adult who opens it
-//! and offers those people to the financial interview. Each has a label
-//! they can change ("You", "Partner"). Labels are never put in the summary
-//! file, which refers to people by member id only.
+//! The first time the plugin runs for a household it adds the household's
+//! adults from `members.list` (when an admin granted the `members`
+//! service), labelled with their names. It also remembers each adult who
+//! opens it, as it did before the service existed (DECISIONS 611), and
+//! offers those people to the financial interview. Each has a label they
+//! can change ("You", "Partner"). Labels are never put in the summary file,
+//! which refers to people by member id only.
 
 use fa_plugin_sdk::prelude::*;
 use fa_plugin_sdk::summary_files::Person;
@@ -17,6 +19,11 @@ pub const MAX: usize = fa_plugin_sdk::summary_files::financial::PEOPLE_SLOTS;
 
 /// The longest label.
 pub const LABEL_MAX: usize = 20;
+
+/// Where the plugin notes that the household's adults were added once, so
+/// someone taken out is not added back.
+const META: &str = "meta";
+const SEEDED: &str = "people_seeded";
 
 /// An adult in the plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,9 +52,10 @@ pub fn for_summary_files() -> Result<Vec<Person>> {
         .collect())
 }
 
-/// Remembers the viewer if they are an adult not yet remembered and there
-/// is room. Does nothing for the core's own calls.
+/// Adds the household's adults once, then remembers the viewer if they are
+/// an adult not yet remembered and there is room.
 pub fn remember(cx: &Ctx) -> Result<()> {
+    seed()?;
     if cx.is_system() || !matches!(cx.role.as_str(), "adult" | "admin") {
         return Ok(());
     }
@@ -60,6 +68,46 @@ pub fn remember(cx: &Ctx) -> Result<()> {
     }
     let label = format!("Adult {}", known.len() + 1);
     put(&cx.viewer, &label)
+}
+
+/// The first time only: adds the household's adults from `members.list`,
+/// labelled with their names when a name is a valid label. Without the
+/// `members` grant the list is refused and nothing changes.
+pub fn seed() -> Result<()> {
+    if store::get(META, SEEDED)?.is_some() {
+        return Ok(());
+    }
+    let Ok(list) = members::list() else {
+        return Ok(());
+    };
+    let mut known = all()?;
+    for m in adults(&list) {
+        if known.len() >= MAX {
+            break;
+        }
+        if known.iter().any(|k| k.id == m.id) {
+            continue;
+        }
+        let label = if label_ok(m.name.trim()) {
+            m.name.trim().to_owned()
+        } else {
+            format!("Adult {}", known.len() + 1)
+        };
+        put(&m.id, &label)?;
+        known.push(Member {
+            id: m.id.clone(),
+            label,
+        });
+    }
+    store::put(META, SEEDED, &json!({ "done": true }), Put::personal())?;
+    Ok(())
+}
+
+/// The adults in a member list, in its order.
+fn adults(list: &[members::Member]) -> Vec<&members::Member> {
+    list.iter()
+        .filter(|m| matches!(m.role.as_str(), "adult" | "admin"))
+        .collect()
 }
 
 fn put(id: &str, label: &str) -> Result<()> {
@@ -110,6 +158,20 @@ pub fn assignee() -> Result<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_adults_are_added() {
+        let m = |id: &str, role: &str| members::Member {
+            id: id.into(),
+            name: "Sam".into(),
+            role: role.into(),
+            generation: None,
+            guardians: vec![],
+        };
+        let list = [m("m_a", "admin"), m("m_k", "child"), m("m_b", "adult")];
+        let ids: Vec<&str> = adults(&list).iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["m_a", "m_b"]);
+    }
 
     #[test]
     fn labels() {

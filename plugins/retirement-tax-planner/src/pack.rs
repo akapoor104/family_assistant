@@ -4,13 +4,12 @@
 //! contribution limits, payment dates) lives in
 //! `assets/us-federal-tax-2026.json`, never in code (CLAUDE.md rule 10). The
 //! file's header names the official sources and the person who reviewed it
-//! (DATA_FORMATS section 7). A plugin cannot read its own `assets/` folder,
-//! so the file is compiled in with `include_str!` (DECISIONS 248); the file
-//! on disk stays the single copy.
+//! (DATA_FORMATS section 7). The host reads it for the plugin (`packs.get`),
+//! checks it against the data pack schema and says whether a person has
+//! reviewed it.
 //!
-//! The pack ships *unreviewed*: `reviewed_by` is the placeholder
-//! [`UNREVIEWED`] and `reviewed_on` is `0001-01-01` (DECISIONS 246). The
-//! plugin then refuses the tax estimate and the contribution room
+//! The pack ships *unreviewed*: `reviewed_by` and `reviewed_on` are `null`.
+//! The plugin then refuses the tax estimate and the contribution room
 //! ([`Pack::require_reviewed`]); projections need no yearly figures and
 //! still work.
 //!
@@ -21,14 +20,8 @@
 
 use fa_plugin_sdk::prelude::*;
 
-/// The shipped pack.
-const RAW: &str = include_str!("../assets/us-federal-tax-2026.json");
-
-/// The placeholder `reviewed_by` of a pack no person has checked.
-pub const UNREVIEWED: &str = "m_unreviewed";
-
-/// The placeholder `reviewed_on` of a pack no person has checked.
-pub const UNREVIEWED_ON: &str = "0001-01-01";
+/// The pack's name under `assets/`.
+const NAME: &str = "us-federal-tax-2026";
 
 /// The filing statuses the pack has tables for.
 pub const STATUS_KEYS: [&str; 4] = [
@@ -110,8 +103,10 @@ pub struct Pack {
     pub year: i32,
     pub sources: Vec<Source>,
     pub prepared_on: String,
-    pub reviewed_by: String,
-    pub reviewed_on: String,
+    /// Whether the host says a person has reviewed the pack.
+    pub checked: bool,
+    pub reviewed_by: Option<String>,
+    pub reviewed_on: Option<String>,
     pub income_tax: Option<IncomeTax>,
     pub limits: Option<Limits>,
     pub estimated: Option<Estimated>,
@@ -242,15 +237,19 @@ fn parse_estimated(v: &Value) -> Result<Estimated> {
 }
 
 impl Pack {
-    /// The pack compiled into this component.
+    /// The pack, as the host reads it.
     pub fn load() -> Result<Self> {
-        Self::parse(RAW)
+        Self::parse(&packs::get(NAME)?)
     }
 
-    /// Parses pack text. Fails (rather than guessing) if the header lacks a
-    /// source or a reviewer field, or a present section is malformed.
-    pub fn parse(raw: &str) -> Result<Self> {
-        let pack: Value = raw.parse().map_err(|_| bad("not JSON"))?;
+    /// Reads the pack the host returned. Fails (rather than guessing) if
+    /// the header lacks a source, or a present section is malformed.
+    pub fn parse(pack: &Value) -> Result<Self> {
+        let optional = |v: &Value, what: &str| match v {
+            Value::Null => Ok(None),
+            Value::String(s) if !s.is_empty() => Ok(Some(s.clone())),
+            _ => Err(bad(what)),
+        };
         if pack["format"] != "family-assistant/data-pack" {
             return Err(bad("wrong format"));
         }
@@ -278,8 +277,9 @@ impl Pack {
             year,
             sources,
             prepared_on: text(&pack["prepared_on"], "prepared_on")?,
-            reviewed_by: text(&pack["reviewed_by"], "reviewed_by")?,
-            reviewed_on: text(&pack["reviewed_on"], "reviewed_on")?,
+            checked: packs::is_reviewed(pack),
+            reviewed_by: optional(&pack["reviewed_by"], "reviewed_by")?,
+            reviewed_on: optional(&pack["reviewed_on"], "reviewed_on")?,
             income_tax: section("federal_income_tax")
                 .map(parse_income_tax)
                 .transpose()?,
@@ -299,9 +299,7 @@ impl Pack {
     /// Whether a person has checked the figures against the sources.
     #[must_use]
     pub fn reviewed(&self) -> bool {
-        !self.reviewed_by.is_empty()
-            && self.reviewed_by != UNREVIEWED
-            && self.reviewed_on != UNREVIEWED_ON
+        self.checked && self.reviewed_by.is_some() && self.reviewed_on.is_some()
     }
 
     /// `Ok` for a reviewed pack. Otherwise the refusal wording, which never
@@ -338,10 +336,9 @@ impl Pack {
     /// from and who checked them.
     #[must_use]
     pub fn disclaimer(&self) -> String {
-        let who = if self.reviewed() {
-            format!("reviewed by {} on {}", self.reviewed_by, self.reviewed_on)
-        } else {
-            "not yet reviewed by a person".to_owned()
+        let who = match (&self.reviewed_by, &self.reviewed_on) {
+            (Some(by), Some(on)) if self.reviewed() => format!("reviewed by {by} on {on}"),
+            _ => "not yet reviewed by a person".to_owned(),
         };
         format!(
             "This is general information, not tax or financial advice. Yearly figures come from the {} data pack for {}, prepared on {} and {}. Check anything that matters with a tax professional or the IRS.",
@@ -364,7 +361,7 @@ pub(crate) mod testing {
     /// A SYNTHETIC pack for tests: round invented numbers for an invented
     /// year (2030). None of these figures is a real tax figure and none
     /// matches the shipped pack, so no test depends on real figures.
-    pub fn synthetic_json(reviewed_by: &str, reviewed_on: &str) -> String {
+    pub fn synthetic_json(reviewed_by: Option<&str>, reviewed_on: Option<&str>) -> String {
         json!({
             "format": "family-assistant/data-pack",
             "pack": "synthetic-test-pack",
@@ -427,14 +424,27 @@ pub(crate) mod testing {
         .to_string()
     }
 
+    /// Pack text as the host returns it from `packs.get`: `reviewed` added,
+    /// true when both review fields are set (the host's rule).
+    pub fn hosted(text: &str) -> Value {
+        let mut pack: Value = text.parse().unwrap();
+        pack["reviewed"] =
+            json!(pack["reviewed_by"].is_string() && pack["reviewed_on"].is_string());
+        pack
+    }
+
     /// The synthetic pack, reviewed.
     pub fn reviewed() -> Pack {
-        Pack::parse(&synthetic_json("m_test_reviewer", "2030-01-03")).unwrap()
+        Pack::parse(&hosted(&synthetic_json(
+            Some("m_test_reviewer"),
+            Some("2030-01-03"),
+        )))
+        .unwrap()
     }
 
     /// The synthetic pack, unreviewed.
     pub fn unreviewed() -> Pack {
-        Pack::parse(&synthetic_json(UNREVIEWED, UNREVIEWED_ON)).unwrap()
+        Pack::parse(&hosted(&synthetic_json(None, None))).unwrap()
     }
 }
 
@@ -445,7 +455,8 @@ mod tests {
 
     #[test]
     fn shipped_pack_parses_names_its_sources_and_is_unreviewed() {
-        let pack = Pack::load().unwrap();
+        let pack =
+            Pack::parse(&hosted(include_str!("../assets/us-federal-tax-2026.json"))).unwrap();
         assert!(!pack.reviewed());
         assert_eq!(pack.require_reviewed(), Err(Refusal::Unreviewed));
         assert!(!pack.sources.is_empty());
@@ -479,38 +490,41 @@ mod tests {
                 .contains("reviewed by m_test_reviewer on 2030-01-03")
         );
         assert!(!unreviewed().reviewed());
-        // A real reviewer id with the placeholder date, or the reverse, is
-        // still not reviewed.
-        let half = Pack::parse(&synthetic_json("m_test_reviewer", UNREVIEWED_ON)).unwrap();
-        assert!(!half.reviewed());
-        let half = Pack::parse(&synthetic_json(UNREVIEWED, "2030-01-03")).unwrap();
-        assert!(!half.reviewed());
+        // The schema refuses a reviewer without a date; were the host to
+        // say "reviewed" for one anyway, the plugin still does not.
+        let mut half = hosted(&synthetic_json(Some("m_test_reviewer"), None));
+        half["reviewed"] = json!(true);
+        assert!(!Pack::parse(&half).unwrap().reviewed());
+        // And the host's word decides: both fields set but not reviewed.
+        let mut said_no = hosted(&synthetic_json(Some("m_test_reviewer"), Some("2030-01-03")));
+        said_no["reviewed"] = json!(false);
+        assert!(!Pack::parse(&said_no).unwrap().reviewed());
     }
 
     #[test]
     fn a_pack_without_a_source_or_with_a_typo_in_a_table_is_refused() {
-        let mut v: Value = synthetic_json("m_a", "2030-01-03").parse().unwrap();
+        let mut v = hosted(&synthetic_json(Some("m_a"), Some("2030-01-03")));
         v["source"] = json!([]);
-        assert!(Pack::parse(&v.to_string()).is_err());
+        assert!(Pack::parse(&v).is_err());
 
         // 10,000 at 10 percent is 1,000.00 = 100,000 cents; 100,001 is a typo.
-        let mut v: Value = synthetic_json("m_a", "2030-01-03").parse().unwrap();
+        let mut v = hosted(&synthetic_json(Some("m_a"), Some("2030-01-03")));
         v["data"]["federal_income_tax"]["brackets"]["single"][1]["tax_at_start_cents"] =
             json!(100_001);
-        assert!(Pack::parse(&v.to_string()).is_err());
+        assert!(Pack::parse(&v).is_err());
 
-        assert!(Pack::parse("{}").is_err());
-        assert!(Pack::parse("nope").is_err());
+        assert!(Pack::parse(&json!({})).is_err());
+        assert!(Pack::parse(&json!("nope")).is_err());
     }
 
     #[test]
     fn a_missing_section_is_none_not_a_guess() {
-        let mut v: Value = synthetic_json("m_a", "2030-01-03").parse().unwrap();
+        let mut v = hosted(&synthetic_json(Some("m_a"), Some("2030-01-03")));
         v["data"]
             .as_object_mut()
             .unwrap()
             .remove("retirement_limits");
-        let pack = Pack::parse(&v.to_string()).unwrap();
+        let pack = Pack::parse(&v).unwrap();
         assert!(pack.limits.is_none());
         assert!(pack.income_tax.is_some());
     }

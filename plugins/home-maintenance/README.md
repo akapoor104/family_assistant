@@ -74,13 +74,12 @@ plugins/home-maintenance/
 
 `assets/default-intervals.json` holds the suggested jobs and intervals for
 common items, with its sources (DATA_FORMATS section 7). Figures live
-there, not in code (CLAUDE.md rule 10). A plugin cannot read its own
-`assets/`, so `pack.rs` compiles the file in with `include_str!`.
+there, not in code (CLAUDE.md rule 10). The host reads it for the plugin
+(`packs.get`), checks it against the schema and says whether it is reviewed.
 
 **The pack is unreviewed.** It was drafted by a model from the named
-sources and no person has checked it. The schema has no "pending" value, so
-the header says `reviewed_by: "m_unreviewed"` and `reviewed_on:
-"0001-01-01"`, and the home screen shows a disclaimer. An administrator
+sources and no person has checked it, so the header says `reviewed_by:
+null` and `reviewed_on: null`, and the home screen shows a disclaimer. An administrator
 checks each figure against the sources and the appliance manuals, then puts
 their own member id and the date in those two fields; the disclaimer then
 disappears. See DECISIONS 246 to 248.

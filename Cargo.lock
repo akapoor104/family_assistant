@@ -1382,7 +1382,7 @@ dependencies = [
 
 [[package]]
 name = "fa-plugin-car-care"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fa-plugin-sdk",
 ]
@@ -1405,21 +1405,21 @@ dependencies = [
 
 [[package]]
 name = "fa-plugin-health-coach"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fa-plugin-sdk",
 ]
 
 [[package]]
 name = "fa-plugin-home-maintenance"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fa-plugin-sdk",
 ]
 
 [[package]]
 name = "fa-plugin-retirement-tax-planner"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fa-contract",
  "fa-plugin-sdk",

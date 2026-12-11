@@ -10,8 +10,8 @@
     { "title": "IRS Estimated taxes (no penalty when less than $1,000 is owed after withholding and credits)", "url": "https://www.irs.gov/businesses/small-businesses-self-employed/estimated-taxes" }
   ],
   "prepared_on": "2026-12-08",
-  "reviewed_by": "m_unreviewed",
-  "reviewed_on": "0001-01-01",
+  "reviewed_by": null,
+  "reviewed_on": null,
   "data": {
     "review": {
       "status": "unreviewed",
