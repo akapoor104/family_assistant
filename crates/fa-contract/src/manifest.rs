@@ -33,6 +33,18 @@ pub enum Audience {
     GuardianManaged,
 }
 
+/// How the core treats a plugin's data (`category` in the manifest).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Category {
+    /// Never on for a child; Private by default.
+    Money,
+    /// Private by default; a guardian may turn it on for a child.
+    Health,
+    /// Neither.
+    General,
+}
+
 /// Who owns a plugin's data, and so what `ctx.subject` is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -272,6 +284,9 @@ pub struct Manifest {
     pub version: Version,
     /// Plugin family.
     pub family: String,
+    /// How the core treats its data; read from `family` when absent.
+    #[serde(default)]
+    pub category: Option<Category>,
     /// Archetypes.
     pub archetypes: Vec<String>,
     /// Who it is for.

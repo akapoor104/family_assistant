@@ -423,3 +423,19 @@ async fn cross_member_delivery_needs_full_consent() {
             .unwrap()
     );
 }
+
+#[test]
+fn a_manifest_category_overrides_the_family_reading() {
+    use fa_contract::Category;
+    let mut m = manifest("p", "money", "member");
+    assert_eq!(PluginKind::of(&m), PluginKind::Money);
+    m.category = Some(Category::General);
+    assert_eq!(PluginKind::of(&m), PluginKind::General);
+    assert!(!crate::enablement::is_money(&m));
+    let mut h = manifest("q", "wellbeing", "member");
+    assert_eq!(PluginKind::of(&h), PluginKind::General);
+    h.category = Some(Category::Health);
+    assert_eq!(PluginKind::of(&h), PluginKind::Health);
+    h.category = Some(Category::Money);
+    assert!(crate::enablement::is_money(&h));
+}

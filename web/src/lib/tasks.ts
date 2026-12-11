@@ -13,7 +13,7 @@ export interface Task {
 	recurrence: string | null;
 	severity: 'info' | 'action_needed' | 'urgent';
 	data_class: 'public' | 'personal' | 'sensitive';
-	source: string;
+	source: string | null;
 	assignee: NameRef;
 	approver: NameRef | null;
 	requester: NameRef | null;

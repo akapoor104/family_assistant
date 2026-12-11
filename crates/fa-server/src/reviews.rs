@@ -202,7 +202,7 @@ pub async fn announce_due(store: &Store, notifier: &Notifier, now: Timestamp, tz
             "Open Reviews to read it.",
             fa_core::DataClass::Public,
         );
-        n.link = Some(json!({ "plugin": "core", "view": "reviews" }));
+        n.link = Some(json!({ "app": "/reviews" }));
         for m in &members {
             match store.review_notices().claim(&m.id, &text, now).await {
                 Ok(true) => {}

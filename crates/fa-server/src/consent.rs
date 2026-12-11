@@ -28,7 +28,7 @@
 //! guardians: other viewers' calls run with [`Visibility::OthersView`]
 //! ([`Access::visibility`], DECISIONS 78).
 
-use fa_contract::{Manifest, Scope};
+use fa_contract::{Category, Manifest, Scope};
 use fa_core::{Audience, ConsentLevel, Group, Role, Subject};
 use fa_host::{CallContext, PeerError, PeerRequest, Registry, Viewer};
 use fa_store::{AuditAction, AuditVia, Member, NewAuditEntry, Store, StoreError, Visibility};
@@ -50,6 +50,12 @@ pub(crate) enum PluginKind {
 
 impl PluginKind {
     pub(crate) fn of(manifest: &Manifest) -> Self {
+        match manifest.category {
+            Some(Category::Money) => return Self::Money,
+            Some(Category::Health) => return Self::Health,
+            Some(Category::General) => return Self::General,
+            None => {}
+        }
         if manifest.family == "health" {
             Self::Health
         } else if is_money(manifest) {

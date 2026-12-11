@@ -34,7 +34,7 @@
       "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
     },
     "name": {
-      "description": "A collection, view, action, schedule or field name.",
+      "description": "A collection, view, action or field name. Schedule names have their own pattern in manifest.schema.json (hyphens, not underscores).",
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]{0,63}$"
     },
@@ -75,15 +75,27 @@
       "additionalProperties": false
     },
     "link": {
-      "description": "Where a task, notification or button leads: a plugin view.",
-      "type": "object",
-      "required": ["plugin", "view"],
-      "properties": {
-        "plugin": { "$ref": "#/$defs/plugin_id" },
-        "view": { "$ref": "#/$defs/name" },
-        "params": { "type": "object" }
-      },
-      "additionalProperties": false
+      "description": "Where a task, notification or button leads: a plugin view, or (from the core only) a screen of the app by its path, such as /settings/system. A plugin may only link to its own views.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["plugin", "view"],
+          "properties": {
+            "plugin": { "$ref": "#/$defs/plugin_id" },
+            "view": { "$ref": "#/$defs/name" },
+            "params": { "type": "object" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["app"],
+          "properties": {
+            "app": { "type": "string", "maxLength": 200, "pattern": "^/[a-z0-9/_-]*$" }
+          },
+          "additionalProperties": false
+        }
+      ]
     },
     "https_url": { "type": "string", "maxLength": 2048, "pattern": "^https://\\S+$" },
     "source_link": {

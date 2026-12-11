@@ -17,7 +17,7 @@ mod schema;
 mod version;
 
 pub use manifest::{
-    Audience, DecideKind, Events, Intent, Manifest, Permissions, Schedule, Scope, Service,
+    Audience, Category, DecideKind, Events, Intent, Manifest, Permissions, Schedule, Scope, Service,
     SummaryDecl, ViewDecl, WebCredential,
 };
 pub use schema::{Schema, validate};

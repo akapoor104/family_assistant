@@ -18,6 +18,7 @@ contract    = "0.1"               # contract version this plugin was built again
 name        = "Car Care"
 version     = "0.1.0"
 family      = "vehicles"
+category    = "general"           # "money" | "health" | "general"; optional, read from family when absent
 archetypes  = ["scheduler", "tracker"]
 audience    = "adults"            # "everyone" | "adults" | "guardian-managed"
 scope       = "household"         # "member" | "household" | "both": who owns this plugin's data
@@ -58,7 +59,7 @@ safe_fields = ["status", "next_due_label"]   # what Summary-level sharing may sh
 
 The manifest is validated against `schemas/manifest.schema.json`. Anything in `[permissions]` that is new compared with the installed version needs admin approval.
 
-`scope` decides what `ctx.subject` is: a member id for `member`, a household id for `household`. A plugin with `both` receives whichever the member chose when creating the item. `contract` must be a version the host supports, or the plugin is refused at install.
+`category` tells the core how to treat the plugin's data: `money` is never on for a child, is Private by default and shows children status words only; `health` is Private by default and a guardian may turn it on for a child; `general` is neither. Without it the core reads `family` (`money`, `health`), and treats any other plugin that may store `sensitive` data as money, the stricter reading. `audience` decides who the plugin may be turned on for: `everyone`, `adults` (admins and adults), or `guardian-managed`, which means children only: a guardian turns it on for their child, and it is never on for a household or an adult. A money plugin is never on for a child, whatever the audience. `scope` decides what `ctx.subject` is: a member id for `member`, a household id for `household`. A plugin with `both` receives whichever the member chose when creating the item. `contract` must be a version the host supports, or the plugin is refused at install.
 
 ## 3. What a plugin exports
 
@@ -166,7 +167,9 @@ A screen is a JSON tree built from a fixed component set, validated against `sch
 
 Every component accepts `hide_in` (list of modes) and `simple_text` (wording for Kid and Senior modes).
 
-Screens reload themselves when the plugin writes a record for the subject being shown, so a `pending` card becomes its result without any plugin work. The core also adds a feedback strip (comments and cheers) under screens shown to someone other than the owner; a plugin that wants to react subscribes to `feedback.received`.
+Screens reload themselves when the plugin writes a record for the subject being shown, so a `pending` card becomes its result without any plugin work. The core also adds a feedback strip (comments and cheers) under screens shown to someone other than the owner; a plugin that wants to react lists `feedback.received` under `[events] subscribes`; one that does not list it gets nothing, and the feedback is still stored and shown. Only the plugin whose screen it was receives the event. For a money or health plugin the payload has no `text`: the fact and the feedback id are enough, and the text stays on the screen (see PLUGIN_CATALOG section 4 for the payload).
+
+Likewise a plugin that makes tasks may list `task.completed` (or any other `task.*` topic in PLUGIN_CATALOG section 4) to hear about its own tasks instead of looking for them on a schedule. It receives only events for tasks whose `source` is itself.
 
 ```json
 {

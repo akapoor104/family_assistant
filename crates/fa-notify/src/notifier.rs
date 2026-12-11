@@ -1083,12 +1083,14 @@ impl AdminAlerts for Notifier {
         body: &'a str,
     ) -> crate::BoxFuture<'a, Result<(), NotifyError>> {
         Box::pin(async move {
-            let n = Notification::core(
+            let mut n = Notification::core(
                 Severity::ActionNeeded,
                 title,
                 body,
                 fa_core::DataClass::Personal,
             );
+            // Every admin alert is something to see to on the System screen.
+            n.link = Some(serde_json::json!({ "app": "/settings/system" }));
             self.notify_admins(&n).await.map(|_| ())
         })
     }

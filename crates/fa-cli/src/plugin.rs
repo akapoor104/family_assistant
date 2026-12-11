@@ -181,10 +181,19 @@ pub async fn validate_dir(dir: &Path, wasm: &Path) -> Result<Findings> {
     if assets.is_dir() {
         for entry in std::fs::read_dir(&assets)? {
             let path = entry?.path();
-            if path.extension().is_some_and(|e| e == "json")
-                && let Err(e) = read_json(&path)
-            {
-                f.errors.push(format!("{e:#}"));
+            if path.extension().is_some_and(|e| e != "json") {
+                continue;
+            }
+            match read_json(&path) {
+                // A data pack (its `format` says so) must meet its schema:
+                // sources, and a reviewer or `null` for none yet.
+                Ok(v) if v["format"] == "family-assistant/data-pack" => {
+                    if let Err(e) = validate(Schema::DataPack, &v) {
+                        f.errors.push(format!("{}: {e}", path.display()));
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => f.errors.push(format!("{e:#}")),
             }
         }
     }
