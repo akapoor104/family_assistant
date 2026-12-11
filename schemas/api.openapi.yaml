@@ -33,6 +33,11 @@ components:
       type: apiKey
       in: cookie
       name: fa_session
+    hub:
+      type: apiKey
+      in: cookie
+      name: fa_hub
+      description: A hub display's cookie (`__Host-fa_hub` over HTTPS). Read only by `GET /api/hub`; not a session.
   parameters:
     plugin:
       name: plugin
@@ -333,6 +338,88 @@ components:
         can_approve: { type: boolean }
         can_answer: { type: boolean, description: The viewer may accept or decline this request. }
         can_edit: { type: boolean, description: A plain task the viewer made. }
+    HubDisplay:
+      type: object
+      required: [id, name, household, state, created_at, last_seen_at, revoked_at]
+      properties:
+        id: { type: string, pattern: "^hub_" }
+        name: { type: string }
+        household: { type: object, required: [id, name], properties: { id: { $ref: "common.schema.json#/$defs/household_id" }, name: { type: [string, "null"] } } }
+        state: { enum: [waiting, expired, enrolled, revoked] }
+        created_at: { type: string, format: date-time }
+        last_seen_at: { type: [string, "null"], format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+    ReviewPeriods:
+      type: array
+      items: { type: object, required: [id, label], properties: { id: { type: string }, label: { type: string } } }
+    FeedEntry:
+      type: object
+      description: One feed item as the viewer sees it. `item` matches `feed-item.schema.json` exactly; the rest sits beside it (DECISIONS 745).
+      required: [item, from_name, to_name, plugin_name, cheered_by_me, can_decide]
+      properties:
+        item: { $ref: "feed-item.schema.json" }
+        from_name: { type: [string, "null"] }
+        to_name: { type: [string, "null"] }
+        plugin_name: { type: [string, "null"] }
+        cheered_by_me: { type: boolean }
+        can_decide: { type: boolean, description: A pending request the viewer may approve or decline. }
+    AiBudget:
+      type: object
+      description: This month's AI spend in dollars (WP-4.3). Plugin ids and amounts only.
+      required: [month, state, percent, caps, defaults, spent, pricing, steps, hosted, cache_entries]
+      properties:
+        month: { type: string }
+        state: { enum: [ok, warning, stopped] }
+        percent: { type: number }
+        caps:
+          type: object
+          properties:
+            family_usd: { type: number }
+            research_usd: { type: number }
+            research_daily_limit: { type: integer }
+            plugins: { type: object, additionalProperties: { type: number } }
+        defaults:
+          type: object
+          properties:
+            family_usd: { type: number }
+            research_usd: { type: number }
+            research_daily_limit: { type: integer }
+        spent:
+          type: object
+          properties:
+            total_usd: { type: number }
+            research_usd: { type: number }
+            by_plugin:
+              type: array
+              items:
+                type: object
+                properties:
+                  plugin: { type: string }
+                  calls: { type: integer }
+                  usd: { type: number }
+                  research_usd: { type: number }
+        pricing:
+          type: object
+          description: The pricing data pack and whether a person reviewed it.
+          properties:
+            state: { enum: [reviewed, unreviewed] }
+            reviewer: { type: [string, "null"] }
+            reviewed_on: { type: [string, "null"] }
+            checked_on: { type: [string, "null"] }
+            sources: { type: array }
+            models: { type: array }
+        steps:
+          type: array
+          items: { type: object, properties: { step: { type: string }, model: { type: string }, priced: { type: boolean } } }
+        hosted:
+          type: object
+          properties:
+            available: { type: boolean }
+            reason: { type: [string, "null"], description: "`not_configured`, a pricing problem, or `monthly_cap`." }
+        cache_entries: { type: integer }
+    DriveFailure:
+      enum: [not_connected, grant_broken, unreachable, upload_failed]
+      description: Why the last Drive backup copy failed.
     TaskList:
       type: object
       required: [tasks]
@@ -380,6 +467,13 @@ paths:
       description: |
         On success sets a fresh session cookie and redirects to `/`. On failure
         redirects to `/?login_error=cancelled|expired|not_allowed|failed`.
+
+        The same callback finishes a connection started by
+        `POST /api/google/connect` (no second redirect URI is registered). It
+        then redirects to `/settings?google=connected` or
+        `/settings?google_error=cancelled|expired|failed`; for Drive backup to
+        `/settings/system?drive=connected` or
+        `/settings/system?drive_error=cancelled|expired|failed` (DECISIONS 271, 297).
       responses:
         "303": { description: Redirect to the web app. }
         "429": { description: Rate limited., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
@@ -971,6 +1065,15 @@ paths:
                   ai_spend: { type: object, properties: { state: { type: string } } }
                   local_model: { type: object, properties: { state: { type: string } } }
                   speech: { type: object, properties: { state: { type: string } } }
+                  drive_backup:
+                    type: object
+                    description: Drive backup (WP-3.4). A failure is a code, never Google's message.
+                    required: [state, last_ok_at, last_failure_at, failure]
+                    properties:
+                      state: { enum: [not_connected, waiting, ok, failed] }
+                      last_ok_at: { type: [string, "null"], format: date-time }
+                      last_failure_at: { type: [string, "null"], format: date-time }
+                      failure: { oneOf: [{ $ref: "#/components/schemas/DriveFailure" }, { type: "null" }] }
         "404": { description: Not an admin., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /api/admin/dead-letters:
     get:
@@ -1531,3 +1634,667 @@ paths:
                         plugin: { type: [string, "null"] }
                         detail: { type: string }
         "404": { description: Not the viewer's to read., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/members/{member}/export:
+    post:
+      summary: Export everything that belongs to a member (admins; added by WP-6.4)
+      description: |
+        Needs an admin whose session began with Google sign-in within the last
+        15 minutes. Answers a tar archive (not encrypted) as an attachment
+        named `family-assistant-<name>-<date>.tar`. Audit-logged. Consent is not
+        involved: the data goes to the person who runs the server, never into a
+        plugin (DECISIONS 821).
+      parameters:
+        - { name: member, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/member_id" } }
+      responses:
+        "200": { description: The archive., content: { application/x-tar: { schema: { type: string, format: binary } } } }
+        "403": { description: "`not_admin`, `google_sign_in_required` or `recent_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such member., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/members/{member}/delete:
+    post:
+      summary: Delete a member and their data (admins; added by WP-6.4)
+      description: |
+        Needs an admin whose session began with Google sign-in within the last
+        15 minutes, and the member's display name typed in `name`. Deletes the
+        member's records, files, tasks, notifications, feed items and feedback;
+        the audit log keeps one entry saying the member was deleted, and earlier
+        entries about them (DECISIONS 820). Backups made earlier keep the data
+        until they expire.
+      parameters:
+        - { name: member, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/member_id" } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, description: The member's display name. } } } } }
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted, rows, backups]
+                properties:
+                  deleted: { $ref: "common.schema.json#/$defs/member_id" }
+                  rows: { type: integer, description: Rows removed. }
+                  backups: { type: string, description: A sentence about backups made before now. }
+        "400": { description: "`name_mismatch` or `invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`not_admin`, `google_sign_in_required` or `recent_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such member., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`last_admin`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/google:
+    get:
+      summary: Google Calendar and Tasks connection, and for admins Drive backup (added by WP-3.3 and WP-3.4)
+      description: |
+        Whether sync is available, which of `calendar` and `tasks` the viewer
+        has on and whether a connection is broken, and when it last synced.
+        Admins also get `drive` when sync is available (DECISIONS 297).
+      responses:
+        "200":
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, can_connect, features, last_synced_at, retrying]
+                properties:
+                  available: { type: boolean, description: The server has a Google client configured. }
+                  can_connect: { type: boolean, description: Available and the session began with Google sign-in (a PIN session cannot connect). }
+                  features:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, connected, broken]
+                      properties:
+                        name: { enum: [calendar, tasks] }
+                        connected: { type: boolean }
+                        broken: { type: boolean, description: Google no longer honours the connection; connect again. }
+                  last_synced_at: { type: [string, "null"], format: date-time }
+                  retrying: { type: boolean }
+                  drive:
+                    type: object
+                    description: Admins only. One admin's connection serves the whole family's backup.
+                    required: [connected, mine, broken, last_ok_at, last_failure_at, failure]
+                    properties:
+                      connected: { type: boolean }
+                      mine: { type: boolean, description: Connected by the viewer. }
+                      broken: { type: boolean }
+                      last_ok_at: { type: [string, "null"], format: date-time }
+                      last_failure_at: { type: [string, "null"], format: date-time }
+                      failure: { oneOf: [{ $ref: "#/components/schemas/DriveFailure" }, { type: "null" }] }
+  /api/google/connect:
+    post:
+      summary: Start connecting Google features (added by WP-3.3 and WP-3.4)
+      description: |
+        Starts Google's incremental consent and answers the URL for the browser
+        to open. Google returns to `/auth/google/callback`. `["drive"]` must be
+        alone and is for admins only (for anyone else it is `invalid`); only
+        one admin may hold the Drive connection.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [features]
+              properties:
+                features: { type: array, minItems: 1, items: { enum: [calendar, tasks, drive] } }
+      responses:
+        "200": { description: Where to send the browser., content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, format: uri } } } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`drive_connected_by_another_admin`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: Too many consents in flight., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: "`google_not_configured`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/google/{feature}:
+    delete:
+      summary: Turn one Google feature off (added by WP-3.3 and WP-3.4)
+      description: |
+        Removes what was mirrored, and revokes and deletes the token when it was
+        the last feature. `drive` (admins) turns Drive backup off; files already
+        on Drive stay there.
+      parameters:
+        - { name: feature, in: path, required: true, schema: { enum: [calendar, tasks, drive] } }
+      responses:
+        "200": { description: Turned off., content: { application/json: { schema: { type: object, required: [cleaned], properties: { cleaned: { description: What was removed; `true` for Drive. } } } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "502": { description: "`google_unavailable`: the revoke did not reach Google and nothing was deleted; try again.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: "`google_not_configured`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/hub:
+    get:
+      summary: The hub page for an enrolled display (added by WP-6.2)
+      security: [{ hub: [] }]
+      description: |
+        Read with the display cookie `fa_hub`, never a session; a display is
+        `401` on every other route. Summary level only: today's tasks of the
+        household's members (a sensitive task under its generic title) and the
+        summary cards `consent::hub_level` allows. A plugin whose summary fails
+        is left out.
+      responses:
+        "200":
+          description: The page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [display, household, now, timezone, tasks, cards]
+                properties:
+                  display: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } }
+                  household: { type: object, required: [id, name], properties: { id: { $ref: "common.schema.json#/$defs/household_id" }, name: { type: string } } }
+                  now: { type: string, format: date-time, description: The server's local time. }
+                  timezone: { type: string }
+                  tasks:
+                    type: array
+                    maxItems: 24
+                    items:
+                      type: object
+                      required: [title, due, severity, assignee]
+                      properties:
+                        title: { type: string }
+                        due: { type: [string, "null"] }
+                        severity: { $ref: "common.schema.json#/$defs/severity" }
+                        assignee: { type: string, description: The assignee's display name. }
+                  cards:
+                    type: array
+                    items:
+                      type: object
+                      required: [plugin, name, subject, subject_name, card]
+                      properties:
+                        plugin: { $ref: "common.schema.json#/$defs/plugin_id" }
+                        name: { type: string }
+                        subject: { $ref: "common.schema.json#/$defs/subject" }
+                        subject_name: { type: string }
+                        card: { $ref: "summary-card.schema.json" }
+        "401": { description: No display cookie, or a revoked display., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/hub/enrol:
+    post:
+      summary: Trade a one-time enrol code for the display cookie (added by WP-6.2)
+      security: []
+      description: |
+        Rate limited like PIN login. Unknown, used, expired and revoked codes
+        are all `404`. Sets `fa_hub` (`__Host-fa_hub` over HTTPS) for 400 days.
+        Exempt from the CSRF token, since a display has no session.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string } } } } }
+      responses:
+        "204": { description: Enrolled; the cookie is set. }
+        "404": { description: The code does not work., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: Rate limited., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/hub/displays:
+    get:
+      summary: Every hub display (admins)
+      responses:
+        "200": { description: The displays., content: { application/json: { schema: { type: object, required: [displays], properties: { displays: { type: array, items: { $ref: "#/components/schemas/HubDisplay" } } } } } } }
+        "403": { description: "`not_admin`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    post:
+      summary: Make a display for a household (admins)
+      description: Answers a one-time enrol code, valid ten minutes and shown only here.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, household_id]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                household_id: { $ref: "common.schema.json#/$defs/household_id" }
+      responses:
+        "201":
+          description: The display and its code.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [display, enrol_code, enrol_path, expires_at]
+                properties:
+                  display: { $ref: "#/components/schemas/HubDisplay" }
+                  enrol_code: { type: string }
+                  enrol_path: { type: string, description: "`/hub/enrol#<code>`." }
+                  expires_at: { type: string, format: date-time }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such household., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/hub/displays/{id}/revoke:
+    post:
+      summary: End a display (admins)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: "^hub_" } }
+      responses:
+        "200": { description: The display, now revoked., content: { application/json: { schema: { $ref: "#/components/schemas/HubDisplay" } } } }
+        "403": { description: "`not_admin` or `google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such display, or already revoked., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/reviews:
+    get:
+      summary: A monthly, quarterly or annual review, assembled now (added by WP-6.1)
+      description: |
+        Built from the plugins' `report` exports and never stored
+        (DECISIONS 700). A member review covers the member and each household
+        they belong to; `family` covers every member and household. For every
+        plugin and subject, `consent::level` decides: Full gives the plugin's
+        report section (audited when it is someone else's data), Summary the
+        summary card, Private nothing, not even the plugin's name. A Kid-mode
+        viewer gets status words only for money plugins. A plugin whose report
+        fails, or whose section is empty, is left out (DECISIONS 702 to 705).
+      parameters:
+        - name: period
+          in: query
+          required: true
+          description: |
+            `2026-11`, `2026-Q4` or `2026`, exactly as `report` receives it.
+            Anything else is `400 invalid`, as is a period that starts after
+            today in the family's time zone or a year outside 2000 to 2200. The
+            current period is allowed (DECISIONS 701).
+          schema: { type: string, pattern: "^\\d{4}(-(0[1-9]|1[0-2]|Q[1-4]))?$" }
+        - name: subject
+          in: query
+          required: false
+          description: A member id or `family`; absent means the viewer.
+          schema: { oneOf: [{ $ref: "common.schema.json#/$defs/member_id" }, { const: family }] }
+      responses:
+        "200":
+          description: The review.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [period, label, subject, subject_name, entries]
+                properties:
+                  period: { type: string }
+                  label: { type: string, description: The period in words. }
+                  subject: { type: string, description: A member id or `family`. }
+                  subject_name: { type: string }
+                  entries:
+                    type: array
+                    description: Sorted by subject, then plugin.
+                    items:
+                      type: object
+                      required: [subject, subject_kind, subject_name, plugin, plugin_name, family, level]
+                      properties:
+                        subject: { $ref: "common.schema.json#/$defs/subject" }
+                        subject_kind: { enum: [member, household] }
+                        subject_name: { type: string }
+                        plugin: { $ref: "common.schema.json#/$defs/plugin_id" }
+                        plugin_name: { type: string }
+                        family: { type: string }
+                        level: { enum: [summary, full] }
+                        section:
+                          description: At Full.
+                          type: object
+                          required: [title, highlights, numbers, next_steps]
+                          properties:
+                            title: { type: [string, "null"] }
+                            highlights: { type: array }
+                            numbers: { type: array }
+                            next_steps: { type: array }
+                        summary: { $ref: "summary-card.schema.json", description: At Summary. }
+        "400": { description: "`invalid`: a bad or future period.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No such member., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/reviews/periods:
+    get:
+      summary: The periods on offer and the subjects to pick (added by WP-6.1)
+      description: |
+        The current and 11 earlier months, the current and 3 earlier quarters,
+        and the current and 2 earlier years, newest first; and the subjects:
+        the viewer, every other member, then `family` (DECISIONS 703).
+      responses:
+        "200":
+          description: The choices.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [periods, subjects]
+                properties:
+                  periods:
+                    type: object
+                    description: By kind.
+                    properties:
+                      month: { $ref: "#/components/schemas/ReviewPeriods" }
+                      quarter: { $ref: "#/components/schemas/ReviewPeriods" }
+                      year: { $ref: "#/components/schemas/ReviewPeriods" }
+                  subjects:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, kind]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        kind: { enum: [self, member, family] }
+  /api/feed:
+    get:
+      summary: The family feed the viewer may see, newest first (added by WP-6.6)
+      description: |
+        Milestones, notes and ask-to-see requests, filtered for the viewer at
+        read time (DECISIONS 733, 734, 739). A milestone follows the owner's
+        current level for its plugin; a sensitive one is worded generically.
+        Paging is by `next_before`; a page is short only at the end.
+      parameters:
+        - { name: before, in: query, required: false, schema: { type: integer }, description: "`next_before` of the previous page." }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries, next_before]
+                properties:
+                  entries: { type: array, items: { $ref: "#/components/schemas/FeedEntry" } }
+                  next_before: { type: [integer, "null"] }
+  /api/feed/people:
+    get:
+      summary: Who a note may go to (added by WP-6.6)
+      description: The other members and every household, by name, for the note composer (DECISIONS 746).
+      responses:
+        "200":
+          description: The people.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members, households]
+                properties:
+                  members: { type: array, items: { $ref: "#/components/schemas/NameRef" } }
+                  households: { type: array, items: { type: object, required: [id, name], properties: { id: { $ref: "common.schema.json#/$defs/household_id" }, name: { type: string } } } }
+  /api/feed/notes:
+    post:
+      summary: Send a note (added by WP-6.6)
+      description: |
+        To a member, a household or `family`; never to oneself. 1 to 1000
+        characters after trimming, no control characters except line breaks.
+        Class `personal`. The recipients' inbox item never carries the text
+        (DECISIONS 735).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to, text]
+              additionalProperties: false
+              properties:
+                to: { oneOf: [{ $ref: "common.schema.json#/$defs/member_id" }, { $ref: "common.schema.json#/$defs/household_id" }, { const: family }] }
+                text: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        "201": { description: The note., content: { application/json: { schema: { $ref: "#/components/schemas/FeedEntry" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/feed/{id}/cheer:
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/feed_id" } }
+    post:
+      summary: Cheer a milestone or note (added by WP-6.6)
+      description: One cheer per member per item; not on a request. The owner is told once (DECISIONS 736).
+      responses:
+        "200": { description: The item., content: { application/json: { schema: { $ref: "#/components/schemas/FeedEntry" } } } }
+        "400": { description: "`invalid`: a request cannot be cheered.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not an item the viewer can see., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      summary: Take a cheer back (added by WP-6.6)
+      responses:
+        "200": { description: The item., content: { application/json: { schema: { $ref: "#/components/schemas/FeedEntry" } } } }
+        "404": { description: Not an item the viewer can see., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/feed/asks:
+    post:
+      summary: Ask to see more of a member's or household's plugin (added by WP-6.6)
+      description: |
+        `to` is a member for a member plugin or a household for a household
+        plugin. Asking again for the same level answers the open request with
+        `200` and sends no second notice (DECISIONS 738).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to, plugin, level]
+              properties:
+                to: { $ref: "common.schema.json#/$defs/subject" }
+                plugin: { $ref: "common.schema.json#/$defs/plugin_id" }
+                level: { enum: [summary, full] }
+      responses:
+        "200": { description: The request already open., content: { application/json: { schema: { $ref: "#/components/schemas/FeedEntry" } } } }
+        "201": { description: The new request., content: { application/json: { schema: { $ref: "#/components/schemas/FeedEntry" } } } }
+        "400": { description: "`invalid`: oneself, the wrong kind of subject for the plugin, a household the viewer is an adult of, or a bad level.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: The plugin is not live and available to the family., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`fixed_rule` (a child asking for Full of a money plugin), `already_allowed` or `already_asked` (open at another level).", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/feed/asks/{id}/approve:
+    post:
+      summary: Approve a request (added by WP-6.6)
+      description: |
+        For the member asked when an adult, a child's guardians, or a
+        household's adults. Needs a Google sign-in within 15 minutes. Raises
+        the asker's level, never lowers it, and writes a `sharing_changed`
+        audit entry (DECISIONS 739, 740).
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/feed_id" } }
+      responses:
+        "200": { description: The request, approved., content: { application/json: { schema: { $ref: "#/components/schemas/FeedEntry" } } } }
+        "403": { description: "`recent_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not a request the viewer may answer., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`wrong_state` (already answered) or `fixed_rule`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/feed/asks/{id}/decline:
+    post:
+      summary: Decline a request (added by WP-6.6)
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: "common.schema.json#/$defs/feed_id" } }
+      responses:
+        "200": { description: The request, declined., content: { application/json: { schema: { $ref: "#/components/schemas/FeedEntry" } } } }
+        "404": { description: Not a request the viewer may answer., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`wrong_state`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/feed/discovery:
+    get:
+      summary: Plugins available to the family and who says they use them (added by WP-6.6)
+      description: |
+        No levels, no data and no consent check: a listing is the member's own
+        choice, off by default, and goes when the plugin is turned off for
+        them (DECISIONS 742, 743).
+      responses:
+        "200":
+          description: The plugins.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plugins]
+                properties:
+                  plugins:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, family, description, on, discoverable, users]
+                      properties:
+                        id: { $ref: "common.schema.json#/$defs/plugin_id" }
+                        name: { type: string }
+                        family: { type: string }
+                        description: { type: string }
+                        on: { type: boolean, description: On for the viewer. }
+                        discoverable: { type: boolean, description: The viewer lists their use. }
+                        users: { type: array, items: { $ref: "#/components/schemas/NameRef" }, description: Other members who list their use. }
+  /api/feed/discovery/{plugin}:
+    put:
+      summary: Say whether the family may see that you use a plugin (adults; added by WP-6.6)
+      parameters:
+        - $ref: "#/components/parameters/plugin"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [discoverable], additionalProperties: false, properties: { discoverable: { type: boolean } } } } }
+      responses:
+        "200": { description: The choice., content: { application/json: { schema: { type: object, required: [plugin, discoverable], properties: { plugin: { $ref: "common.schema.json#/$defs/plugin_id" }, discoverable: { type: boolean } } } } } }
+        "403": { description: "`adults_only`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: The plugin is not live and available to the family., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`not_on`: turn the plugin on first.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/plugins/{plugin}/view/{view}/feedback:
+    parameters:
+      - $ref: "#/components/parameters/plugin"
+      - { name: view, in: path, required: true, schema: { type: string } }
+      - $ref: "#/components/parameters/subject"
+    get:
+      summary: Comments and cheers under a shared screen (added by WP-6.7)
+      description: |
+        For anyone shown the screen at Full, decided by `consent::level` on
+        every request; anything less is `404`, like a screen that does not
+        exist. The owner (the subject member, or an adult of the subject
+        household) reads but does not leave feedback (DECISIONS 780 to 783).
+      responses:
+        "200":
+          description: Newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [can_leave, owner, items, names]
+                properties:
+                  can_leave: { type: boolean }
+                  owner: { type: boolean, description: The viewer owns the screen. }
+                  items: { type: array, items: { $ref: "feedback.schema.json" } }
+                  names: { type: object, additionalProperties: { type: string }, description: Display names by member id, for the items' `from`. }
+        "404": { description: Not shown at Full, or no such screen., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    post:
+      summary: Leave a comment or a cheer (added by WP-6.7)
+      description: |
+        Checked again on every post. The plugin gets `feedback.received` if its
+        manifest subscribes to it, without the text for a money or health
+        plugin (DECISIONS 784, 785); the owner, and a child's guardians, get a
+        generic inbox item; a cheer also goes to the owner's feed as a note.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - { type: object, required: [kind, text], additionalProperties: false, properties: { kind: { const: comment }, text: { type: string, minLength: 1, maxLength: 1000 } } }
+                - { type: object, required: [kind], additionalProperties: false, properties: { kind: { const: cheer } } }
+      responses:
+        "201": { description: The feedback., content: { application/json: { schema: { $ref: "feedback.schema.json" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`own_screen`: the owner cannot leave feedback on their own screen.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not shown at Full, or no such screen., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/admin/ai/budget:
+    get:
+      summary: This month's AI spend, the caps and the pricing pack (admins; added by WP-4.3)
+      description: |
+        Anyone who is not an admin gets `404`. Amounts are dollars. The body
+        holds plugin ids and amounts only, never prompt or answer text.
+      responses:
+        "200": { description: The budget., content: { application/json: { schema: { $ref: "#/components/schemas/AiBudget" } } } }
+        "404": { description: Not an admin., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: "`ai_not_configured`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    put:
+      summary: Change the AI caps (admins; added by WP-4.3)
+      description: Absent fields stay as they are; `plugins` replaces the set. Needs a session that began with Google sign-in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                family_usd: { type: number, minimum: 0 }
+                research_usd: { type: number, minimum: 0 }
+                research_daily_limit: { type: integer, minimum: 0 }
+                plugins: { type: object, additionalProperties: { type: number, minimum: 0 }, description: Cap per plugin id. }
+      responses:
+        "200": { description: The budget., content: { application/json: { schema: { $ref: "#/components/schemas/AiBudget" } } } }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "`google_sign_in_required`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not an admin., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: "`ai_not_configured`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/intake:
+    post:
+      summary: Route the member's text to a plugin, or offer a plain task (added by WP-4.5)
+      description: |
+        Only plugins on for the member are asked, and consent decides which
+        the member may use. The text is never stored or logged; the privacy
+        guard labels it and sensitive text stays on the server. With
+        `followup` the answer goes back to the plugin that asked, at most two
+        rounds (DECISIONS 390). Rate limited per member. A `task` answer is a
+        body for `POST /api/tasks`; a plainly named day becomes its `due`
+        (DECISIONS 884).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              additionalProperties: false
+              properties:
+                text: { type: string, minLength: 1, maxLength: 500, description: Always the original text. }
+                followup:
+                  type: object
+                  required: [plugin, answer, round]
+                  additionalProperties: false
+                  properties:
+                    plugin: { $ref: "common.schema.json#/$defs/plugin_id" }
+                    question: { type: string, description: Informational; not used. }
+                    answer: { type: string, maxLength: 200 }
+                    round: { type: integer, minimum: 1, maximum: 2 }
+      responses:
+        "200":
+          description: What to show next.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [kind, plugin, subject, card]
+                    properties:
+                      kind: { const: confirm }
+                      plugin: { $ref: "common.schema.json#/$defs/plugin_id" }
+                      subject: { type: [string, "null"] }
+                      card: { type: object, description: "The plugin's confirm card; confirming runs `POST /api/plugins/{plugin}/action/{card.action}?subject=` with `card.payload`." }
+                  - type: object
+                    required: [kind, plugin, subject, ask, options, round]
+                    properties:
+                      kind: { const: ask }
+                      plugin: { $ref: "common.schema.json#/$defs/plugin_id" }
+                      subject: { type: [string, "null"] }
+                      ask: { type: string }
+                      options: { type: array, items: { type: string } }
+                      round: { type: integer }
+                  - type: object
+                    required: [kind, task]
+                    properties:
+                      kind: { const: task }
+                      task:
+                        type: object
+                        required: [title, data_class]
+                        properties:
+                          title: { type: string }
+                          data_class: { $ref: "common.schema.json#/$defs/data_class" }
+                          public_title: { type: string }
+                          due: { type: string, format: date }
+        "400": { description: "`invalid`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: The follow-up names a plugin the member cannot use., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: Too many requests., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/intake/voice:
+    get:
+      summary: Whether voice input is available (added by WP-4.6)
+      description: Speech is configured and the local speech server answered its last health check.
+      responses:
+        "200": { description: Availability., content: { application/json: { schema: { type: object, required: [available], properties: { available: { type: boolean } } } } } }
+  /api/intake/audio:
+    post:
+      summary: Transcribe a recording on the home network (added by WP-4.6)
+      description: |
+        The raw recording is the body. It is held in memory, sent to the local
+        speech server and dropped; neither it nor the transcript is stored or
+        logged. Without `FA_SPEECH_URL` this route is `404`.
+      requestBody:
+        required: true
+        content:
+          audio/webm: { schema: { type: string, format: binary, maxLength: 5242880 } }
+          audio/ogg: { schema: { type: string, format: binary, maxLength: 5242880 } }
+          audio/mp4: { schema: { type: string, format: binary, maxLength: 5242880 } }
+          audio/wav: { schema: { type: string, format: binary, maxLength: 5242880 } }
+      responses:
+        "200": { description: The transcript, for the member to read and send., content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 500 } } } } } }
+        "404": { description: Voice is not configured., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "413": { description: "`too_large`: over 5 MB.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "415": { description: "`unsupported_type`.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: Too many requests., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: "`voice_unavailable`: the speech server did not answer.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
