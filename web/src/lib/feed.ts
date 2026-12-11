@@ -7,7 +7,7 @@ export type AskState = 'pending' | 'approved' | 'declined';
 /** `schemas/feed-item.schema.json`. */
 export interface FeedItem {
 	id: string;
-	kind: FeedKind | 'suggestion';
+	kind: FeedKind;
 	from: string;
 	to: string;
 	plugin?: string;

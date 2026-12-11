@@ -61,6 +61,17 @@ impl TableSet {
         Ok(table)
     }
 
+    /// The text of `assets/<name>.json`, for `packs.get`. Not cached: a
+    /// plugin reads its pack once per call at most.
+    pub fn read_text(&self, name: &str) -> Result<String, RulesError> {
+        check_name(name)?;
+        let dir = self
+            .dir
+            .as_deref()
+            .ok_or_else(|| RulesError::Invalid("this plugin has no assets folder".to_owned()))?;
+        read_table(dir, name)
+    }
+
     #[cfg(test)]
     fn reads(&self) -> usize {
         self.reads.load(Ordering::SeqCst)

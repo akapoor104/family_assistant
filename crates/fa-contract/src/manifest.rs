@@ -33,6 +33,18 @@ pub enum Audience {
     GuardianManaged,
 }
 
+/// How the core treats a plugin's data (`category` in the manifest).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Category {
+    /// Never on for a child; Private by default.
+    Money,
+    /// Private by default; a guardian may turn it on for a child.
+    Health,
+    /// Neither.
+    General,
+}
+
 /// Who owns a plugin's data, and so what `ctx.subject` is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -67,6 +79,10 @@ pub enum Service {
     Log,
     /// Attachments.
     Files,
+    /// The plugin's own data packs. Always allowed, whether listed or not.
+    Packs,
+    /// The members `ctx.subject` concerns: ids, names, roles, guardians.
+    Members,
 }
 
 impl Service {
@@ -83,6 +99,8 @@ impl Service {
             Self::Web => "web",
             Self::Log => "log",
             Self::Files => "files",
+            Self::Packs => "packs",
+            Self::Members => "members",
         }
     }
 }
@@ -137,7 +155,7 @@ impl Permissions {
     /// Whether the plugin may call `service`. `log` is always allowed.
     #[must_use]
     pub fn allows(&self, service: Service) -> bool {
-        service == Service::Log || self.services.contains(&service)
+        matches!(service, Service::Log | Service::Packs) || self.services.contains(&service)
     }
 
     /// Every permission as a short string, for comparing versions and for
@@ -146,7 +164,7 @@ impl Permissions {
     pub fn items(&self) -> BTreeSet<String> {
         let mut items = BTreeSet::new();
         for s in &self.services {
-            if *s != Service::Log {
+            if !matches!(s, Service::Log | Service::Packs) {
                 items.insert(format!("service:{}", s.as_str()));
             }
         }
@@ -272,6 +290,9 @@ pub struct Manifest {
     pub version: Version,
     /// Plugin family.
     pub family: String,
+    /// How the core treats its data; read from `family` when absent.
+    #[serde(default)]
+    pub category: Option<Category>,
     /// Archetypes.
     pub archetypes: Vec<String>,
     /// Who it is for.

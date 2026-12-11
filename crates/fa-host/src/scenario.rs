@@ -7,9 +7,14 @@
 //! have the same length and match element by element. In this host `decide`
 //! and the other services that are not built yet answer `unavailable`, so
 //! scenarios also prove the plugin's fallbacks. The `tasks` service works
-//! (DECISIONS 86, 159): every member id the scenario mentions is created as an
-//! adult first, so `assignee` and `approver` can name them; households are
-//! not created, so a task for someone outside the subject becomes a request.
+//! (DECISIONS 86, 159): every member id the scenario mentions is created
+//! first, as the scenario's `members` describe it (role, name, generation,
+//! guardians) or else as an adult, so `assignee` and `approver` can name
+//! them. The scenario's `households` are created with their members. The
+//! plugin is on for every member and household, so its tasks count and can
+//! be ticked. A call sees the subject's private records when the viewer is
+//! the subject, a guardian of it, or an adult member of the subject
+//! household, as on the server.
 
 use std::sync::{Arc, Mutex};
 
@@ -182,21 +187,7 @@ pub async fn run_scenario(
 
     let mut ids = std::collections::BTreeSet::new();
     member_ids(scenario, &mut ids);
-    for id in ids {
-        let new = fa_store::NewMember {
-            id,
-            name: "Scenario member".to_owned(),
-            role: Role::Adult,
-            mode: Mode::Standard,
-            birth_year: None,
-            email: None,
-        };
-        store
-            .members()
-            .insert(new, default_ctx.now)
-            .await
-            .map_err(|e| ScenarioError::Host(e.to_string()))?;
-    }
+    family(&store, scenario, &ids, &plugin_id, default_ctx.now).await?;
 
     for record in scenario["records"].as_array().into_iter().flatten() {
         seed(&store, &plugin_id, &default_ctx, record).await?;
@@ -221,8 +212,9 @@ pub async fn run_scenario(
         );
         let mut fields = base.clone();
         merge(&mut fields, step.get("ctx"));
-        let ctx =
+        let mut ctx =
             call_context(&fields).map_err(|e| ScenarioError::Invalid(format!("{label}: {e}")))?;
+        ctx.visibility = visibility(&store, &ctx).await?;
 
         let result = run_step(&runtime, plugin, &ctx, step).await?;
         let published: Vec<Event> = recorder
@@ -256,6 +248,149 @@ pub async fn run_scenario(
     }
     store.close().await;
     Ok(ScenarioOutcome { name, failures })
+}
+
+fn host_error(e: impl std::fmt::Display) -> ScenarioError {
+    ScenarioError::Host(e.to_string())
+}
+
+/// Creates the members (as `members` describes them, else adults), the
+/// guardian links, the households, and turns the plugin on for every member
+/// and household.
+async fn family(
+    store: &Store,
+    scenario: &Value,
+    ids: &std::collections::BTreeSet<MemberId>,
+    plugin: &PluginId,
+    now: Timestamp,
+) -> Result<(), ScenarioError> {
+    let declared: Vec<&Value> = scenario["members"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .collect();
+    let find = |id: &MemberId| {
+        declared
+            .iter()
+            .find(|m| m["id"].as_str() == Some(id.as_str()))
+            .copied()
+    };
+    for id in ids {
+        let m = find(id);
+        let role = match m.and_then(|m| m["role"].as_str()) {
+            Some("admin") => Role::Admin,
+            Some("child") => Role::Child,
+            _ => Role::Adult,
+        };
+        let new = fa_store::NewMember {
+            id: id.clone(),
+            name: m
+                .and_then(|m| m["name"].as_str())
+                .unwrap_or("Scenario member")
+                .to_owned(),
+            role,
+            mode: if role == Role::Child {
+                Mode::Kid
+            } else {
+                Mode::Standard
+            },
+            birth_year: None,
+            email: None,
+        };
+        store.members().insert(new, now).await.map_err(host_error)?;
+        if let Some(g) = m
+            .and_then(|m| m["generation"].as_str())
+            .and_then(fa_store::Generation::parse)
+        {
+            store
+                .members()
+                .set_generation(id, Some(g), now)
+                .await
+                .map_err(host_error)?;
+        }
+    }
+    for m in &declared {
+        let child = MemberId::parse(m["id"].as_str().unwrap_or_default())
+            .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+        for g in m["guardians"].as_array().into_iter().flatten() {
+            let guardian = MemberId::parse(g.as_str().unwrap_or_default())
+                .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+            store
+                .relations()
+                .link_guardian(&guardian, &child, now)
+                .await
+                .map_err(|e| ScenarioError::Invalid(format!("guardian: {e}")))?;
+        }
+    }
+    let mut subjects: Vec<Subject> = ids.iter().cloned().map(Subject::Member).collect();
+    for h in scenario["households"].as_array().into_iter().flatten() {
+        let id = fa_core::HouseholdId::parse(h["id"].as_str().unwrap_or_default())
+            .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+        store
+            .households()
+            .insert(&id, h["name"].as_str().unwrap_or("Scenario household"), now)
+            .await
+            .map_err(host_error)?;
+        for m in h["members"].as_array().into_iter().flatten() {
+            let member = MemberId::parse(m.as_str().unwrap_or_default())
+                .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+            store
+                .households()
+                .add_member(&id, &member, now)
+                .await
+                .map_err(host_error)?;
+        }
+        subjects.push(Subject::Household(id));
+    }
+    // The plugin is on for everyone in the scenario, so its tasks count
+    // (a task store read needs the plugin on for the task's owner).
+    let by = MemberId::parse("m_test").map_err(host_error)?;
+    store
+        .enablement()
+        .make_available(plugin, &by, now)
+        .await
+        .map_err(host_error)?;
+    for subject in &subjects {
+        store
+            .enablement()
+            .enable(plugin, subject, &by, now)
+            .await
+            .map_err(host_error)?;
+    }
+    Ok(())
+}
+
+/// Whether the call sees the subject's private records: the subject itself,
+/// the system, a guardian of the subject, or an adult of the subject
+/// household (DECISIONS 631).
+async fn visibility(store: &Store, ctx: &CallContext) -> Result<Visibility, ScenarioError> {
+    if ctx.visibility == Visibility::Owner {
+        return Ok(Visibility::Owner);
+    }
+    let Viewer::Member { id, role, .. } = &ctx.viewer else {
+        return Ok(ctx.visibility);
+    };
+    let owner = match &ctx.subject {
+        Subject::Member(m) => store
+            .relations()
+            .is_guardian_of(id, m)
+            .await
+            .map_err(host_error)?,
+        Subject::Household(h) => {
+            role.is_adult()
+                && store
+                    .households()
+                    .members(h)
+                    .await
+                    .map_err(host_error)?
+                    .contains(id)
+        }
+    };
+    Ok(if owner {
+        Visibility::Owner
+    } else {
+        ctx.visibility
+    })
 }
 
 /// Every member id that appears as a string anywhere in the scenario, and the

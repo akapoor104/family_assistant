@@ -1,5 +1,5 @@
 {
-  "name": "child path: Kid mode, a skills path in simple words, practice noted, and a guardian's approval that the host refuses for a stranger (the harness has no guardian relation)",
+  "name": "child path: Kid mode, a skills path in simple words, practice noted and ticked, and a guardian's approval that the host refuses for an adult who is not the child's guardian",
   "ctx": {
     "viewer": "m_kid1",
     "subject": "m_kid1",
@@ -381,7 +381,7 @@
       "expect": {
         "result": {
           "ok": true,
-          "message": "Nice! Ask a grown-up to tick it on your list."
+          "message": "Great job! That counts for this week."
         },
         "records": [
           {
@@ -398,7 +398,7 @@
             "collection": "plans",
             "id": "p1",
             "body": {
-              "streak_weeks": 0
+              "streak_weeks": 1
             }
           }
         ],
@@ -435,7 +435,7 @@
           {
             "type": "stat",
             "label": "Weeks in a row",
-            "value": 0
+            "value": 1
           }
         ]
       }

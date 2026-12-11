@@ -18,6 +18,7 @@ contract    = "0.1"               # contract version this plugin was built again
 name        = "Car Care"
 version     = "0.1.0"
 family      = "vehicles"
+category    = "general"           # optional: "money" | "health" | "general"; read from family when absent
 archetypes  = ["scheduler", "tracker"]
 audience    = "adults"            # "everyone" | "adults" | "guardian-managed"
 scope       = "household"         # "member" | "household" | "both": who owns this plugin's data
@@ -58,7 +59,7 @@ safe_fields = ["status", "next_due_label"]   # what Summary-level sharing may sh
 
 The manifest is validated against `schemas/manifest.schema.json`. Anything in `[permissions]` that is new compared with the installed version needs admin approval.
 
-`scope` decides what `ctx.subject` is: a member id for `member`, a household id for `household`. A plugin with `both` receives whichever the member chose when creating the item. `contract` must be a version the host supports, or the plugin is refused at install.
+`category` tells the core how to treat the plugin's data: `money` is never on for a child, is Private by default and shows children status words only; `health` is Private by default and a guardian may turn it on for a child; `general` is neither. Without it the core reads `family` (`money`, `health`), and treats any other plugin that may store `sensitive` data as money, the stricter reading. `audience` decides who the plugin may be turned on for: `everyone`, `adults` (admins and adults), or `guardian-managed`, which means children only: a guardian turns it on for their child, and it is never on for a household or an adult. A money plugin is never on for a child, whatever the audience. `scope` decides what `ctx.subject` is: a member id for `member`, a household id for `household`. A plugin with `both` receives whichever the member chose when creating the item. `contract` must be a version the host supports, or the plugin is refused at install.
 
 ## 3. What a plugin exports
 
@@ -69,9 +70,9 @@ package family:assistant@0.1.0;
 
 interface types {
   record ctx {
-    viewer: string,        // member id of who is acting; "system" for events and schedules
+    viewer: string,        // member id of who is acting; "system" for events and schedules; "display" for a hub display
     subject: string,       // member id or household id whose data this call concerns
-    role: string,          // admin | adult | child
+    role: string,          // admin | adult | child (a hub display is "child", the strictest)
     mode: string,          // standard | kid | senior | hub
     now: string,           // ISO 8601, from the host
     timezone: string,
@@ -127,10 +128,12 @@ The SDK provides defaults for `intake` (does not claim), `report` (empty section
 | `web` | `fetch(url, opts)` | Allow-listed hosts only; requests must carry no personal or sensitive data. Credentials named in the manifest are attached by the host. |
 | `log` | `info(msg)`, `warn(msg)` | No sensitive data. |
 | `files` | `info(id)`, `text(id)`, `delete(id)` | Attachments arrive through an `upload` field; the action receives the file id. `text` returns extracted text where the host can produce it locally. |
+| `packs` | `get(name)` | The plugin's own data pack `assets/<name>.json`, checked against `data-pack.schema.json`, with `reviewed` added. Always allowed. A pack with `reviewed: false` has not been checked by a person: say so, or refuse what depends on its figures. Use this instead of compiling the pack in. |
+| `members` | `list()` | The members `ctx.subject` concerns, as `{id, name, role, generation, guardians}`: a household's members, or a member with their guardians and the members of their households. No emails. To have a child's guardian approve a task, put a guardian's id in the task's `approver`. |
 
 ### Asynchronous results
 
-`generate` and `research` take an optional `tag` (any short string the plugin chooses) and return a request id immediately. The plugin should save a pending marker and show a `pending` component. Later the host calls `handle-event` with topic `decide.result`:
+`generate` and `research` take an optional `tag` (any short string the plugin chooses) and return a request id immediately. The plugin should save a pending marker and show a `pending` component. Later the host calls `handle-event` with topic `decide.result`, which the plugin receives only if it lists `decide.result` under `[events] subscribes` (DECISIONS 317):
 
 ```json
 { "request": "req_01J...", "tag": "gift-ideas:b_42", "ok": true,
@@ -166,7 +169,9 @@ A screen is a JSON tree built from a fixed component set, validated against `sch
 
 Every component accepts `hide_in` (list of modes) and `simple_text` (wording for Kid and Senior modes).
 
-Screens reload themselves when the plugin writes a record for the subject being shown, so a `pending` card becomes its result without any plugin work. The core also adds a feedback strip (comments and cheers) under screens shown to someone other than the owner; a plugin that wants to react subscribes to `feedback.received`.
+Screens reload themselves when the plugin writes a record for the subject being shown, so a `pending` card becomes its result without any plugin work. The core also adds a feedback strip (comments and cheers) under screens shown to someone other than the owner; a plugin that wants to react lists `feedback.received` under `[events] subscribes`; one that does not list it gets nothing, and the feedback is still stored and shown. Only the plugin whose screen it was receives the event. For a money or health plugin the payload has no `text`: the fact and the feedback id are enough, and the text stays on the screen (see PLUGIN_CATALOG section 4 for the payload).
+
+Likewise a plugin that makes tasks may list `task.completed` (or any other `task.*` topic in PLUGIN_CATALOG section 4) to hear about its own tasks instead of looking for them on a schedule. It receives only events for tasks whose `source` is itself.
 
 ```json
 {
@@ -255,7 +260,7 @@ fa-cli plugin install plugins/my-plugin         # copies into <FA_DATA_DIR>/plug
 
 The commands find the component as `plugin.wasm` in the folder, the workspace's release build, or the file given with `--wasm`. An installed version goes live once an admin approves any new permissions (DECISIONS 90, 94).
 
-**Scenario tests** are JSON files in `plugins/<id>/tests/`: a starting set of records, a sequence of calls (`action`, `handle-event`, `render`), and the expected records, tasks, events and view fragments. They run without a server, which keeps plugin work cheap to verify.
+**Scenario tests** are JSON files in `plugins/<id>/tests/`: a starting set of records, a sequence of calls (`action`, `handle-event`, `render`), and the expected records, tasks, events and view fragments. They run without a server, which keeps plugin work cheap to verify. A scenario may declare `members` (role, name, generation, guardians) and `households` (with their members), so approvals by a guardian and household screens can be tested; any other member id it mentions is an adult. The plugin is on for everyone in the scenario, so its tasks can be listed and ticked, and an adult of the subject household sees its private records, as on the server.
 
 ## 9. Template contents
 

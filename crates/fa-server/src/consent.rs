@@ -28,10 +28,12 @@
 //! guardians: other viewers' calls run with [`Visibility::OthersView`]
 //! ([`Access::visibility`], DECISIONS 78).
 
-use fa_contract::{Manifest, Scope};
+use fa_contract::{Category, Manifest, Scope};
 use fa_core::{Audience, ConsentLevel, Group, Role, Subject};
 use fa_host::{CallContext, PeerError, PeerRequest, Registry, Viewer};
-use fa_store::{AuditAction, AuditVia, Member, NewAuditEntry, Store, StoreError, Visibility};
+use fa_store::{
+    AuditAction, AuditVia, Generation, Member, NewAuditEntry, Store, StoreError, Visibility,
+};
 use serde_json::{Value, json};
 
 use crate::enablement::{is_money, is_on};
@@ -50,6 +52,12 @@ pub(crate) enum PluginKind {
 
 impl PluginKind {
     pub(crate) fn of(manifest: &Manifest) -> Self {
+        match manifest.category {
+            Some(Category::Money) => return Self::Money,
+            Some(Category::Health) => return Self::Health,
+            Some(Category::General) => return Self::General,
+            None => {}
+        }
         if manifest.family == "health" {
             Self::Health
         } else if is_money(manifest) {
@@ -165,18 +173,30 @@ impl Access {
     }
 }
 
-/// Is `member` a parent: an adult who is the guardian of at least one child?
-///
-/// The store keeps no generation, so `parents` and `grandparents` are read
-/// from guardian links and households (DECISIONS 197).
+/// Is `member` a parent? An adult whose generation an admin set to
+/// `parent`; when it is not set, an adult who is the guardian of at least
+/// one child (DECISIONS 197).
 pub(crate) async fn is_parent(store: &Store, member: &Member) -> Result<bool, StoreError> {
-    Ok(member.role.is_adult() && !store.relations().children_of(&member.id).await?.is_empty())
+    if !member.role.is_adult() {
+        return Ok(false);
+    }
+    if let Some(g) = member.generation {
+        return Ok(g == Generation::Parent);
+    }
+    Ok(!store.relations().children_of(&member.id).await?.is_empty())
 }
 
-/// Is `member` a grandparent: an adult who is no one's guardian and shares
-/// no household with a child? (DECISIONS 197.)
+/// Is `member` a grandparent? An adult whose generation an admin set to
+/// `grandparent`; when it is not set, an adult who is no one's guardian and
+/// shares no household with a child (DECISIONS 197).
 pub(crate) async fn is_grandparent(store: &Store, member: &Member) -> Result<bool, StoreError> {
-    if !member.role.is_adult() || !store.relations().children_of(&member.id).await?.is_empty() {
+    if !member.role.is_adult() {
+        return Ok(false);
+    }
+    if let Some(g) = member.generation {
+        return Ok(g == Generation::Grandparent);
+    }
+    if !store.relations().children_of(&member.id).await?.is_empty() {
         return Ok(false);
     }
     for h in store.relations().households_of(&member.id).await? {
@@ -542,6 +562,10 @@ pub(crate) async fn peer_summary(
                 Access::OFF
             }
         }),
+        // A display reads what the hub page may show, nothing more.
+        Viewer::Display { household } => {
+            hub_level(store, household, &request.subject, manifest).await
+        }
     };
     let access = decided.map_err(|e| {
         tracing::error!(error = %e, "could not decide a peer summary");

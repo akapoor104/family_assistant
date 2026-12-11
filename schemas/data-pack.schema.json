@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://family-assistant.invalid/schemas/data-pack.schema.json",
   "title": "Data pack",
-  "description": "A file of yearly or reference figures in a plugin's assets/ (DATA_FORMATS section 7). The host refuses a pack without a source and a reviewer. Contract 0.1.",
+  "description": "A file of yearly or reference figures in a plugin's assets/ (DATA_FORMATS section 7). A pack names its sources. reviewed_by and reviewed_on are both null until a person has checked the figures; the host then hands the pack to the plugin marked unreviewed (packs.get), and the plugin must say so or refuse what depends on the figures. Contract 0.1.",
   "type": "object",
   "required": ["format", "pack", "applies_to", "source", "prepared_on", "reviewed_by", "reviewed_on", "data"],
   "properties": {
@@ -21,11 +21,17 @@
     },
     "prepared_on": { "$ref": "common.schema.json#/$defs/date" },
     "reviewed_by": {
-      "description": "The person who checked the figures against the sources.",
-      "$ref": "common.schema.json#/$defs/member_id"
+      "description": "The person who checked the figures against the sources, or null while no one has.",
+      "oneOf": [{ "$ref": "common.schema.json#/$defs/member_id" }, { "type": "null" }]
     },
-    "reviewed_on": { "$ref": "common.schema.json#/$defs/date" },
+    "reviewed_on": {
+      "description": "When they checked them, or null while no one has.",
+      "oneOf": [{ "$ref": "common.schema.json#/$defs/date" }, { "type": "null" }]
+    },
     "data": { "type": "object" }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "if": { "properties": { "reviewed_by": { "type": "null" } } },
+  "then": { "properties": { "reviewed_on": { "type": "null" } } },
+  "else": { "properties": { "reviewed_on": { "$ref": "common.schema.json#/$defs/date" } } }
 }

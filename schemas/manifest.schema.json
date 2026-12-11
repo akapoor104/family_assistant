@@ -19,6 +19,10 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,31}$"
     },
+    "category": {
+      "description": "How the core treats this plugin's data. money: never on for a child, Private by default, status words only for children; health: Private by default, a guardian may turn it on for a child; general: neither. When absent the core reads it from family (money, health) and data_class_max (an unknown sensitive plugin is money, the stricter reading).",
+      "enum": ["money", "health", "general"]
+    },
     "archetypes": {
       "type": "array",
       "minItems": 1,
@@ -27,7 +31,10 @@
         "enum": ["tracker", "scheduler", "reminder", "planner", "coach", "advisor", "shopper", "recommender", "monitor", "reporter"]
       }
     },
-    "audience": { "enum": ["everyone", "adults", "guardian-managed"] },
+    "audience": {
+      "description": "Who the plugin may be turned on for. everyone: any member; adults: admins and adults; guardian-managed: children only, turned on by a guardian and never for a household (a chore chart, say). The audience only narrows who may have it; a money plugin is never on for a child whatever it says.",
+      "enum": ["everyone", "adults", "guardian-managed"]
+    },
     "scope": {
       "description": "Who owns this plugin's data, and so what ctx.subject is.",
       "enum": ["member", "household", "both"]
@@ -40,7 +47,7 @@
         "services": {
           "type": "array",
           "uniqueItems": true,
-          "items": { "enum": ["store", "bus", "tasks", "notify", "decide", "peer", "web", "log", "files"] }
+          "items": { "enum": ["store", "bus", "tasks", "notify", "decide", "peer", "web", "log", "files", "packs", "members"] }
         },
         "web_hosts": {
           "description": "Host names the web service may reach. No schemes, paths or ports.",

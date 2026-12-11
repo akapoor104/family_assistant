@@ -20,6 +20,8 @@ pub struct Member {
     pub mode: Mode,
     /// Birth year, used for age-dependent rules such as turning 13.
     pub birth_year: Option<i32>,
+    /// Parent, grandparent, child or other, when an admin has said so.
+    pub generation: Option<Generation>,
     /// Lower-cased Google account email on the sign-in allow-list.
     pub email: Option<String>,
     /// Google OpenID Connect subject, recorded at first sign-in.
@@ -30,6 +32,45 @@ pub struct Member {
     pub created_at: Timestamp,
     /// When the row last changed.
     pub updated_at: Timestamp,
+}
+
+/// Which generation of the family a member belongs to. Decides the
+/// `parents` and `grandparents` sharing audiences when set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Generation {
+    /// A parent of the family's children.
+    Parent,
+    /// A grandparent.
+    Grandparent,
+    /// A child.
+    Child,
+    /// Anyone else (an aunt, a carer).
+    Other,
+}
+
+impl Generation {
+    /// The stored and API name.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Parent => "parent",
+            Self::Grandparent => "grandparent",
+            Self::Child => "child",
+            Self::Other => "other",
+        }
+    }
+
+    /// The generation called `text`, if any.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "parent" => Some(Self::Parent),
+            "grandparent" => Some(Self::Grandparent),
+            "child" => Some(Self::Child),
+            "other" => Some(Self::Other),
+            _ => None,
+        }
+    }
 }
 
 /// Fields for [`Members::insert`].
@@ -99,6 +140,13 @@ impl<'r> FromRow<'r, SqliteRow> for Member {
             role: role_from_db(row.try_get("role")?).map_err(corrupt)?,
             mode: mode_from_db(row.try_get("mode")?).map_err(corrupt)?,
             birth_year: row.try_get("birth_year")?,
+            generation: match row.try_get::<Option<String>, _>("generation")? {
+                None => None,
+                Some(text) => Some(
+                    Generation::parse(&text)
+                        .ok_or_else(|| corrupt(StoreError::Corrupt("members.generation")))?,
+                ),
+            },
             email: row.try_get("email")?,
             google_subject: row.try_get("google_subject")?,
             pin_hash: row.try_get("pin_hash")?,
@@ -230,6 +278,22 @@ impl<'a> Members<'a> {
     ) -> Result<bool, StoreError> {
         let done = sqlx::query("UPDATE members SET mode = ?, updated_at = ? WHERE id = ?")
             .bind(mode_to_db(mode))
+            .bind(time::to_db(&now))
+            .bind(id.as_str())
+            .execute(self.pool)
+            .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// Sets or clears the generation. Returns false if no such member.
+    pub async fn set_generation(
+        &self,
+        id: &MemberId,
+        generation: Option<Generation>,
+        now: Timestamp,
+    ) -> Result<bool, StoreError> {
+        let done = sqlx::query("UPDATE members SET generation = ?, updated_at = ? WHERE id = ?")
+            .bind(generation.map(Generation::as_str))
             .bind(time::to_db(&now))
             .bind(id.as_str())
             .execute(self.pool)

@@ -7,7 +7,7 @@
   "required": ["id", "kind", "from", "to", "text", "at"],
   "properties": {
     "id": { "$ref": "common.schema.json#/$defs/feed_id" },
-    "kind": { "enum": ["milestone", "note", "ask_to_see", "suggestion"] },
+    "kind": { "enum": ["milestone", "note", "ask_to_see"] },
     "from": { "$ref": "common.schema.json#/$defs/member_id" },
     "to": {
       "description": "A member id, a household id, or `family`.",

@@ -158,7 +158,7 @@ Each member sets channels per severity, quiet hours, and whether to get a daily 
 - Sensitive records are encrypted at rest. Secrets (API keys, tokens) are stored encrypted and never shown to plugins.
 - No sensitive data in logs.
 - Rate limits on login and PIN attempts.
-- An admin can export all of a member's data and delete it.
+- An admin can export all of a member's data and delete it. Both cover the member's plugin records, files, tasks, notifications, feed items and feedback. After a deletion the audit log keeps its entries about the member and one saying they were deleted, so the family can still see who did what; those entries name actions, never content. Backups made earlier keep the data until they expire.
 - State-changing requests are protected against cross-site forgery.
 - Encryption keys are kept outside the database. The backup can be written by the server but only opened with a recovery key that is not stored on it.
 - At least two admins are recommended. If every admin is locked out, a new admin can be granted from the server's own console.

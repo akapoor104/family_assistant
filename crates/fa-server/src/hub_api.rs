@@ -23,7 +23,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use fa_bus::{Bucket, Scope, title_for};
-use fa_core::{ConsentLevel, HouseholdId, MemberId, Mode, Role, Subject};
+use fa_core::{ConsentLevel, HouseholdId, MemberId, Subject};
 use fa_host::{CallContext, Viewer};
 use fa_store::{HubDisplay, HubToken, NewHubDisplay, StoreError, Visibility};
 use serde::Deserialize;
@@ -212,16 +212,6 @@ async fn enrol(
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
 }
 
-/// The stand-in viewer plugins see for a display: no member exists, so the
-/// id is fixed and the role is the strictest one. The mode is `hub`.
-fn hub_viewer() -> Result<Viewer, ApiError> {
-    Ok(Viewer::Member {
-        id: MemberId::parse("m_hub-display").map_err(|_| ApiError::Internal)?,
-        role: Role::Child,
-        mode: Mode::Hub,
-    })
-}
-
 async fn page(
     State(state): State<AppState>,
     HubViewer(display): HubViewer,
@@ -323,7 +313,9 @@ async fn cards(
                 continue;
             }
             let ctx = CallContext {
-                viewer: hub_viewer()?,
+                viewer: Viewer::Display {
+                    household: display.household_id.clone(),
+                },
                 subject: subject.clone(),
                 // Never the owner's private records.
                 visibility: Visibility::OthersView,

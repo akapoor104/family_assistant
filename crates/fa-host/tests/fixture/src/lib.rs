@@ -4,7 +4,7 @@
 wit_bindgen::generate!({ world: "plugin", path: "../../../../wit" });
 
 use family::assistant::types::DataClass;
-use family::assistant::{bus, decide, log, peer, store, tasks};
+use family::assistant::{bus, decide, log, members, packs, peer, store, tasks};
 
 struct Fixture;
 
@@ -153,6 +153,18 @@ impl Guest for Fixture {
             "peer" => Ok(ok(&match peer::summary(&id_of(&payload)) {
                 Ok(Some(card)) => card,
                 Ok(None) => "none".to_owned(),
+                Err(e) => format!("error={}", err_kind(&e)),
+            })),
+            // A data pack; the payload is {"id":"<pack>"}.
+            // Messages are short, so only whether the host marked it reviewed.
+            "pack" => Ok(ok(&match packs::get(&id_of(&payload)) {
+                Ok(pack) if pack.contains("\"reviewed\":true") => "reviewed".to_owned(),
+                Ok(pack) if pack.contains("\"reviewed\":false") => "unreviewed".to_owned(),
+                Ok(_) => "no reviewed flag".to_owned(),
+                Err(e) => format!("error={}", err_kind(&e)),
+            })),
+            "members" => Ok(ok(&match members::list() {
+                Ok(list) => list,
                 Err(e) => format!("error={}", err_kind(&e)),
             })),
             "log" => {

@@ -10,7 +10,7 @@ export interface InboxItem {
 	body: string;
 	data_class: 'public' | 'personal' | 'sensitive';
 	source: string;
-	link?: { plugin?: string; view?: string; params?: Record<string, unknown> } | null;
+	link?: { plugin?: string; view?: string; params?: Record<string, unknown>; app?: string } | null;
 	read: boolean;
 	archived: boolean;
 	created_at: string;
@@ -61,8 +61,9 @@ export function keyBytes(b64url: string): Uint8Array<ArrayBuffer> {
 /** Where an item's link leads inside the app, or null. */
 export function linkHref(item: InboxItem): string | null {
 	const l = item.link;
-	if (!l || !l.plugin) return null;
-	// Core screens (the review-ready notice) are not plugins.
-	if (l.plugin === 'core') return l.view === 'reviews' ? '/reviews' : null;
+	if (!l) return null;
+	// A core screen, by its path in the app (review-ready notices, admin alerts).
+	if (l.app) return l.app.startsWith('/') && !l.app.startsWith('//') ? l.app : null;
+	if (!l.plugin) return null;
 	return `/p/${encodeURIComponent(l.plugin)}`;
 }

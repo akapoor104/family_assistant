@@ -205,7 +205,7 @@ What `store.put` saves. Plugins supply `collection`, `id`, `body` and options; t
 
 ## 7. Data pack header
 
-Any file of yearly or reference figures in a plugin's `assets/` starts with this header. The host refuses to load a pack without `source` and `reviewed_by`.
+Any file of yearly or reference figures in a plugin's `assets/` starts with this header. The host refuses to load a pack without `source`. `reviewed_by` and `reviewed_on` are both `null` until a person has checked the figures; a plugin reads its pack through `packs.get`, which marks it `reviewed: false`, and must then say the figures are unchecked or refuse what depends on them. (Packs shipped before this used the placeholder `m_unreviewed`; the host reads that as unreviewed too.)
 
 ```json
 {
@@ -241,7 +241,7 @@ Limits: 20 MB per file; images, PDF and plain text only.
   "reactions": [ { "by": "m_grandparent1", "kind": "cheer" } ], "at": "..." }
 ```
 
-`kind` is `milestone`, `note`, `ask_to_see` or `suggestion`. `to` is a member id, a household id or `family`. An `ask_to_see` item carries `plugin`, `level` and `state` (`pending`, `approved`, `declined`).
+`kind` is `milestone`, `note` or `ask_to_see`. `to` is a member id, a household id or `family`. An `ask_to_see` item carries `plugin`, `level` and `state` (`pending`, `approved`, `declined`).
 
 ```json
 { "id": "fb_01J...", "plugin": "career-skill-coach", "view": "plan", "subject": "m_kid1",

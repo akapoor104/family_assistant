@@ -26,13 +26,15 @@ interface types {
 
     /// Who is calling, about whom, and when. Built by the host for every call.
     record ctx {
-        /// Member id (`m_...`) of who is acting, or `system` for events,
-        /// schedules and migrations.
+        /// Member id (`m_...`) of who is acting, `system` for events,
+        /// schedules and migrations, or `display` for a hub display (a wall
+        /// screen enrolled for a household, not a member).
         viewer: string,
         /// Member id (`m_...`) or household id (`h_...`) whose data this
         /// call concerns. Every `store`, `files` and `peer` call is scoped to it.
         subject: string,
-        /// The viewer's role: `admin`, `adult`, `child`, or `system`.
+        /// The viewer's role: `admin`, `adult`, `child`, or `system`. A hub
+        /// display has role `child`, the strictest, and mode `hub`.
         role: string,
         /// The viewer's mode: `standard`, `kid`, `senior` or `hub`.
         mode: string,
@@ -195,6 +197,33 @@ interface log {
     warn: func(msg: string);
 }
 
+/// The plugin's own data packs: `assets/<name>.json` files whose `format`
+/// is `family-assistant/data-pack` (`data-pack.schema.json`). Always
+/// allowed, like `log`.
+interface packs {
+    use types.{error};
+
+    /// The pack as a JSON object, checked against its schema, with
+    /// `reviewed` added: `false` while `reviewed_by` is null (or the old
+    /// placeholder `m_unreviewed`). A plugin must say figures from an
+    /// unreviewed pack are unchecked, or refuse what depends on them.
+    /// `invalid` when there is no such pack or it fails its schema.
+    get: func(name: string) -> result<string, error>;
+}
+
+/// The family's members, as far as `ctx.subject` concerns them. Needs
+/// `members` under `[permissions] services`.
+interface members {
+    use types.{error};
+
+    /// A JSON array of `{id, name, role, generation, guardians}`, where
+    /// `generation` is `parent`, `grandparent`, `child`, `other` or null and
+    /// `guardians` lists member ids. For a household subject: its members.
+    /// For a member subject: the member, their guardians and the members of
+    /// their households. Never an email or anything else about them.
+    %list: func() -> result<string, error>;
+}
+
 /// Attachments uploaded to this plugin for `ctx.subject`.
 interface files {
     use types.{error};
@@ -222,6 +251,8 @@ world plugin {
     import web;
     import log;
     import files;
+    import packs;
+    import members;
 
     /// A screen description (`view.schema.json`) for a member with Full access.
     /// `params` is a JSON object.

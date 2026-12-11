@@ -268,7 +268,7 @@ export const ROUTES: Record<string, { status?: number; body: unknown }> = {
 			items: [
 				notification({ id: 'ntf_1', title: 'Rent due', body: 'Account is low', data_class: 'sensitive', severity: 'urgent' }),
 				notification({ id: 'ntf_2', title: 'Pick up Sam', read: true, severity: 'action_needed' }),
-				notification({ id: 'ntf_3', title: 'Reviews are ready', link: { plugin: 'core', view: 'reviews' } })
+				notification({ id: 'ntf_3', title: 'Reviews are ready', link: { app: '/reviews' } })
 			]
 		}
 	},

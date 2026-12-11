@@ -28,7 +28,7 @@ use axum::Json;
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::routing::{get, put};
-use fa_contract::{Audience, Manifest, Scope};
+use fa_contract::{Audience, Category, Manifest, Scope};
 use fa_core::{HouseholdId, MemberId, PluginId, Role, Subject};
 use fa_store::{Member, Store, StoreError};
 use serde::Deserialize;
@@ -63,6 +63,9 @@ pub(crate) fn audience_allows(manifest: &Manifest, member: &Member) -> bool {
 /// (DECISIONS 462); an unknown sensitive plugin is still treated as money,
 /// the stricter reading (CLAUDE.md rule 5).
 pub(crate) fn is_money(manifest: &Manifest) -> bool {
+    if let Some(category) = manifest.category {
+        return category == Category::Money;
+    }
     manifest.family == "money"
         || (manifest.permissions.data_class_max.is_sensitive() && manifest.family != "health")
 }

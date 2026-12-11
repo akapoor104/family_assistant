@@ -36,7 +36,7 @@ use std::sync::{Arc, OnceLock};
 
 use chrono_tz::Tz;
 use fa_contract::{Schema, validate};
-use fa_core::{DataClass, MemberId, Subject, TaskId, Timestamp};
+use fa_core::{DataClass, MemberId, PluginId, Subject, TaskId, Timestamp};
 use fa_store::{Filter, Store, StoreError, Task, TaskState};
 use serde_json::{Map, Value, json};
 use thiserror::Error;
@@ -287,8 +287,22 @@ impl Tasks {
             "approver": t.approver,
             "state": t.state.as_str(),
         });
+        // Only the plugin that made the task hears about it; a plain task's
+        // events go to no plugin (another plugin would learn of tasks that
+        // are not its own).
+        let to: Vec<PluginId> = PluginId::parse(&t.source)
+            .ok()
+            .filter(|p| p.as_str() != crate::CORE_SOURCE)
+            .into_iter()
+            .collect();
         if let Err(e) = bus
-            .publish_core(&format!("task.{topic}"), t.owner.clone(), class, payload)
+            .publish_core_to(
+                &format!("task.{topic}"),
+                t.owner.clone(),
+                class,
+                payload,
+                &to,
+            )
             .await
         {
             tracing::warn!(topic, error = %e, "task event was not published");

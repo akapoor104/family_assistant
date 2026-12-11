@@ -28,7 +28,7 @@ use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use fa_core::{HouseholdId, MemberId, Mode, Role};
-use fa_store::{Member, NewMember, StoreError};
+use fa_store::{Generation, Member, NewMember, StoreError};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -47,6 +47,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/members", get(list_members).post(invite))
         .route("/members/{id}/role", post(set_role))
         .route("/members/{id}/mode", post(set_mode))
+        .route("/members/{id}/generation", post(set_generation))
         .route("/members/{id}/pin-allowed", post(set_pin_allowed))
         .route("/members/{id}/pin", post(set_pin))
         .route("/members/{id}/unlock", post(unlock))
@@ -193,6 +194,7 @@ async fn member_json(state: &AppState, viewer: &Member, m: &Member) -> Result<Va
         "role": m.role,
         "mode": m.mode,
         "birth_year": m.birth_year,
+        "generation": m.generation.map(Generation::as_str),
         "guardians": guardians,
         "households": households,
         "pin": { "allowed": pin.allowed, "set": m.pin_hash.is_some(), "locked": pin.locked },
@@ -245,6 +247,8 @@ struct Invite {
     email: Option<String>,
     mode: Option<Mode>,
     birth_year: Option<i32>,
+    /// Parent, grandparent, child or other (DECISIONS 197).
+    generation: Option<String>,
     /// For a child: the adults to link as guardians.
     #[serde(default)]
     guardians: Vec<MemberId>,
@@ -287,6 +291,7 @@ async fn invite(
             _ => return Err(invalid()),
         }
     }
+    let generation = parse_generation(body.role, body.generation.as_deref())?;
     let now = state.now();
     let member = store
         .members()
@@ -310,6 +315,19 @@ async fn invite(
             .await
             .map_err(store_error)?;
     }
+    let member = if generation.is_some() {
+        store
+            .members()
+            .set_generation(&member.id, generation, now)
+            .await?;
+        store
+            .members()
+            .get(&member.id)
+            .await?
+            .ok_or(ApiError::Internal)?
+    } else {
+        member
+    };
     tracing::info!(member = %member.id, role = ?member.role, "member added");
     let json = member_json(&state, &current.member, &member).await?;
     Ok((StatusCode::CREATED, Json(json)))
@@ -318,6 +336,47 @@ async fn invite(
 #[derive(Debug, Deserialize)]
 struct RoleBody {
     role: Role,
+}
+
+/// A generation that fits the role: `child` for a child profile, any other
+/// for an adult; `None` for not set.
+fn parse_generation(role: Role, text: Option<&str>) -> Result<Option<Generation>, ApiError> {
+    let Some(text) = text else {
+        return Ok(None);
+    };
+    let g = Generation::parse(text).ok_or_else(invalid)?;
+    if (role == Role::Child) != (g == Generation::Child) {
+        return Err(invalid());
+    }
+    Ok(Some(g))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GenerationBody {
+    /// `null` clears it, so the guess from guardian links applies again.
+    generation: Option<String>,
+}
+
+/// Sets or clears a member's generation (admins). It decides who is in the
+/// `parents` and `grandparents` sharing audiences.
+async fn set_generation(
+    State(state): State<AppState>,
+    current: CurrentSession,
+    Path(id): Path<String>,
+    JsonBody(body): JsonBody<GenerationBody>,
+) -> Result<Json<Value>, ApiError> {
+    require_admin_change(&current)?;
+    let target = load_visible(&state, &current, &id).await?;
+    let generation = parse_generation(target.role, body.generation.as_deref())?;
+    state
+        .store()
+        .members()
+        .set_generation(&target.id, generation, state.now())
+        .await?;
+    tracing::info!(member = %target.id, "generation changed");
+    let target = load_visible(&state, &current, &id).await?;
+    Ok(Json(member_json(&state, &current.member, &target).await?))
 }
 
 async fn set_role(

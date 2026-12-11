@@ -13,7 +13,7 @@ use fa_store::{Filter, PutOptions, StoreError};
 use serde_json::Value;
 
 use crate::bindings::family::assistant::{
-    bus, decide, files, log, notify, peer, store, tasks, types, web,
+    bus, decide, files, log, members, notify, packs, peer, store, tasks, types, web,
 };
 use crate::bindings::{WitDataClass, WitError};
 use crate::ids;
@@ -386,7 +386,7 @@ impl State {
             .ok_or_else(|| unavailable("decide"))?;
         let viewer = match &self.env.viewer {
             crate::Viewer::Member { id, .. } => Some(id.clone()),
-            crate::Viewer::System => None,
+            crate::Viewer::System | crate::Viewer::Display { .. } => None,
         };
         Ok((
             gateway,
@@ -633,6 +633,85 @@ impl files::Host for State {
             .delete(&file.id)
             .await
             .map_err(store_error)
+    }
+}
+
+/// The `reviewed_by` that packs shipped before `null` was allowed used for
+/// "no one has checked this yet".
+const UNREVIEWED_PLACEHOLDER: &str = "m_unreviewed";
+
+impl packs::Host for State {
+    async fn get(&mut self, name: String) -> Result<String, WitError> {
+        let text = self.env.tables.read_text(&name).map_err(|e| match e {
+            fa_gateway::RulesError::Invalid(m) => WitError::Invalid(m),
+            other => WitError::Invalid(other.to_string()),
+        })?;
+        let mut pack = parse_json(&text, "the pack")?;
+        if pack.get("format").and_then(Value::as_str) != Some("family-assistant/data-pack") {
+            return Err(WitError::Invalid(format!("{name} is not a data pack")));
+        }
+        fa_contract::validate(fa_contract::Schema::DataPack, &pack)
+            .map_err(|e| WitError::Invalid(format!("pack {name}: {e}")))?;
+        let reviewed = pack
+            .get("reviewed_by")
+            .and_then(Value::as_str)
+            .is_some_and(|who| who != UNREVIEWED_PLACEHOLDER);
+        pack["reviewed"] = Value::Bool(reviewed);
+        Ok(pack.to_string())
+    }
+}
+
+impl members::Host for State {
+    async fn list(&mut self) -> Result<String, WitError> {
+        self.require(Service::Members)?;
+        let store = &self.env.store;
+        let mut ids: Vec<fa_core::MemberId> = Vec::new();
+        match &self.env.scope.subject {
+            fa_core::Subject::Household(h) => {
+                ids.extend(store.households().members(h).await.map_err(store_error)?);
+            }
+            fa_core::Subject::Member(m) => {
+                ids.push(m.clone());
+                ids.extend(
+                    store
+                        .relations()
+                        .guardians_of(m)
+                        .await
+                        .map_err(store_error)?,
+                );
+                for h in store
+                    .relations()
+                    .households_of(m)
+                    .await
+                    .map_err(store_error)?
+                {
+                    ids.extend(store.households().members(&h).await.map_err(store_error)?);
+                }
+            }
+        }
+        ids.sort();
+        ids.dedup();
+        let mut out = Vec::new();
+        for id in ids {
+            let Some(m) = store.members().get(&id).await.map_err(store_error)? else {
+                continue;
+            };
+            let guardians = store
+                .relations()
+                .guardians_of(&id)
+                .await
+                .map_err(store_error)?;
+            // Names and family links only: never an email, a birth year or
+            // anything about sign-in.
+            out.push(serde_json::json!({
+                "id": m.id,
+                "name": m.name,
+                "role": m.role,
+                "generation": m.generation.map(fa_store::Generation::as_str),
+                "guardians": guardians,
+            }));
+        }
+        Ok(Value::Array(out).to_string())
     }
 }
 

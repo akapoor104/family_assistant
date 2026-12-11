@@ -11,6 +11,36 @@
       "description": "Defaults for every call. Missing fields get viewer and subject `m_test`, role `adult`, mode `standard`, now `2027-01-01T09:00:00Z`, timezone `UTC`.",
       "$ref": "#/$defs/ctx"
     },
+    "members": {
+      "description": "Members to create with a role, name, generation or guardians. Every other member id the scenario mentions is created as an adult.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/member_id" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "role": { "$ref": "common.schema.json#/$defs/role" },
+          "generation": { "enum": ["parent", "grandparent", "child", "other"] },
+          "guardians": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/member_id" } }
+        },
+        "additionalProperties": false
+      }
+    },
+    "households": {
+      "description": "Households to create, with their members. An adult member of a household sees its private records, as on the server.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "members"],
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/household_id" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "members": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/member_id" } }
+        },
+        "additionalProperties": false
+      }
+    },
     "records": {
       "description": "Records present before the first step.",
       "type": "array",

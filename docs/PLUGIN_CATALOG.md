@@ -103,7 +103,7 @@ Plugins interoperate by publishing and subscribing to these topics. Payloads car
 |---|---|---|---|
 | `event.birthday.upcoming` | event-planner | shopper | `person` (the plan's own `p_` reference, never a name), `date`, `turning` (only when a birth year is known), `days_ahead`, `plan` |
 | `event.trip.planned` | event-planner | shopper, savings-goals, car-care | `plan`, `destination`, `start`, `end` (when set), `travel_mode` (`car`, `plane`, `train`, `bus`, `boat`, `other` or `unknown`) |
-| `purchase.planned` | shopper, car-care, home-maintenance | spend-bills, savings-goals | item, category, estimate band, needed by |
+| `purchase.planned` | shopper, car-care, home-maintenance | spend-bills, savings-goals | item, category, needed by, and an estimate band when the publisher has one |
 | `purchase.made` | shopper | spend-bills, warranty | item, category, date |
 | `home.task.due` / `home.task.done` | home-maintenance | reviewer | item, task |
 | `vehicle.service.due` / `vehicle.service.done` | car-care | reviewer | vehicle ref, service |
@@ -112,10 +112,11 @@ Plugins interoperate by publishing and subscribing to these topics. Payloads car
 | `finance.plan.updated` | retirement-tax-planner | reviewer | none beyond the fact (sensitive figures stay in records) |
 | `market.drawdown.alert` | investing | savings-goals | index, threshold band (public) |
 | `schedule.<plugin>.<name>` | core scheduler | the owning plugin | none |
-| `member.plugin.enabled` / `.disabled` | core | the plugin itself | member ref |
+| `member.plugin.enabled` | core | the plugin itself, when it is newly turned on for a member or household | `plugin` (public). There is no `.disabled` topic: a plugin that is off receives nothing |
 | `decide.result` | core gateway | the requesting plugin | request id, tag, ok, text, sources |
-| `feedback.received` | core | the plugin whose screen it was left on | from, view, kind (comment or cheer), text |
-| `task.approved` / `task.declined` | core tasks | the task's source plugin | task ref, approver |
+| `feedback.received` | core | only the plugin whose screen it was left on, and only if it lists the topic under `subscribes` | `id`, `plugin`, `view`, `subject`, `from`, `kind` (comment or cheer), `at`, and `text` for a comment; a money or health plugin gets no `text` and asks for it through the screen |
+| `task.created`, `task.requested`, `task.accepted`, `task.declined`, `task.awaiting-approval`, `task.approved`, `task.sent-back`, `task.completed`, `task.removed` | core tasks | only the plugin that made the task (its `source`), if it subscribes; nothing for a plain task | `task_id`, `source`, `assignee`, `approver`, `state`; never a title |
+| `core.plugin.suspended` | core | none (admins are told through the inbox) | `plugin`, `failures`, `window_minutes` (public) |
 
 ## 5. Adding or replacing a plugin
 

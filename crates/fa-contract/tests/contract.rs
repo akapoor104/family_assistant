@@ -208,7 +208,81 @@ fn api_spec_references_resolve() {
         "/api/stream",
         "/api/files",
         "/api/admin/plugins/{plugin}/rollback",
+        "/api/members/{member}/export",
+        "/api/members/{member}/delete",
+        "/api/google",
+        "/api/google/connect",
+        "/api/google/{feature}",
+        "/api/hub",
+        "/api/hub/enrol",
+        "/api/hub/displays",
+        "/api/hub/displays/{id}/revoke",
+        "/api/reviews",
+        "/api/reviews/periods",
+        "/api/feed",
+        "/api/feed/people",
+        "/api/feed/notes",
+        "/api/feed/{id}/cheer",
+        "/api/feed/asks",
+        "/api/feed/asks/{id}/approve",
+        "/api/feed/asks/{id}/decline",
+        "/api/feed/discovery",
+        "/api/feed/discovery/{plugin}",
+        "/api/plugins/{plugin}/view/{view}/feedback",
     ] {
         assert!(paths.contains_key(route), "missing {route}");
     }
+}
+
+/// Every route `fa-server` registers is in `api.openapi.yaml` (path
+/// parameter names aside), so the spec cannot fall behind the code again.
+#[test]
+fn every_server_route_is_documented() {
+    let text = fs::read_to_string(schemas_dir().join("api.openapi.yaml")).unwrap();
+    let spec: serde_yaml_ng::Value = serde_yaml_ng::from_str(&text).unwrap();
+    let shape = |path: &str| -> String {
+        path.split('/')
+            .map(|s| if s.starts_with('{') { "{}" } else { s })
+            .collect::<Vec<_>>()
+            .join("/")
+    };
+    let documented: Vec<String> = spec["paths"]
+        .as_mapping()
+        .unwrap()
+        .keys()
+        .map(|k| shape(k.as_str().unwrap()))
+        .collect();
+    let src = repo().join("crates/fa-server/src");
+    let mut missing = Vec::new();
+    let mut seen = 0;
+    for entry in fs::read_dir(&src).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+            continue;
+        }
+        let code = fs::read_to_string(&path).unwrap();
+        // Only the routes outside the file's test module.
+        let code = code.split("#[cfg(test)]").next().unwrap_or("");
+        let prefix = if path.ends_with("auth.rs") {
+            "/auth"
+        } else {
+            "/api"
+        };
+        for part in code.split(".route(").skip(1) {
+            let Some(route) = part
+                .trim_start()
+                .strip_prefix('"')
+                .and_then(|r| r.split('"').next())
+            else {
+                continue;
+            };
+            seen += 1;
+            let full = format!("{prefix}{route}");
+            if !documented.contains(&shape(&full)) {
+                missing.push(full);
+            }
+        }
+    }
+    assert!(seen > 60, "found only {seen} routes in fa-server");
+    assert!(missing.is_empty(), "not in api.openapi.yaml: {missing:?}");
 }
