@@ -67,7 +67,7 @@ pub async fn prune_all(
     let cutoff = time::to_db(&(now - chrono::Duration::days(KEEP_DAYS)));
     let audit_cutoff = time::to_db(&(now - chrono::Duration::days(AUDIT_KEEP_DAYS)));
     let now_db = time::to_db(&now);
-    let mut tx = store.pool().begin().await?;
+    let mut tx = crate::begin_write(store.pool()).await?;
     let report = PruneReport {
         events: run(
             &mut tx,

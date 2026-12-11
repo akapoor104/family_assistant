@@ -42,7 +42,7 @@ impl<'a> Health<'a> {
         error: &str,
         window_start: Timestamp,
     ) -> Result<u32, StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         sqlx::query("INSERT INTO plugin_failures (plugin, at, kind, error) VALUES (?, ?, ?, ?)")
             .bind(plugin.as_str())
             .bind(to_db(&at))
@@ -103,7 +103,7 @@ impl<'a> Health<'a> {
     /// Lifts a suspension and clears the plugin's failure window. Returns
     /// whether it was suspended.
     pub async fn resume(&self, plugin: &PluginId) -> Result<bool, StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         let done = sqlx::query("DELETE FROM plugin_suspensions WHERE plugin = ?")
             .bind(plugin.as_str())
             .execute(&mut *tx)

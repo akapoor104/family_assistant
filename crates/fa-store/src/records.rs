@@ -320,7 +320,7 @@ impl<'a> Records<'a> {
             text.to_vec()
         };
 
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         let existing: Option<(i64, String)> = sqlx::query_as(
             "SELECT private, created_at FROM records WHERE plugin = ? AND subject = ? AND collection = ? AND id = ?",
         )
@@ -405,7 +405,7 @@ impl<'a> Records<'a> {
         check_collection(collection)?;
         check_id(id)?;
         let hide_private = i64::from(scope.visibility == Visibility::OthersView);
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         let result = sqlx::query(
             "DELETE FROM records WHERE plugin = ? AND subject = ? AND collection = ? AND id = ?
              AND NOT (private = 1 AND ? = 1)",
@@ -510,7 +510,7 @@ impl<'a> Records<'a> {
         if rows.iter().any(|r| r.plugin != plugin.as_str()) {
             return Err(StoreError::Invalid("rows belong to another plugin"));
         }
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         sqlx::query("DELETE FROM records WHERE plugin = ?")
             .bind(plugin.as_str())
             .execute(&mut *tx)

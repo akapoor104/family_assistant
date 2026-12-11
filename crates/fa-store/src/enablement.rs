@@ -54,7 +54,7 @@ impl<'a> Enablement<'a> {
     /// Withdraws `plugin` and turns it off for every subject. Returns the
     /// subjects it was on for. Stored data is kept.
     pub async fn make_unavailable(&self, plugin: &PluginId) -> Result<Vec<Subject>, StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         let rows: Vec<(String,)> = sqlx::query_as(
             "SELECT subject FROM plugin_enablement WHERE plugin = ? ORDER BY subject",
         )
@@ -170,7 +170,7 @@ impl<'a> Enablement<'a> {
     /// Deletes `plugin`'s records and attachments for `subject`, nothing
     /// else. Used when a plugin is turned off with "delete my data".
     pub async fn erase(&self, plugin: &PluginId, subject: &Subject) -> Result<Erased, StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         let ids: Vec<(String,)> =
             sqlx::query_as("SELECT id FROM files WHERE plugin = ? AND subject = ?")
                 .bind(plugin.as_str())

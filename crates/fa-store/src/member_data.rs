@@ -497,7 +497,7 @@ impl Store {
         now: Timestamp,
     ) -> Result<DeleteSummary, StoreError> {
         let m = member.as_str();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(&self.pool).await?;
         let role: Option<(String,)> = sqlx::query_as("SELECT role FROM members WHERE id = ?")
             .bind(m)
             .fetch_optional(&mut *tx)

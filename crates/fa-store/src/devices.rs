@@ -220,7 +220,7 @@ impl<'a> Devices<'a> {
     /// Revokes the device and ends the PIN sessions that came from it.
     /// Returns false if unknown or already revoked.
     pub async fn revoke(&self, id: &str, now: Timestamp) -> Result<bool, StoreError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::begin_write(self.pool).await?;
         let done =
             sqlx::query("UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
                 .bind(time::to_db(&now))
