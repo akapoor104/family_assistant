@@ -25,6 +25,33 @@ body {
 	margin: 0;
 }
 
+/* Reflow at 320 CSS px (WCAG 1.4.10): a fieldset may shrink below its
+   contents and a field never grows past its container. */
+fieldset {
+	min-inline-size: 0;
+}
+
+input,
+select,
+textarea {
+	max-inline-size: 100%;
+	min-inline-size: 0;
+}
+
+/* Grid and flex children may shrink below their contents, and a long word
+   or address breaks rather than widening the page. */
+main > *,
+.card {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.card input:not([type='checkbox']):not([type='radio']),
+.card select,
+.card textarea {
+	inline-size: min(100%, 32rem);
+}
+
 a {
 	color: var(--fa-accent);
 }

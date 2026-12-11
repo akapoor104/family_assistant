@@ -295,10 +295,13 @@
 	}
 	form {
 		display: flex;
+		flex-wrap: wrap;
 		gap: var(--fa-space);
 	}
 	input {
-		flex: 1;
+		/* Grows to fill the row; on a narrow screen the buttons wrap below. */
+		flex: 1 1 12rem;
+		min-width: 0;
 		min-height: var(--fa-touch);
 		padding: 0 var(--fa-space);
 		border: 1px solid var(--fa-border);

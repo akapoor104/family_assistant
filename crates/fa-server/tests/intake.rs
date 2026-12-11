@@ -66,6 +66,19 @@ struct Who {
     csrf: String,
 }
 
+/// A shipped plugin's version, from its manifest.
+fn version(id: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../plugins")
+        .join(id)
+        .join("manifest.toml");
+    let text = std::fs::read_to_string(path).unwrap();
+    fa_contract::Manifest::from_toml(&text)
+        .unwrap()
+        .version
+        .to_string()
+}
+
 async fn setup() -> Env {
     let _ = tracing_subscriber::fmt()
         .with_env_filter("info")
@@ -79,11 +92,11 @@ async fn setup() -> Env {
         ("home-maintenance", "fa_plugin_home_maintenance.wasm"),
         ("car-care", "fa_plugin_car_care.wasm"),
     ] {
-        let dir = data.path().join("plugins").join(id).join("0.1.0");
-        std::fs::create_dir_all(&dir).unwrap();
         let src = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../plugins")
             .join(id);
+        let dir = data.path().join("plugins").join(id).join(version(id));
+        std::fs::create_dir_all(&dir).unwrap();
         std::fs::copy(src.join("manifest.toml"), dir.join("manifest.toml")).unwrap();
         std::fs::create_dir_all(dir.join("assets")).unwrap();
         for f in std::fs::read_dir(src.join("assets")).unwrap() {
@@ -193,7 +206,7 @@ async fn setup() -> Env {
             .send(
                 "POST",
                 &admin,
-                &format!("/api/admin/plugins/{id}/versions/0.1.0/approve"),
+                &format!("/api/admin/plugins/{id}/versions/{}/approve", version(id)),
                 json!({}),
             )
             .await;

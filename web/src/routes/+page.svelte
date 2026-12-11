@@ -78,6 +78,9 @@
 		gap: var(--fa-space);
 	}
 	.plugins a {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--fa-touch);
 		font-weight: 600;
 		margin-right: var(--fa-space);
 	}
