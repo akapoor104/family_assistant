@@ -468,7 +468,7 @@ mod tests {
     use super::*;
 
     fn pack() -> Pack {
-        Pack::load().unwrap()
+        Pack::shipped()
     }
 
     fn d(s: &str) -> Date {

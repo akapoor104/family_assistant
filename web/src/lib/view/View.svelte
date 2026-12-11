@@ -39,15 +39,27 @@
 	);
 </script>
 
+<!--
+	Text size: the outer box starts from `medium`, the browser's own default
+	text size (so a reader's text-size setting applies), and the inner box
+	scales it by this view's mode. Never from the page's root size, which
+	already carries the page's mode (DECISIONS 844).
+-->
 <div class="fa-view" data-mode={mode} {style}>
-	<Node component={view} />
+	<div class="fa-view-text">
+		<Node component={view} />
+	</div>
 </div>
 
 <style>
 	.fa-view {
 		background: var(--fa-bg);
 		color: var(--fa-text);
-		font-size: var(--fa-text-base);
+		font-size: medium;
+	}
+
+	.fa-view-text {
+		font-size: calc(var(--fa-text-scale) * 1em);
 	}
 
 	.fa-view :global(.fa-muted) {

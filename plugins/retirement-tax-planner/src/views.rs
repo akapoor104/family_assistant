@@ -154,7 +154,7 @@ fn refused(pack: Option<&Pack>, title: &str, why: Result<(), Refusal>) -> Value 
                 vec![ui::list(
                     vec![
                         line("step1", "Open each source below and check every figure in the pack against it."),
-                        line("step2", "In the pack file, replace reviewed_by with your own member id and reviewed_on with today's date."),
+                        line("step2", "In the pack file, set reviewed_by to your own member id and reviewed_on to today's date."),
                         line("step3", "Install the plugin again. This screen then works by itself."),
                     ],
                     "",

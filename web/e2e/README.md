@@ -50,12 +50,13 @@ The stack keeps its state (clock, data), so restart it for a clean run.
 | 11 | Birthday gift research | `s11-birthday-gift` | Passes; checks the cloud fake received an age and no name |
 | 12 | Child task approval | `s12-child-task-approval` | Passes |
 | extra | Hub display; Family and Feed | `s14-hub-and-family` | Passes |
+| extra | Browser accessibility: contrast as drawn, reflow at 320 px, 200% browser text, keyboard focus, touch targets, forced colours, in Standard, Senior and Kid mode | `s15-browser-a11y` | Passes (DECISIONS 964) |
 
 ## Not covered
 
 - Speech in the browser (headless Chromium has no microphone); see `crates/fa-server/tests/voice.rs`.
 - Real Google, real models, real identity providers.
-- Other browsers, phones, and visual regression.
+- Other browsers, phones, and visual regression. A screen reader is a manual check.
 - Timing over days of real use; the fake clock jumps in steps of at most an hour.
 
 ## Known gaps the suite records

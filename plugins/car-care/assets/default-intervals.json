@@ -6,8 +6,8 @@
     { "title": "The vehicle owner's manual for each vehicle (maintenance schedule section). Not read for these figures; the manual of the actual vehicle overrides every figure here.", "url": "https://www.nhtsa.gov" }
   ],
   "prepared_on": "2026-12-07",
-  "reviewed_by": "m_unreviewed",
-  "reviewed_on": "0001-01-01",
+  "reviewed_by": null,
+  "reviewed_on": null,
   "data": {
     "review": {
       "status": "unreviewed",

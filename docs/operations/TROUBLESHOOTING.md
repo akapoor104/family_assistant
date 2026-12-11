@@ -80,6 +80,7 @@ whoever helps you.
 | FILES-003 | Master key missing, wrong size, open or wrong owner | New host: `fa-cli.sh setup`. Moved host: `fa-cli.sh key restore` (from the sheet). Then `init --fix-permissions` |
 | FILES-004 | Backup folder missing, on the data disk, or open | Mount a second disk at `FA_BACKUP_DIR`; `chmod 750` |
 | FILES-005 | Deploy scripts writable by others | `chmod -R go-w deploy scripts`. They run as root |
+| FILES-006 | A master key rotation is unfinished (`data/rotate.pending`); the server will not start and backups refuse | Stop the server and run `sudo deploy/fa-cli.sh key rotate` again: it finishes the rotation (`deploy/README.md` section 2). Never delete the marker by hand |
 | FILES-006 | A backup secret key lies on disk | Check the sheet has it, then `shred -u FILE` |
 | FILES-007 | Data disk not encrypted (or not detected) | LUKS at OS install; strongly advised on cloud and Pi ([security](../roles/security.md)) |
 

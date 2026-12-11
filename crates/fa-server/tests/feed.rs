@@ -106,6 +106,7 @@ struct Env {
     http: reqwest::Client,
     clock: Clock,
     notifier: fa_notify::Notifier,
+    state: AppState,
     _data: tempfile::TempDir,
     _web: tempfile::TempDir,
 }
@@ -201,7 +202,7 @@ async fn setup() -> Env {
     let state = AppState::new(store.clone(), config, clock.clone()).unwrap();
     state.set_plugins(plugins);
     state.set_notifier(notifier.clone());
-    let app = router(state).into_make_service_with_connect_info::<SocketAddr>();
+    let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
     let env = Env {
@@ -210,6 +211,7 @@ async fn setup() -> Env {
         http: reqwest::Client::new(),
         clock,
         notifier,
+        state,
         _data: data,
         _web: web,
     };
@@ -338,6 +340,34 @@ impl Env {
         )
         .unwrap();
         self.store.bus().enqueue(&event, &[], at()).await.unwrap()
+    }
+
+    /// Stores a `health.checkin.missed` event (no payload) from `plugin`
+    /// about `owner`, `days` days before now.
+    async fn missed(&self, id: &str, owner: &str, plugin: &str, days: i64) {
+        let event = fa_core::Event::new(
+            fa_core::EventId::parse(id).unwrap(),
+            fa_core::Topic::parse("health.checkin.missed").unwrap(),
+            sub(owner),
+            pid(plugin),
+            DataClass::Personal,
+            at() - chrono::Duration::days(days),
+            json!({}),
+        )
+        .unwrap();
+        self.store.bus().enqueue(&event, &[], at()).await.unwrap();
+    }
+
+    /// Titles in `member`'s inbox, newest first, with their data class.
+    async fn titles(&self, member: &str) -> Vec<(String, bool)> {
+        self.notifier
+            .list(&mid(member), false, None, 50)
+            .await
+            .unwrap()
+            .items
+            .into_iter()
+            .map(|i| (i.title, i.data_class.is_sensitive()))
+            .collect()
     }
 
     /// The feed as `who` sees it, each item checked against the schema.
@@ -1096,4 +1126,75 @@ async fn discovery_shows_use_without_data_and_only_when_chosen() {
         .send("PUT", &mom, "/api/feed/discovery/ghost", put(true))
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+// ---------------------------------------------------------------------
+// Missed check-ins (DECISIONS 556): told to whoever sees the plugin.
+
+#[tokio::test]
+async fn a_missed_check_in_is_told_to_those_who_see_the_plugin_once() {
+    let env = setup().await;
+    env.missed("evt_C1", "m_mom", "health", 0).await;
+    // Health is Private to others by default: nobody is told.
+    assert_eq!(
+        fa_server::checkins::announce_missed(&env.state)
+            .await
+            .unwrap(),
+        0
+    );
+    for m in ["m_admin", "m_gran", "m_kid", "m_mom"] {
+        assert!(env.titles(m).await.is_empty(), "{m}");
+    }
+
+    env.grant("m_mom", "health", "m_admin", ConsentLevel::Summary)
+        .await;
+    env.missed("evt_C2", "m_mom", "health", 0).await;
+    assert_eq!(
+        fa_server::checkins::announce_missed(&env.state)
+            .await
+            .unwrap(),
+        1
+    );
+    // The member's name, nothing of the habit; sensitive, so outside the
+    // server it goes only under a generic title.
+    assert_eq!(
+        env.titles("m_admin").await,
+        [("mom has not checked in for a few days".to_owned(), true)]
+    );
+    for m in ["m_gran", "m_gramps", "m_kid", "m_mom"] {
+        assert!(env.titles(m).await.is_empty(), "{m}");
+    }
+    // Seen once: a second round tells nobody again.
+    assert_eq!(
+        fa_server::checkins::announce_missed(&env.state)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(env.titles("m_admin").await.len(), 1);
+}
+
+#[tokio::test]
+async fn an_old_or_unknown_missed_check_in_tells_nobody() {
+    let env = setup().await;
+    env.grant("m_mom", "health", "m_admin", ConsentLevel::Full)
+        .await;
+    // Three days old: stale after an outage.
+    env.missed("evt_C3", "m_mom", "health", 3).await;
+    // A plugin that is not installed.
+    env.missed("evt_C4", "m_mom", "nope", 0).await;
+    // The plugin turned off for the owner: Off for everyone.
+    env.store
+        .enablement()
+        .disable(&pid("health"), &sub("m_mom"))
+        .await
+        .unwrap();
+    env.missed("evt_C5", "m_mom", "health", 0).await;
+    assert_eq!(
+        fa_server::checkins::announce_missed(&env.state)
+            .await
+            .unwrap(),
+        0
+    );
+    assert!(env.titles("m_admin").await.is_empty());
 }

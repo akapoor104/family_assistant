@@ -9,8 +9,8 @@
     { "title": "Carpet and Rug Institute: carpet care guidance", "url": "https://www.carpet-rug.org" }
   ],
   "prepared_on": "2026-12-07",
-  "reviewed_by": "m_unreviewed",
-  "reviewed_on": "0001-01-01",
+  "reviewed_by": null,
+  "reviewed_on": null,
   "data": {
     "review": {
       "status": "unreviewed",

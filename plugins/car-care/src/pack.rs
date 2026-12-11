@@ -2,22 +2,17 @@
 //!
 //! Figures for car services live in `assets/default-intervals.json`, whose
 //! header names the sources and the person who reviewed them (CLAUDE.md
-//! rule 10). A plugin cannot read its own `assets/` folder at run time, so
-//! the file is compiled in with `include_str!`; the file on disk is the one
-//! copy that `fa-cli plugin validate` also reads.
+//! rule 10). The host reads it for the plugin (`packs.get`), checks it
+//! against the data pack schema and says whether a person has reviewed it.
 //!
-//! The pack ships *unreviewed*, with the placeholder reviewer
-//! [`UNREVIEWED`] (the data pack schema has no "pending" value, DECISIONS
-//! 246 for the reference). The plugin says so wherever it offers the
-//! defaults and never claims a person checked them.
+//! The pack ships *unreviewed* (`reviewed_by` is `null`). The plugin says
+//! so wherever it offers the defaults and never claims a person checked
+//! them.
 
 use fa_plugin_sdk::prelude::*;
 
-/// The pack as shipped.
-const RAW: &str = include_str!("../assets/default-intervals.json");
-
-/// The placeholder `reviewed_by` of a pack no person has checked.
-pub const UNREVIEWED: &str = "m_unreviewed";
+/// The pack's name under `assets/`.
+const NAME: &str = "default-intervals";
 
 /// A service the pack suggests for every vehicle.
 #[derive(Debug, Clone, PartialEq)]
@@ -44,21 +39,19 @@ pub struct Pack {
 }
 
 impl Pack {
-    /// The pack compiled into this component.
+    /// The pack, as the host reads it.
     pub fn load() -> Result<Self> {
-        Self::parse(RAW)
+        Self::parse(&packs::get(NAME)?)
     }
 
-    /// Parses pack text. Fails (rather than guessing) if it is malformed.
-    pub fn parse(text: &str) -> Result<Self> {
+    /// Reads the pack the host returned. Fails (rather than guessing) if it
+    /// is malformed.
+    pub fn parse(pack: &Value) -> Result<Self> {
         let bad = |what: &str| Error::failed(format!("default intervals pack: {what}"));
-        let pack: Value = text.parse().map_err(|_| bad("not JSON"))?;
         if pack["format"] != "family-assistant/data-pack" {
             return Err(bad("wrong format"));
         }
-        let reviewed = pack["reviewed_by"]
-            .as_str()
-            .is_some_and(|who| who != UNREVIEWED && !who.is_empty());
+        let reviewed = packs::is_reviewed(pack);
         let mut services = Vec::new();
         for s in pack["data"]["services"]
             .as_array()
@@ -143,9 +136,20 @@ impl Pack {
 mod tests {
     use super::*;
 
+    const RAW: &str = include_str!("../assets/default-intervals.json");
+
+    /// The shipped file as the host returns it: `reviewed` added.
+    fn hosted(text: &str, reviewed: bool) -> Value {
+        let mut pack: Value = text.parse().unwrap();
+        pack["reviewed"] = Value::Bool(reviewed);
+        pack
+    }
+
     #[test]
     fn shipped_pack_parses_and_is_marked_unreviewed() {
-        let pack = Pack::load().unwrap();
+        let file: Value = RAW.parse().unwrap();
+        assert!(file["reviewed_by"].is_null() && file["reviewed_on"].is_null());
+        let pack = Pack::parse(&hosted(RAW, false)).unwrap();
         assert!(!pack.reviewed);
         assert!(pack.notice().is_some());
         let keys: Vec<&str> = pack.services.iter().map(|s| s.key.as_str()).collect();
@@ -169,21 +173,19 @@ mod tests {
     }
 
     #[test]
-    fn a_named_reviewer_clears_the_notice() {
-        let text = RAW.replace(UNREVIEWED, "m_parent1");
-        let pack = Pack::parse(&text).unwrap();
+    fn a_reviewed_pack_clears_the_notice() {
+        let pack = Pack::parse(&hosted(RAW, true)).unwrap();
         assert!(pack.reviewed);
         assert!(pack.notice().is_none());
     }
 
     #[test]
     fn malformed_pack_fails() {
-        assert!(Pack::parse("{}").is_err());
-        assert!(Pack::parse("nope").is_err());
+        assert!(Pack::parse(&json!({})).is_err());
         let no_rule = RAW.replace(
             r#""anchor": { "field": "battery_installed", "months": 48 }"#,
             r#""anchor": null"#,
         );
-        assert!(Pack::parse(&no_rule).is_err());
+        assert!(Pack::parse(&hosted(&no_rule, false)).is_err());
     }
 }

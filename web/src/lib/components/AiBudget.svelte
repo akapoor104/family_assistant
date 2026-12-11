@@ -203,7 +203,7 @@
 			{/if}
 			<ul>
 				{#each budget.pricing.sources as url (url)}
-					<li><a href={url} rel="noreferrer">{url}</a></li>
+					<li><a class="source" href={url} rel="noreferrer">{url}</a></li>
 				{/each}
 			</ul>
 			{#if budget.steps.length > 0}
@@ -261,6 +261,13 @@
 {/if}
 
 <style>
+	.source {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--fa-touch);
+		overflow-wrap: anywhere;
+	}
+
 	progress {
 		width: 100%;
 	}

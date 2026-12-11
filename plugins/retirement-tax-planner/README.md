@@ -30,11 +30,20 @@ checklist of dated tax tasks. Information only, not tax or financial advice.
 Each test writes its inputs, every step and the result in a comment, with
 invented round numbers (a synthetic pack for the year 2030, `pack::testing`).
 
+## Who is in the plan
+
+The first time the plugin runs for a household it adds the household's
+adults, by name, from `members.list` (the `members` service, which an admin
+approves). It also remembers any other adult who opens it. A child is never
+added. Someone taken out on the home screen is not added back.
+
 ## The tax data pack
 
 `assets/us-federal-tax-2026.json` holds every yearly figure, with the IRS
-pages each came from (DECISIONS 616). It ships **unreviewed**:
-`reviewed_by` is `m_unreviewed`. Until an administrator checks it and
+pages each came from (DECISIONS 616). The host reads it for the plugin
+(`packs.get`) and checks it against the data pack schema. It ships
+**unreviewed**: `reviewed_by` and `reviewed_on` are `null`. Until an
+administrator checks it and
 records their member id and the date, the tax estimate and the contribution
 room show an explanation and no figure. To review: open each source in the
 header, check every figure, set `reviewed_by` and `reviewed_on`, install

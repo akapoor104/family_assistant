@@ -173,13 +173,16 @@
 								<th scope="row">{wording(s.label, s.simple)}</th>
 								{#each ['email', 'push'] as const as ch (ch)}
 									<td>
-										<input
-											type="checkbox"
-											aria-label={`${s.label} by ${ch}`}
-											checked={prefs.channels[s.id].includes(ch)}
-											disabled={!available[ch] || (ch === 'email' && !hasEmail)}
-											onchange={(e) => toggle(s.id, ch, e.currentTarget.checked)}
-										/>
+										<!-- The whole cell is the target (44 px or the mode's size). -->
+										<label class="cell">
+											<input
+												type="checkbox"
+												aria-label={`${s.label} by ${ch}`}
+												checked={prefs.channels[s.id].includes(ch)}
+												disabled={!available[ch] || (ch === 'email' && !hasEmail)}
+												onchange={(e) => toggle(s.id, ch, e.currentTarget.checked)}
+											/>
+										</label>
 									</td>
 								{/each}
 							</tr>
@@ -281,6 +284,15 @@
 		text-align: left;
 		padding: calc(var(--fa-space) / 2) var(--fa-space);
 		border-bottom: 1px solid var(--fa-border);
+	}
+
+	label.cell {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-width: var(--fa-touch);
+		min-height: var(--fa-touch);
+		cursor: pointer;
 	}
 
 	td input {

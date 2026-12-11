@@ -3,27 +3,18 @@
 //! Yearly and reference figures never live in code (CLAUDE.md rule 10). The
 //! intervals for common home items are in `assets/default-intervals.json`,
 //! whose header names the official sources and the person who reviewed
-//! them. A plugin cannot read its own `assets/` folder at run time (it has
-//! no file access, and only `decide.rules` reads decision tables), so the
-//! file is compiled into the component with `include_str!`. The file on
-//! disk is still the single source: the host and `fa-cli plugin validate`
-//! read the same one.
+//! them. The host reads it for the plugin (`packs.get`), checks it against
+//! the data pack schema and says whether a person has reviewed it.
 //!
-//! The pack ships *unreviewed*. The data pack schema requires a reviewer
-//! and a review date and has no "pending" value, so the shipped file uses
-//! the placeholder reviewer [`UNREVIEWED`]. The plugin treats that
-//! placeholder as "not reviewed by a person": it says so wherever it
-//! offers the defaults, and never claims otherwise.
+//! The pack ships *unreviewed* (`reviewed_by` is `null`). The plugin says
+//! so wherever it offers the defaults, and never claims otherwise.
 
 use fa_plugin_sdk::prelude::*;
 
 use crate::model::Schedule;
 
-/// The pack as shipped.
-const RAW: &str = include_str!("../assets/default-intervals.json");
-
-/// The placeholder `reviewed_by` of a pack no person has checked.
-pub const UNREVIEWED: &str = "m_unreviewed";
+/// The pack's name under `assets/`.
+const NAME: &str = "default-intervals";
 
 /// A care task the pack suggests for a kind of item.
 #[derive(Debug, Clone, PartialEq)]
@@ -53,21 +44,19 @@ pub struct Pack {
 }
 
 impl Pack {
-    /// The pack compiled into this component.
+    /// The pack, as the host reads it.
     pub fn load() -> Result<Self> {
-        Self::parse(RAW)
+        Self::parse(&packs::get(NAME)?)
     }
 
-    /// Parses pack text. Fails (rather than guessing) if it is malformed.
-    pub fn parse(text: &str) -> Result<Self> {
+    /// Reads the pack the host returned. Fails (rather than guessing) if it
+    /// is malformed.
+    pub fn parse(pack: &Value) -> Result<Self> {
         let bad = |what: &str| Error::failed(format!("default intervals pack: {what}"));
-        let pack: Value = text.parse().map_err(|_| bad("not JSON"))?;
         if pack["format"] != "family-assistant/data-pack" {
             return Err(bad("wrong format"));
         }
-        let reviewed = pack["reviewed_by"]
-            .as_str()
-            .is_some_and(|who| who != UNREVIEWED && !who.is_empty());
+        let reviewed = packs::is_reviewed(pack);
         let data = &pack["data"];
         let seasons = data["seasons"]
             .as_object()
@@ -112,6 +101,13 @@ impl Pack {
             .map(|(_, day)| day.as_str())
     }
 
+    /// The shipped pack as the host returns it, for unit tests (which run
+    /// without a host).
+    #[cfg(test)]
+    pub fn shipped() -> Self {
+        Self::parse(&tests::hosted(false)).unwrap()
+    }
+
     /// The notice to show wherever the defaults are offered, or `None`
     /// once a person has reviewed the pack.
     pub fn notice(&self) -> Option<Value> {
@@ -129,9 +125,20 @@ impl Pack {
 mod tests {
     use super::*;
 
+    const RAW: &str = include_str!("../assets/default-intervals.json");
+
+    /// The shipped file as the host returns it: `reviewed` added.
+    pub(super) fn hosted(reviewed: bool) -> Value {
+        let mut pack: Value = RAW.parse().unwrap();
+        pack["reviewed"] = Value::Bool(reviewed);
+        pack
+    }
+
     #[test]
     fn shipped_pack_parses_and_is_marked_unreviewed() {
-        let pack = Pack::load().unwrap();
+        let file: Value = RAW.parse().unwrap();
+        assert!(file["reviewed_by"].is_null() && file["reviewed_on"].is_null());
+        let pack = Pack::parse(&hosted(false)).unwrap();
         assert!(!pack.reviewed);
         assert!(pack.notice().is_some());
         assert!(pack.preset("hvac").is_some_and(|p| p.tasks.len() == 3));
@@ -143,16 +150,15 @@ mod tests {
     }
 
     #[test]
-    fn a_named_reviewer_clears_the_notice() {
-        let text = RAW.replace(UNREVIEWED, "m_parent1");
-        let pack = Pack::parse(&text).unwrap();
+    fn a_reviewed_pack_clears_the_notice() {
+        let pack = Pack::parse(&hosted(true)).unwrap();
         assert!(pack.reviewed);
         assert!(pack.notice().is_none());
     }
 
     #[test]
     fn malformed_pack_fails() {
-        assert!(Pack::parse("{}").is_err());
-        assert!(Pack::parse("nope").is_err());
+        assert!(Pack::parse(&json!({})).is_err());
+        assert!(Pack::parse(&json!("nope")).is_err());
     }
 }

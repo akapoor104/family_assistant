@@ -1,7 +1,7 @@
 [package]
 name = "fa-plugin-car-care"
 description = "Car care plugin: vehicles with odometer and dates, and service rules by time or distance. Follows the home-maintenance reference."
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

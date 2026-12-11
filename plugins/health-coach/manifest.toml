@@ -2,8 +2,9 @@
 id          = "health-coach"
 contract    = "0.1"
 name        = "Health Coach"
-version     = "0.1.0"
+version     = "0.2.0"
 family      = "health"
+category    = "health"
 archetypes  = ["coach"]
 # Everyone keeps their own habits; a child's are set up through a guardian
 # (DECISIONS 462) and are kid-suitable only.

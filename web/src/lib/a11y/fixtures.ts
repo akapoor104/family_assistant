@@ -80,6 +80,7 @@ const member = (id: string, name: string, role: string, extra = {}) => ({
 	role,
 	mode: 'standard',
 	birth_year: null,
+	generation: null,
 	email: `${name.toLowerCase()}@example.org`,
 	guardians: [],
 	households: ['h_home'],

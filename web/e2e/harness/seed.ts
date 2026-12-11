@@ -1,7 +1,20 @@
 // The synthetic family every scenario starts from. Names and addresses are
 // made up (example-style `.test` domain); nothing here is copied from real life.
 
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Client } from './client.ts';
+
+const PLUGINS_SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../../../plugins');
+
+/** A plugin's version, from its manifest in the checkout. */
+export function pluginVersion(id: string): string {
+	const manifest = readFileSync(join(PLUGINS_SRC, id, 'manifest.toml'), 'utf8');
+	const m = /^version\s*=\s*"([^"]+)"/m.exec(manifest);
+	if (!m) throw new Error(`no version in plugins/${id}/manifest.toml`);
+	return m[1];
+}
 
 export const PLUGINS = [
 	'home-maintenance',
@@ -39,7 +52,7 @@ export async function seedFamily(): Promise<Family> {
 
 	// Every plugin that is installed is approved; availability follows below.
 	for (const id of PLUGINS) {
-		await alex.ok('POST', `/api/admin/plugins/${id}/versions/0.1.0/approve`, {});
+		await alex.ok('POST', `/api/admin/plugins/${id}/versions/${pluginVersion(id)}/approve`, {});
 	}
 
 	const ids = { alex: alex.me.id as string } as Record<PersonKey, string>;

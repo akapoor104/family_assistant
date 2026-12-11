@@ -397,6 +397,16 @@ check_files() {
             warn FILES-003 "secrets folder mode" "$(stat -c %a "$(dirname "$key")")" "" "sudo chmod 700 $(dirname "$key")"
     fi
 
+    # An unfinished master key rotation (DECISIONS 808): the server refuses
+    # to start and backups refuse to run until it is finished.
+    if [[ $EUID -ne 0 ]]; then
+        skip FILES-006 "unfinished key rotation: run with sudo"
+    elif [[ -e $data/rotate.pending ]]; then
+        fail FILES-006 "a master key rotation is unfinished" "$data/rotate.pending" "the server will not start and backups refuse to run" "run the same command again with the server stopped: sudo deploy/fa-cli.sh key rotate (deploy/README.md section 2)"
+    elif [[ -d $data ]]; then
+        pass FILES-006 "no unfinished key rotation"
+    fi
+
     if [[ ! -d $backups ]]; then
         fail FILES-004 "no backup folder" "$backups" "backups fail" "mount the backup disk there (README section 9)"
     else

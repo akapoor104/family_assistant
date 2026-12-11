@@ -365,12 +365,24 @@ impl<'a> Feed<'a> {
         &self,
         limit: u32,
     ) -> Result<Vec<MilestoneEvent>, StoreError> {
+        self.unseen_events("goal.milestone.reached", limit).await
+    }
+
+    /// Events of `topic` the core has not yet looked at, oldest first. The
+    /// core marks each with [`Feed::record_event`] (event ids are unique, so
+    /// one table serves every topic the core reads).
+    pub async fn unseen_events(
+        &self,
+        topic: &str,
+        limit: u32,
+    ) -> Result<Vec<MilestoneEvent>, StoreError> {
         let rows = sqlx::query(
             "SELECT id, owner, source, at, payload FROM events
-             WHERE topic = 'goal.milestone.reached'
+             WHERE topic = ?
                AND id NOT IN (SELECT event_id FROM feed_seen_events)
              ORDER BY created_at, id LIMIT ?",
         )
+        .bind(topic)
         .bind(i64::from(limit))
         .fetch_all(self.pool)
         .await?;

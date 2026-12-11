@@ -2,7 +2,7 @@
 id          = "home-maintenance"
 contract    = "0.1"
 name        = "Home Maintenance"
-version     = "0.1.0"
+version     = "0.2.0"
 family      = "home"
 archetypes  = ["scheduler"]
 audience    = "adults"

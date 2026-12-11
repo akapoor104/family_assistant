@@ -32,6 +32,7 @@ mod auth;
 pub mod bootstrap;
 pub mod budget_api;
 pub mod bus;
+pub mod checkins;
 mod clock;
 pub mod config;
 mod consent;

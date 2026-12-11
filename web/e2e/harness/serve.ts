@@ -25,7 +25,7 @@ import {
 	START,
 	TIMEZONE
 } from './ports.ts';
-import { PEOPLE, PLUGINS, seedFamily } from './seed.ts';
+import { PEOPLE, PLUGINS, pluginVersion, seedFamily } from './seed.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(here, '../../..');
@@ -42,7 +42,7 @@ writeFileSync(keyFile, Buffer.from(crypto.getRandomValues(new Uint8Array(32))), 
 
 // Install the built plugins, as an admin would drop them in the plugins folder.
 for (const id of PLUGINS) {
-	const dir = join(dataDir, 'plugins', id, '0.1.0');
+	const dir = join(dataDir, 'plugins', id, pluginVersion(id));
 	mkdirSync(dir, { recursive: true });
 	const src = join(ROOT, 'plugins', id);
 	cpSync(join(src, 'manifest.toml'), join(dir, 'manifest.toml'));

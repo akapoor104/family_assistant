@@ -3,8 +3,9 @@
 id          = "retirement-tax-planner"
 contract    = "0.1"
 name        = "Retirement and Tax Planner"
-version     = "0.1.0"
+version     = "0.2.0"
 family      = "money"
+category    = "money"
 archetypes  = ["planner", "advisor"]
 # Adults only: a child never has a money plugin (DECISIONS 148).
 audience    = "adults"
@@ -21,9 +22,11 @@ description = "Reads the household's financial summary and works out retirement 
 #   bus    finance.plan.updated, without any figure
 # It does not use decide (the arithmetic is rules in code and nothing here
 # needs a model), notify (task reminders already notify), web or peer.
+#   members  the household's adults, so the plan starts with them and its
+#            tasks have someone to go to before anyone has opened it
 # Everything it stores is sensitive.
 [permissions]
-services       = ["store", "files", "tasks", "bus"]
+services       = ["store", "files", "tasks", "bus", "members"]
 data_class_max = "sensitive"
 
 [events]

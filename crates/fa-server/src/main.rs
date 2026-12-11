@@ -232,7 +232,8 @@ async fn main() -> anyhow::Result<()> {
     state.set_plugins(plugins);
 
     // Family feed: turn new `goal.milestone.reached` events into feed items
-    // within minutes, not only when someone opens the feed (DECISIONS 730).
+    // within minutes, not only when someone opens the feed (DECISIONS 730);
+    // and tell people about missed check-ins.
     let milestone_ticker = {
         let state = state.clone();
         tokio::spawn(async move {
@@ -241,6 +242,11 @@ async fn main() -> anyhow::Result<()> {
                 tick.tick().await;
                 if let Err(e) = fa_server::feed::ingest_milestones(&state).await {
                     tracing::warn!(error = %e, "feed milestones were not read");
+                }
+                // Missed health check-ins, to the people the member shares
+                // with (DECISIONS 556).
+                if let Err(e) = fa_server::checkins::announce_missed(&state).await {
+                    tracing::warn!(error = %e, "missed check-ins were not read");
                 }
             }
         })

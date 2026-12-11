@@ -50,6 +50,46 @@ const meOf = (m: Member, children: { id: string; name: string }[] = []) => ({
 });
 
 describe('Members', () => {
+	it('lets an admin set and clear a generation, offering only what fits the role', async () => {
+		const calls = fakeFetch({
+			'GET /api/me': meOf(ana),
+			'GET /api/members': { body: { members: [ana, nan, kit] } },
+			'POST /api/members/m_nan/generation': { body: { ...nan, generation: 'grandparent' } },
+			'POST /api/members/m_kit/generation': { body: { ...kit, generation: null } }
+		});
+		render(Members);
+		const nanCard = await screen.findByRole('article', { name: 'Nan' });
+		const nanSelect = within(nanCard).getByLabelText('Generation') as HTMLSelectElement;
+		expect([...nanSelect.options].map((o) => o.value)).toEqual(['', 'parent', 'grandparent', 'other']);
+		const kitSelect = within(screen.getByRole('article', { name: 'Kit' })).getByLabelText(
+			'Generation'
+		) as HTMLSelectElement;
+		expect([...kitSelect.options].map((o) => o.value)).toEqual(['', 'child']);
+
+		await fireEvent.change(nanSelect, { target: { value: 'grandparent' } });
+		await settled(calls, 1);
+		await fireEvent.change(
+			within(screen.getByRole('article', { name: 'Kit' })).getByLabelText('Generation'),
+			{ target: { value: '' } }
+		);
+		await settled(calls, 2);
+		const posts = calls.filter((c) => c.method === 'POST');
+		expect(posts.map((c) => [c.path, c.body])).toEqual([
+			['/api/members/m_nan/generation', { generation: 'grandparent' }],
+			['/api/members/m_kit/generation', { generation: null }]
+		]);
+	});
+
+	it('shows no generation control to someone who is not an admin', async () => {
+		fakeFetch({
+			'GET /api/me': meOf(nan),
+			'GET /api/members': { body: { members: [ana, nan] } }
+		});
+		render(Members);
+		const card = await screen.findByRole('article', { name: 'Nan' });
+		expect(within(card).queryByLabelText('Generation')).toBeNull();
+	});
+
 	it('lets an admin invite an adult with an email', async () => {
 		const calls = fakeFetch({
 			'GET /api/me': meOf(ana),

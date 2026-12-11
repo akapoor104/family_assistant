@@ -187,7 +187,7 @@
 
 	.cards {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
 		gap: calc(var(--fa-space) * 2);
 		font-size: 1.25rem;
 	}

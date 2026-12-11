@@ -36,6 +36,7 @@
 <style>
 	ul {
 		display: flex;
+		flex-wrap: wrap;
 		gap: var(--fa-space);
 		list-style: none;
 		margin: 0;
@@ -56,5 +57,14 @@
 	a[aria-current='page'] {
 		background: var(--fa-accent);
 		color: var(--fa-on-accent);
+	}
+
+	/* Forced colours (Windows high contrast) drop backgrounds: mark the
+	   current page with a border the system colours keep. */
+	@media (forced-colors: active) {
+		a[aria-current='page'] {
+			outline: 2px solid CanvasText;
+			outline-offset: -2px;
+		}
 	}
 </style>
