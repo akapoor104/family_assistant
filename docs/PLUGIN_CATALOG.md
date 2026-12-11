@@ -107,7 +107,7 @@ Plugins interoperate by publishing and subscribing to these topics. Payloads car
 | `purchase.made` | shopper | spend-bills, warranty | item, category, date |
 | `home.task.due` / `home.task.done` | home-maintenance | reviewer | item, task |
 | `vehicle.service.due` / `vehicle.service.done` | car-care | reviewer | vehicle ref, service |
-| `health.checkin.missed` | health-coach, elder-care | (notifies per consent) | none beyond the fact |
+| `health.checkin.missed` | health-coach, elder-care | the core: a notification to every other member who sees the plugin at Summary or more, naming the member only (sensitive for health and money) | none beyond the fact |
 | `goal.milestone.reached` | any coach or planner | reviewer, family feed | plugin, goal title |
 | `finance.plan.updated` | retirement-tax-planner | reviewer | none beyond the fact (sensitive figures stay in records) |
 | `market.drawdown.alert` | investing | savings-goals | index, threshold band (public) |
