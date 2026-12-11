@@ -46,6 +46,11 @@ echo "ok  compose.ai-host.yaml validates on its own"
 docker compose -f deploy/compose.cloud.yaml --env-file deploy/.env.example config -q \
     || fail "compose.cloud.yaml does not validate"
 echo "ok  compose.cloud.yaml validates without a tunnel token"
+# The local trial (deploy/fa init --local, DECISIONS 927): the server alone.
+sed 's|^FA_PUBLIC_URL=.*|FA_PUBLIC_URL=http://localhost:8080|' deploy/.env.example >"$WORK/local.env"
+docker compose -f deploy/compose.server.yaml --env-file "$WORK/local.env" config -q \
+    || fail "compose.server.yaml does not validate on its own"
+echo "ok  compose.server.yaml validates on its own (local trial)"
 
 if [[ -z ${SKIP_BUILD:-} ]]; then
     docker build -f deploy/Dockerfile -t "$IMAGE" .
@@ -114,5 +119,31 @@ cli backup --data-dir "$WORK/data" --to "$WORK/backups" --recipient "$recipient"
     || fail "fa-cli backup failed"
 compgen -G "$WORK/backups/fa-backup-*.tar.gz.age" >/dev/null || fail "no backup file written"
 echo "ok  fa-cli setup and backup of the live data folder"
+
+# Plugins carried in the image (DECISIONS 920): listed, installable through the
+# running server's registry, as `deploy/fa plugins install` does it (929, 930).
+docker exec "$NAME" test -s /app/plugins/index.json || fail "the image has no /app/plugins/index.json"
+bundled=$(docker exec "$NAME" sh -c 'ls -d /app/plugins/*/*/' | wc -l)
+((bundled >= 7)) || fail "the image carries $bundled plugin versions; expected the 7 plugins"
+list=$(docker exec "$NAME" fa-cli plugin list --data-dir /data) || fail "fa-cli plugin list failed"
+grep -q '^car-care .*not installed' <<<"$list" || fail "plugin list does not offer car-care from the image: $list"
+echo "ok  the image carries $bundled plugins; fa-cli plugin list offers them"
+version_dir=$(docker exec "$NAME" sh -c 'ls -d /app/plugins/car-care/*/ | head -n1')
+docker exec "$NAME" fa-cli plugin install "${version_dir%/}" --data-dir /data >/dev/null \
+    || fail "installing car-care from the image failed"
+seen=""
+for _ in $(seq 1 60); do
+    seen=$(docker exec "$NAME" fa-cli plugin list --data-dir /data | grep '^car-care ' || true)
+    [[ $seen == *"approve in Settings"* || $seen == *"up to date"* || $seen == *"off for the family"* ]] && break
+    sleep 3
+done
+[[ $seen == *"approve in Settings"* || $seen == *"up to date"* || $seen == *"off for the family"* ]] \
+    || fail "the server did not pick up the installed plugin: $seen"
+echo "ok  car-care installed from the image and seen by the registry ($(awk '{print $NF}' <<<"$seen" | head -c 60))"
+
+# AI check with nothing configured: every step off, exit 0, nothing sent (923).
+ai=$(docker exec "$NAME" fa-cli ai check) || fail "fa-cli ai check failed with no AI configured: $ai"
+[[ $(grep -c '^off' <<<"$ai") == 4 ]] || fail "fa-cli ai check should report four steps off: $ai"
+echo "ok  fa-cli ai check: all steps off"
 
 echo "smoke test passed"

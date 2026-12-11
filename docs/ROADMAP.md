@@ -15,6 +15,7 @@ Milestones are ordered so that each one ends with something the family can use o
 | **M6** | Reviews, feed and polish | Monthly, quarterly, annual reviews. Family feed, feedback and task approval. Family view. Hub dashboard. Accessibility pass. Member export and delete. | H1 |
 | **M7** | Raspberry Pi variant (optional) | ARM64 images; restore from an H1 backup onto a Pi; local model off or remote. | H2 |
 | **M8** | Cloud variant | Same stack on a small VM; restore from backup; tunnel optional. | H3 |
+| **M9** | Operations and onboarding | One command to prepare, check and update a host (desktop, Pi, cloud, local trial); plugins carried in the image; a plugin scaffold and check run in CI; guides and cheat sheets per role | H1–H3 |
 | **W2+** | Further plugin waves | Wave 2 and 3 plugins from the catalogue, one at a time, by family priority. | any |
 
 ## Dependencies

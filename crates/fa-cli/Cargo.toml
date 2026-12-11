@@ -19,6 +19,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["std", "clo
 clap = { version = "4.6.10", features = ["derive", "env"] }
 fa-contract = { version = "0.1.0", path = "../fa-contract" }
 fa-core = { version = "0.1.0", path = "../fa-core" }
+fa-gateway = { version = "0.1.0", path = "../fa-gateway" }
 fa-google = { version = "0.1.0", path = "../fa-google" }
 fa-host = { version = "0.1.0", path = "../fa-host" }
 fa-store = { version = "0.1.0", path = "../fa-store" }

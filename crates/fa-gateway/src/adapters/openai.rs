@@ -8,7 +8,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Secret, count, join, send_json};
+use super::{Secret, count, join, model_ids, send_json};
 use crate::provider::{BoxFuture, ChatRequest, ChatResponse, Provider, ProviderError, Usage};
 
 /// An OpenAI-compatible server.
@@ -62,6 +62,18 @@ impl Provider for OpenAiCompatible {
 
     fn model(&self) -> &str {
         &self.model
+    }
+
+    /// `GET {base_url}/models`; the answer is `data[].id` (Ollama and
+    /// speaches answer it with the models downloaded on the server).
+    fn list_models(&self) -> BoxFuture<'_, Result<Vec<String>, ProviderError>> {
+        Box::pin(async move {
+            let mut request = self.client.get(join(&self.base_url, "models"));
+            if let Some(key) = &self.api_key {
+                request = request.bearer_auth(key.expose());
+            }
+            model_ids(&send_json(request).await?, "data", "id", "")
+        })
     }
 
     fn chat<'a>(

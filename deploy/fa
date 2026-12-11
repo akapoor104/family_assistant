@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# Family Assistant: one command for running a host. The scripts beside it
+# (upgrade.sh, fa-cli.sh, ai-setup.sh) still work on their own; this calls
+# them. Cheat sheet: docs/cheatsheets/operator.md
+set -euo pipefail
+here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+# shellcheck source=deploy/lib/common.sh
+. "$here/lib/common.sh"
+# shellcheck source=deploy/lib/doctor.sh
+. "$here/lib/doctor.sh"
+# shellcheck source=deploy/lib/init.sh
+. "$here/lib/init.sh"
+# shellcheck source=deploy/lib/update.sh
+. "$here/lib/update.sh"
+# shellcheck source=deploy/lib/plugins.sh
+. "$here/lib/plugins.sh"
+# shellcheck source=deploy/lib/ai.sh
+. "$here/lib/ai.sh"
+
+usage() {
+    cat <<'EOF'
+usage: deploy/fa COMMAND [ARGS]       (most commands need sudo)
+
+Set up and check
+  init desktop|pi|cloud [--local]   prepare this host: packages, settings, folders, keys, backups
+  doctor [--online] [--verbose]     read-only health check with a fix for every problem
+Run
+  start | stop | restart            the stack in deploy/.env (FA_COMPOSE_FILE, COMPOSE_PROFILES)
+  status                            containers, health, last upgrade
+  logs [SERVICE] [--follow]         recent logs, secrets and emails masked
+Keep current
+  update [check|apply] [--only ...] app, plugins, OS, Docker, images, AI models
+  upgrade [TAG] | rollback          the fa-server image (upgrade.sh: backup first, health check)
+Data
+  backup                            one encrypted backup now
+  backup drill [FILE]               restore a backup into a scratch folder to prove it opens
+  restore --from FILE               rebuild the data folder (README section 10)
+Plugins and AI
+  plugins list | install [ID...] [--yes] | install --from DIR
+  ai status | check | update | use MODEL | gpu
+
+Add --help after a command for its options. Docs: docs/README.md (start here), docs/operations/GETTING_STARTED.md
+EOF
+}
+
+wait_healthy_or_explain() {
+    if wait_server; then
+        pass RUN-002 "fa-server healthy on 127.0.0.1:$(setting FA_LOCAL_PORT 8080)"
+    else
+        fail RUN-002 "fa-server did not become healthy" "" "" "deploy/fa logs fa-server; sudo deploy/fa doctor"
+        return 1
+    fi
+}
+
+cmd_start() {
+    need_root start
+    [[ -f $ENV_FILE ]] || die "start: no deploy/.env; run  sudo deploy/fa init desktop|pi|cloud"
+    local build=()
+    docker image inspect "$IMAGE_REPO:$(setting FA_IMAGE_TAG local)" >/dev/null 2>&1 || build=(--build)
+    dc config -q || die "start: Compose rejects the settings (see above); sudo deploy/fa doctor --only env"
+    dc up -d "${build[@]}"
+    ops_log "start ($(compose_file)${build:+, built})"
+    wait_healthy_or_explain
+    [[ $(setting FA_ACCESS) == local ]] && note "Open $(setting FA_PUBLIC_URL) in a browser on this machine."
+    return 0
+}
+
+cmd_backup() {
+    need_root backup
+    if [[ ${1:-} != drill ]]; then
+        "$FA_DEPLOY/fa-cli.sh" backup "$@"
+        ops_log "backup by hand"
+        return
+    fi
+    # Restore drill: the newest (or given) backup into a scratch folder,
+    # checked with the master key, then deleted. Asks for the backup secret
+    # key from the recovery sheet.
+    local file=${2:-} home scratch
+    home=$(setting FA_HOME /srv/family-assistant)
+    if [[ -z $file ]]; then
+        file=$(find "$(setting FA_BACKUP_DIR /srv/family-assistant-backups)" -maxdepth 1 -name 'fa-backup-*' -printf '%T@ %p\n' | sort -n | tail -n1 | cut -d' ' -f2-)
+    fi
+    [[ -f $file ]] || die "backup drill: no backup file found"
+    scratch=$home/drill-$(date -u +%Y%m%dT%H%M%SZ)
+    install -d -m 700 "$scratch" "$scratch/config"
+    note "Restoring $file into $scratch (the running server is not touched)."
+    if "$FA_DEPLOY/fa-cli.sh" restore --from "$file" --data-dir "$scratch/data" --config-dir "$scratch/config" \
+        --key-file "$home/secrets/master.key"; then
+        ops_log "restore drill passed ($(basename "$file"))"
+        pass BACKUP-003 "restore drill passed: $(basename "$file") opens and every sealed value checks out"
+    else
+        ops_log "restore drill FAILED ($(basename "$file"))"
+        fail BACKUP-003 "restore drill failed" "$(basename "$file")" "this backup cannot be restored" "see the lines above; check the backup key on the recovery sheet"
+        rm -rf "$scratch"
+        return 1
+    fi
+    rm -rf "$scratch"
+}
+
+main() {
+    local cmd=${1:-help}
+    shift || true
+    case $cmd in
+        init) cmd_init "$@" ;;
+        doctor) cmd_doctor "$@" ;;
+        update) cmd_update "$@" ;;
+        start) cmd_start ;;
+        stop) need_root stop; dc down; ops_log stop ;;
+        restart) need_root restart; dc up -d --force-recreate fa-server; ops_log restart; wait_healthy_or_explain ;;
+        status)
+            dc ps
+            [[ -r $(setting FA_HOME /srv/family-assistant)/upgrade-state ]] && "$FA_DEPLOY/upgrade.sh" status
+            curl -fsS --max-time 5 "http://127.0.0.1:$(setting FA_LOCAL_PORT 8080)/api/health" && echo
+            ;;
+        logs)
+            local follow=() svc=fa-server a
+            for a in "$@"; do case $a in -f | --follow) follow=(--follow) ;; *) svc=$a ;; esac; done
+            dc logs --tail 200 "${follow[@]}" "$svc" 2>&1 | mask
+            ;;
+        upgrade) need_root upgrade; ops_log "upgrade $*"; "$FA_DEPLOY/upgrade.sh" "$@" ;;
+        rollback) need_root rollback; ops_log rollback; "$FA_DEPLOY/upgrade.sh" rollback ;;
+        backup) cmd_backup "$@" ;;
+        restore) need_root restore; ops_log "restore $*"; "$FA_DEPLOY/fa-cli.sh" restore "$@" ;;
+        plugins) cmd_plugins "$@" ;;
+        ai) cmd_ai "$@" ;;
+        help | -h | --help) usage ;;
+        *) usage >&2; die "unknown command: $cmd" ;;
+    esac
+}
+
+main "$@"

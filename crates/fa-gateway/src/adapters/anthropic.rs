@@ -15,7 +15,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Secret, count, join, send_json};
+use super::{Secret, count, join, model_ids, send_json};
 use crate::provider::{
     BoxFuture, ChatRequest, ChatResponse, Provider, ProviderError, Source, Usage,
 };
@@ -129,6 +129,20 @@ impl Provider for Anthropic {
 
     fn model(&self) -> &str {
         &self.model
+    }
+
+    /// `GET {base}/v1/models?limit=1000`; the answer is `data[].id`.
+    fn list_models(&self) -> BoxFuture<'_, Result<Vec<String>, ProviderError>> {
+        Box::pin(async move {
+            let answer = send_json(
+                self.client
+                    .get(join(&self.base_url, "v1/models?limit=1000"))
+                    .header("x-api-key", self.api_key.expose())
+                    .header("anthropic-version", VERSION),
+            )
+            .await?;
+            model_ids(&answer, "data", "id", "")
+        })
     }
 
     fn supports_web_search(&self) -> bool {

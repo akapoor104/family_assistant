@@ -2,7 +2,15 @@
 
 A self-hosted, web-based assistant for one family, spanning kids, parents and grandparents. A small Rust core hosts hot-swappable WebAssembly plugins (planners, coaches, advisors, trackers, schedulers, shoppers, recommenders, monitors, reporters) behind one uniform way to enter data, see results, get reminders and review progress.
 
-**Status:** design only. No code exists yet. Start with [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/IMPLEMENTATION_GUIDE.md](docs/IMPLEMENTATION_GUIDE.md).
+**Status:** milestones M0 to M8 are built and merged: the core, the first eight plugins, the decision ladder, reviews and polish, and deployment on a home server, a Raspberry Pi and a cloud VM. Further plugin waves (W2+) come one at a time. See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Start here
+
+| You want to… | Read |
+|---|---|
+| Run it for a family (desktop, Raspberry Pi 5, cloud VM, or a local trial) | [docs/operations/GETTING_STARTED.md](docs/operations/GETTING_STARTED.md), then `sudo deploy/fa doctor` |
+| Review it (architecture, security and privacy, release) or develop it | [docs/README.md](docs/README.md): a guide and a one-page cheat sheet per role |
+| Write a plugin | [docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md); `scripts/new-plugin.sh my-plugin "My plugin"` |
 
 ## Principles
 
@@ -25,9 +33,11 @@ A self-hosted, web-based assistant for one family, spanning kids, parents and gr
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones and hosting phases |
 | [docs/IMPLEMENTATION_GUIDE.md](docs/IMPLEMENTATION_GUIDE.md) | Work packages sized for Claude Code subagents, with model suggestions |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Decisions agreed during design, and open items |
+| [docs/operations/](docs/operations/GETTING_STARTED.md) | Getting started, maintenance and troubleshooting for operators |
+| [docs/roles/](docs/README.md), [docs/cheatsheets/](docs/README.md) | Guides and one-page cheat sheets by role |
 | [CLAUDE.md](CLAUDE.md) | Standing rules for anyone (or any model) implementing this |
 
-## Planned layout
+## Layout
 
 ```
 family_assistant/
@@ -44,12 +54,13 @@ family_assistant/
 │   ├── fa-intake/          shared text and voice intake router
 │   ├── fa-server/          HTTP API, Google login, sessions, serves the web app (the binary)
 │   ├── fa-plugin-sdk/      what plugin authors import
-│   └── fa-cli/             admin tool: backup, restore, plugin install and validate
+│   └── fa-cli/             admin tool: backup, restore, plugin install, validate, list; AI check
 ├── plugins/
 │   ├── _template/          copy this to start a plugin
 │   └── <plugin-id>/        one folder per plugin
 ├── web/                    SvelteKit app (PWA)
-├── deploy/                 Dockerfile, docker-compose, Cloudflare Tunnel config
+├── deploy/                 Dockerfile, Compose files, `fa` (init, doctor, update, ...)
+├── scripts/                CI checks, plugin scripts, image pins, docs link check
 └── docs/
 ```
 

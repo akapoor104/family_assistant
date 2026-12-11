@@ -258,7 +258,7 @@ One SQLite database. Plugins never see SQL.
 
 | Threat | Control |
 |---|---|
-| Outsider reaches the server | Tunnel only, HTTPS, Google sign-in with an email allow-list, rate limits |
+| Outsider reaches the server | HTTPS only: through the Cloudflare Tunnel (no open port), or on a cloud VM without a tunnel through Caddy on ports 80 and 443 (DECISIONS 902, 905); Google sign-in with an email allow-list, rate limits |
 | Stolen family tablet | PIN works only on enrolled devices; admin can revoke a device; lockout after five wrong PINs; sensitive actions need a recent Google sign-in |
 | A faulty or hostile plugin | Sandbox; only approved host services; no direct file, network or database access; time and memory limits; allow-listed web hosts |
 | Sensitive data leaking to AI providers | Data classes; independent privacy guard; steps 3 and 4 refuse sensitive data |
@@ -282,7 +282,7 @@ One SQLite database. Plugins never see SQL.
 |---|---|---|
 | H1 | Framework Desktop at home, Ubuntu | Docker Compose: `fa-server`, local model server, local speech server, `cloudflared`. If the model servers cannot use the GPU from a container, they run directly on the host and the gateway points at them. |
 | H2 | Raspberry Pi (optional) | Same images built for ARM64. Step 2 of the ladder is off, or points at the Framework Desktop over the home network. The same goes for voice. |
-| H3 | Cloud server | Same Compose file on a small VM. Step 2 is off unless a home machine is reachable. Voice likewise. Tunnel is optional. |
+| H3 | Cloud server | A small VM with the same server. Without a tunnel, `compose.cloud.yaml` puts Caddy in front, which serves HTTPS on ports 80 and 443 with a Let's Encrypt certificate (DECISIONS 902, 905); with a tunnel, `compose.yaml` as at home. Step 2 is off unless a home machine is reachable. Voice likewise. |
 
 Moving between phases is: backup on the old host, restore on the new one, repoint the tunnel. Configuration is one file plus environment secrets, the same in every phase.
 

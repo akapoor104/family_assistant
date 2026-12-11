@@ -17,7 +17,6 @@
 # family-assistant/fa-server:rollback, which scripts/docker-tidy.sh --all
 # never removes.
 set -euo pipefail
-# shellcheck disable=SC2154  # prev_tag, new_tag, backup, started come from the state file
 
 here=$(cd "$(dirname "$0")" && pwd)
 env_file=${FA_ENV_FILE:-$here/.env}
@@ -37,8 +36,9 @@ setting() {
 # compose.yaml (with the tunnel), or compose.cloud.yaml on a cloud VM with
 # Caddy (README section 13).
 compose_file=$(setting FA_COMPOSE_FILE compose.yaml)
-[[ $compose_file == compose.yaml || $compose_file == compose.cloud.yaml ]] ||
-    { echo "error: FA_COMPOSE_FILE=$compose_file: use compose.yaml or compose.cloud.yaml" >&2; exit 1; }
+# compose.server.yaml is the server alone, for a local trial (deploy/fa init --local).
+[[ $compose_file == compose.yaml || $compose_file == compose.cloud.yaml || $compose_file == compose.server.yaml ]] ||
+    { echo "error: FA_COMPOSE_FILE=$compose_file: use compose.yaml, compose.cloud.yaml or compose.server.yaml" >&2; exit 1; }
 compose=(docker compose -f "$here/$compose_file")
 home=$(setting FA_HOME /srv/family-assistant)
 port=$(setting FA_LOCAL_PORT 8080)
@@ -102,6 +102,7 @@ case ${1:-} in
         ;;
     status)
         read_state
+        # shellcheck disable=SC2154  # prev_tag, new_tag, backup, started come from the state file
         printf 'previous tag: %s\nnew tag: %s\nbackup: %s\nstarted: %s\n' \
             "$prev_tag" "$new_tag" "$backup" "$started"
         exit 0

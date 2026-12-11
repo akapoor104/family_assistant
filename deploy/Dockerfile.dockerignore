@@ -7,6 +7,8 @@
 !wit
 !schemas
 !web
+!scripts/plugin-bundle.sh
+!scripts/plugin-lib.sh
 web/node_modules
 web/build
 web/.svelte-kit

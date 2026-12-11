@@ -9,12 +9,14 @@ This covers the home server (H1, the Framework Desktop), the optional Raspberry 
 
 Two optional containers, a local language model and a speech server, are described in section 11. Backups and restore run with `fa-cli`, which is in the same image (sections 2, 9 and 10).
 
+**Short path.** `sudo deploy/fa init desktop|pi|cloud` does sections 1, 2, 5 and 9 for you (asking before each change), `sudo deploy/fa doctor` checks everything here, and `sudo deploy/fa update` keeps the host, images, models and plugins current. Start with [docs/operations/GETTING_STARTED.md](../docs/operations/GETTING_STARTED.md); this file is the reference behind each step.
+
 ## Files here
 
 | File | Purpose |
 |---|---|
-| `Dockerfile` | Builds the `fa-server` image (web app, then server and `fa-cli`, then a slim runtime). Build context is the repository root |
-| `Dockerfile.dockerignore` | Keeps the build context to `Cargo.*`, `crates/` and `web/` |
+| `Dockerfile` | Builds the `fa-server` image (web app, plugins as WebAssembly in `/app/plugins` with `index.json`, then server and `fa-cli`, then a slim runtime). Build context is the repository root |
+| `Dockerfile.dockerignore` | Keeps the build context to `Cargo.*`, `crates/`, `plugins/`, `wit/`, `schemas/`, `web/` and the two plugin bundle scripts |
 | `compose.yaml` | The two services: includes `compose.server.yaml` and adds the tunnel |
 | `compose.server.yaml` | The `fa-server` service, shared by `compose.yaml` and `compose.cloud.yaml`; includes `compose.ai.yaml`. Not used on its own |
 | `compose.cloud.yaml` | A cloud VM without a tunnel: `fa-server` and Caddy, which serves HTTPS on ports 80 and 443 (section 13) |
@@ -28,6 +30,9 @@ Two optional containers, a local language model and a speech server, are describ
 | `smoke-test.sh` | Builds the image, starts it with a throwaway key, checks it answers and takes a backup. CI runs it on every pull request, for amd64 and arm64 |
 | `restore-test.sh` | A backup made by one image is restored and served by another (CI: home-server amd64 to Pi arm64; section 12) |
 | `cloud-test.sh` | A home-server backup restored and served by `compose.cloud.yaml` over HTTPS, then backed up again (CI; section 13) |
+| `fa` | The front door: `init`, `doctor`, `start`/`stop`/`restart`/`status`/`logs`, `update`, `upgrade`/`rollback`, `backup`/`backup drill`/`restore`, `plugins`, `ai`. Calls the scripts above; `deploy/fa help` |
+| `lib/` | The parts of `fa`: `common.sh` (settings, masking, reporting), `init.sh`, `doctor.sh`, `update.sh`, `plugins.sh`, `ai.sh` |
+| `versions.env` | Minimum Docker and Compose versions, tested OS releases, disk and backup-age limits that `fa` checks against: data, not code |
 
 ## 1. Before you start
 
@@ -269,7 +274,7 @@ The services are in `compose.ai.yaml`, which `compose.yaml` includes. What the p
 
 ### Set up
 
-1. Choose image tags and pin them in `deploy/.env` (`FA_OLLAMA_IMAGE`, `FA_SPEECH_IMAGE`). The defaults in `compose.yaml` were not confirmed to exist: check Docker Hub `ollama/ollama` (a version tag ending in `-rocm`) and `ghcr.io/speaches-ai/speaches` (a version tag ending in `-cpu`) before use.
+1. The default images in `compose.ai.yaml` (`ollama/ollama:0.13.0-rocm`, `ghcr.io/speaches-ai/speaches:0.8.3-cpu`) exist and are pinned by digest (checked 2026-12-09, `scripts/pin-images.sh`). To try others set `FA_OLLAMA_IMAGE` or `FA_SPEECH_IMAGE` in `deploy/.env`; `sudo deploy/fa update` reports newer releases.
 2. Set the host's group ids: `getent group video render` and put the numbers in `FA_VIDEO_GID` and `FA_RENDER_GID`.
 3. In `deploy/.env` set `FA_LOCAL_MODEL_URL=http://ollama:11434/v1`, `FA_LOCAL_MODEL` (default `qwen2.5:7b-instruct`, a starting point for routing and classification; its speed here is unmeasured, so try others), `FA_SPEECH_URL=http://speech:8000/v1` and `FA_SPEECH_MODEL` (default `Systran/faster-whisper-small`).
 4. Start and fetch the models (several GB; needs internet once):

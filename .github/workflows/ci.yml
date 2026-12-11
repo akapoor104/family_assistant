@@ -23,6 +23,201 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
+  # Every plugin and the template: build to wasm, clippy, validate, scenario
+  # tests; then a throwaway plugin from scripts/new-plugin.sh (DECISIONS 932).
+  plugins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add wasm32-wasip2
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/plugin-check.sh --template
+      - name: A new plugin from the scaffold passes the same checks
+        run: |
+          scripts/new-plugin.sh ci-scaffold "CI scaffold"
+          scripts/plugin-check.sh ci-scaffold
+
+  # The host scripts and the docs (DECISIONS 921, 922, 933).
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck -x -P SCRIPTDIR deploy/fa deploy/lib/*.sh deploy/*.sh scripts/*.sh
+      - name: Markdown links and anchors
+        run: scripts/check-docs.sh
+      - name: deploy/fa doctor finds the problems in a bad settings file
+        run: |
+          env_file=$RUNNER_TEMP/bad.env
+          sed -e 's/^FA_TIMEZONE=.*/FA_TIMEZONE=Mars\/Base/' -e 's/^FA_SMTP_HOST=.*/FA_SMTP_HOST=smtp.example.org/' \
+              deploy/.env.example >"$env_file"
+          printf 'FA_SMPT_PORT=25\nFA_HOST_KIND=cloud\nFA_SPEECH_URL=http://speech:8000/v1\n' >>"$env_file"
+          chmod 600 "$env_file"
+          if FA_ENV_FILE=$env_file NO_COLOR=1 deploy/fa doctor --only env >"$RUNNER_TEMP/doctor.out"; then
+            echo "doctor passed a bad settings file"; cat "$RUNNER_TEMP/doctor.out"; exit 1
+          fi
+          cat "$RUNNER_TEMP/doctor.out"
+          for id in 'WARN ENV-003' 'FAIL ENV-007' 'FAIL ENV-009' 'FAIL ENV-010' 'FAIL ENV-011' 'FAIL ENV-017' 'FAIL ENV-018'; do
+            grep -q "^$id" "$RUNNER_TEMP/doctor.out" || { echo "missing: $id"; exit 1; }
+          done
+      - name: deploy/fa help and the plugin scaffold's dry run
+        run: |
+          deploy/fa help >/dev/null
+          scripts/new-plugin.sh --dry-run pet-care "Pet care"
+      # Informational: a tag rebuilt upstream is reported, not a failure of this change.
+      - name: Third-party image pins still match their tags
+        continue-on-error: true
+        run: scripts/pin-images.sh --check
+
+  # deploy/fa on a fresh runner, as an operator runs it (DECISIONS 936):
+  # init (unattended, sheet to a file) -> start -> plugins -> backup -> drill
+  # -> doctor -> update check -> restart -> stop. The runner already has
+  # Docker, so installing Docker is tested by init-packages below.
+  init:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the fa-server image (tag local, as init expects)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          tags: family-assistant/fa-server:local
+          load: true
+          cache-from: type=gha
+      - name: The one setting the admin types (FA_ADMIN_EMAIL)
+        run: |
+          sudo install -m 600 -o root -g root deploy/.env.example deploy/.env
+          sudo sed -i 's/^FA_ADMIN_EMAIL=.*/FA_ADMIN_EMAIL=admin@example.org/' deploy/.env
+      - name: sudo deploy/fa init desktop --local --yes --no-ai --sheet-file
+        run: |
+          # init ends with doctor's checks and exits 1 on a FAIL. The only one
+          # expected here: no Google client (ENV-007), which only the admin can create.
+          sudo deploy/fa init desktop --local --yes --no-ai --sheet-file "$RUNNER_TEMP/sheet.txt" | tee "$RUNNER_TEMP/init.out" || true
+          if grep '^FAIL' "$RUNNER_TEMP/init.out" | grep -v '^FAIL ENV-007'; then echo "unexpected FAIL"; exit 1; fi
+          for id in 'PASS INIT-DOCKER' 'PASS INIT-ENV' 'PASS INIT-DIRS' 'PASS INIT-KEYS' 'PASS INIT-CRON'; do
+            grep -q "^$id" "$RUNNER_TEMP/init.out" || { echo "missing: $id"; exit 1; }
+          done
+          sudo test -f /etc/cron.d/family-assistant
+          check() { [[ $(sudo stat -c '%a %u' "$1") == "$2" ]] || { echo "$1 is $(sudo stat -c '%a %u' "$1"), expected $2"; exit 1; }; }
+          check deploy/.env '600 0'
+          check /srv/family-assistant '700 0'
+          check /srv/family-assistant/data '700 10001'
+          check /srv/family-assistant/secrets/master.key '400 10001'
+          check /srv/family-assistant-backups '700 0'
+          check "$RUNNER_TEMP/sheet.txt" '600 0'
+          sudo grep -q '^FA_BACKUP_RECIPIENT=age1pq1' deploy/.env
+          sudo grep -q '^FA_COMPOSE_FILE=compose.server.yaml' deploy/.env
+          echo "init: every step passed; modes and owners as documented"
+      - name: init again changes nothing and keeps the key
+        run: |
+          before=$(sudo sha256sum /srv/family-assistant/secrets/master.key)
+          sudo deploy/fa init desktop --local --yes --no-ai | tee "$RUNNER_TEMP/init2.out" || true
+          if grep '^FAIL' "$RUNNER_TEMP/init2.out" | grep -v '^FAIL ENV-007'; then echo "unexpected FAIL"; exit 1; fi
+          grep -q '^PASS INIT-KEYS.*never replaced' "$RUNNER_TEMP/init2.out"
+          [[ $(sudo sha256sum /srv/family-assistant/secrets/master.key) == "$before" ]]
+      - name: start, status
+        run: |
+          sudo deploy/fa start
+          sudo deploy/fa status
+      - name: plugins list, install from the image, list again
+        run: |
+          sudo deploy/fa plugins list
+          sudo deploy/fa plugins install --yes | tee "$RUNNER_TEMP/install.out"
+          n=$(sudo docker exec family-assistant-fa-server-1 sh -c 'ls -d /app/plugins/*/*/' | wc -l)
+          grep -q "^$n plugin version(s) installed" "$RUNNER_TEMP/install.out" || { echo "expected $n installed"; exit 1; }
+          # The server registers copied versions within a minute.
+          for _ in $(seq 24); do
+            sudo deploy/fa plugins list >"$RUNNER_TEMP/plugins.out"
+            grep -qE 'not installed|copied' "$RUNNER_TEMP/plugins.out" || break
+            sleep 5
+          done
+          cat "$RUNNER_TEMP/plugins.out"
+          if grep -E 'not installed|copied|failed' "$RUNNER_TEMP/plugins.out"; then echo "not every plugin registered"; exit 1; fi
+          sudo deploy/fa plugins install --yes | grep -q 'nothing to install'
+      - name: backup, then a restore drill with the key from the sheet
+        run: |
+          sudo deploy/fa backup
+          # The backup secret key, as an admin types it from the sheet.
+          sudo sh -c "umask 077; awk '/^2\. BACKUP SECRET KEY/ {on = 1; next}
+              on && /^[[:space:]]*\$/ {if (got) exit; next}
+              on {gsub(/[[:space:]]/, \"\"); printf \"%s\", \$0; got = 1}
+              END {print \"\"}' '$RUNNER_TEMP/sheet.txt' >'$RUNNER_TEMP/identity'"
+          sudo grep -q '^AGE-SECRET-KEY-' "$RUNNER_TEMP/identity"
+          sudo cat "$RUNNER_TEMP/identity" | sudo deploy/fa backup drill
+          sudo grep -q 'restore drill passed' /srv/family-assistant/ops.log
+      # deploy/README section 8 (DECISIONS open item: upgrade and rollback
+      # never run). The built image under a new tag stands in for a new version.
+      - name: upgrade to a new tag, then roll back to the previous image and its backup
+        run: |
+          sudo docker tag family-assistant/fa-server:local family-assistant/fa-server:ci-next
+          sudo deploy/fa upgrade ci-next
+          sudo grep -q '^FA_IMAGE_TAG=ci-next$' deploy/.env
+          sudo deploy/fa status | tee "$RUNNER_TEMP/status.out"
+          grep -q '^new tag: ci-next' "$RUNNER_TEMP/status.out"
+          sudo cat "$RUNNER_TEMP/identity" | sudo deploy/fa rollback
+          sudo grep -q '^FA_IMAGE_TAG=local$' deploy/.env
+          [[ $(sudo docker inspect -f '{{.Config.Image}}' family-assistant-fa-server-1) == family-assistant/fa-server:local ]]
+          curl -fsS http://127.0.0.1:8080/api/health
+          # The restored data still has every plugin registered.
+          sudo deploy/fa plugins list | tee "$RUNNER_TEMP/plugins-after.out"
+          if grep -E 'not installed|copied|failed' "$RUNNER_TEMP/plugins-after.out"; then exit 1; fi
+          sudo sh -c 'ls -d /srv/family-assistant/data.failed-*' # the failed version's data kept aside
+      - name: doctor finds nothing failing in files, run, backup, plugins
+        run: |
+          sudo NO_COLOR=1 deploy/fa doctor --verbose --report | tee "$RUNNER_TEMP/doctor.out" || true
+          # It must reach the end: every area, then the summary (a check that
+          # stops early under set -e must not pass for a clean report).
+          for area in Host Docker Settings Folders Running Backups Plugins 'Local and hosted AI'; do
+            grep -q "^== $area" "$RUNNER_TEMP/doctor.out" || { echo "doctor stopped before: $area"; exit 1; }
+          done
+          grep -qE '^[0-9]+ passed, [0-9]+ warnings, [0-9]+ failed' "$RUNNER_TEMP/doctor.out"
+          if grep -E '^FAIL (FILES|RUN|BACKUP|PLUGIN)-' "$RUNNER_TEMP/doctor.out"; then exit 1; fi
+          grep -q '^PASS BACKUP-003' "$RUNNER_TEMP/doctor.out" # the drill above is seen
+          sudo sh -c 'ls /srv/family-assistant/reports/*' >/dev/null
+          if grep -q 'admin@example.org' "$RUNNER_TEMP/doctor.out"; then echo "doctor printed an unmasked email"; exit 1; fi
+      - name: update check, ai status, restart, stop
+        run: |
+          sudo deploy/fa update --only plugins,images,models | tee "$RUNNER_TEMP/update.out"
+          grep -qE '^[0-9]+ passed, [0-9]+ warnings, [0-9]+ failed' "$RUNNER_TEMP/update.out"
+          grep -q '^PASS UPD-PLUGINS' "$RUNNER_TEMP/update.out"
+          sudo deploy/fa ai status || true
+          sudo deploy/fa restart
+          sudo deploy/fa stop
+      - name: Server log on failure
+        if: failure()
+        run: sudo deploy/fa logs || true
+
+  # init's package step on fresh OS images: installs the base tools and Docker
+  # Engine, Compose and buildx from download.docker.com. A container has no
+  # Docker daemon, so init stops after the packages; only that step is checked.
+  init-packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: "ubuntu:22.04", runner: ubuntu-latest }
+          - { os: "ubuntu:24.04", runner: ubuntu-latest }
+          - { os: "debian:12", runner: ubuntu-latest }
+          - { os: "debian:13", runner: ubuntu-latest }
+          - { os: "debian:12", runner: ubuntu-24.04-arm } # closest to Raspberry Pi OS
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: init --yes in a fresh ${{ matrix.os }} container (${{ matrix.runner }})
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo "${{ matrix.os }}" bash -c '
+            deploy/fa init desktop --local --yes --no-ai --sheet-file /tmp/sheet.txt >/tmp/init.out 2>&1 || true
+            cat /tmp/init.out
+            grep -q "^PASS INIT-DOCKER" /tmp/init.out || { echo "Docker was not installed"; exit 1; }
+            docker --version && docker compose version && docker buildx version
+            grep -q "^PASS INIT-UPD" /tmp/init.out || { echo "automatic updates not set"; exit 1; }
+            grep -q "^PASS INIT-ENV" /tmp/init.out || { echo "settings step did not run"; exit 1; }
+          '
+
   web:
     runs-on: ubuntu-latest
     defaults:

@@ -19,7 +19,8 @@ include:
 
 services:
   cloudflared:
-    image: cloudflare/cloudflared:2026.12.0
+    # Pinned by digest (scripts/pin-images.sh); override with FA_CLOUDFLARED_IMAGE in deploy/.env.
+    image: ${FA_CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254}
     restart: unless-stopped
     # A remotely managed tunnel: its public hostname is set in the Cloudflare
     # dashboard to point at http://fa-server:8080.
